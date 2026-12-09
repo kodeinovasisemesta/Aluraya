@@ -1,0 +1,387 @@
+openapi: 3.1.0
+info:
+  title: Aluraya Finance journal preparation
+  version: 0.1.0
+  description: >-
+    Facility-scoped draft journal preparation from immutable native_pending Finance intents.
+    Approved is review status only; no GL posting, account balance or book closing is performed.
+servers:
+  - url: http://localhost:8080
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/finance/source-journal-queue:
+    get:
+      operationId: listSourceJournalQueue
+      description: >-
+        Requires finance.read. Facility-scoped audited snapshot of native_pending charge and
+        settlement sources. Counts always cover all kinds and statuses in the facility, irrespective
+        of the filters; items are filtered. Cancelled and withdrawn journals do not bind their source,
+        while withdraw_pending remains active. Rows are ordered by source creation time descending,
+        kind ascending and source ID ascending. Results may change between page requests and are not
+        evidence of GL posting. Audit failure prevents a response.
+      parameters:
+        - { in: query, name: kind, schema: { type: string, enum: [all, intent, settlement], default: all } }
+        - { in: query, name: status, schema: { type: string, enum: [all, none, draft, submitted, approved, withdraw_pending], default: all } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        '200':
+          description: Counts and filtered page from one database snapshot.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    type: object
+                    required: [checked_at, counts, items, limit, offset, has_more]
+                    properties:
+                      checked_at: { type: string, format: date-time }
+                      counts:
+                        type: object
+                        required: [none, draft, submitted, approved, withdraw_pending]
+                        properties:
+                          none: { type: integer, minimum: 0 }
+                          draft: { type: integer, minimum: 0 }
+                          submitted: { type: integer, minimum: 0 }
+                          approved: { type: integer, minimum: 0 }
+                          withdraw_pending: { type: integer, minimum: 0 }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [source_kind, source_id, source_created_at, journal]
+                          properties:
+                            source_kind: { $ref: '#/components/schemas/SourceKind' }
+                            source_id: { type: string, format: uuid }
+                            source_created_at: { type: string, format: date-time }
+                            journal:
+                              oneOf:
+                                - { type: 'null' }
+                                - type: object
+                                  required: [id, status, version, accounting_date, period_id]
+                                  properties:
+                                    id: { type: string, format: uuid }
+                                    status: { type: string, enum: [draft, submitted, approved, withdraw_pending] }
+                                    version: { type: integer, minimum: 1 }
+                                    accounting_date: { $ref: '#/components/schemas/Date' }
+                                    period_id: { type: string, format: uuid }
+                      limit: { type: integer }
+                      offset: { type: integer }
+                      has_more: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/sources/{kind}/{id}/journal:
+    parameters:
+      - { in: path, name: kind, required: true, schema: { $ref: '#/components/schemas/SourceKind' } }
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      operationId: getActiveJournalForSource
+      description: >-
+        Requires finance.read. A facility-scoped, audited read at one database snapshot;
+        cancelled and withdrawn journals are excluded, while withdraw_pending remains active.
+        The result is a navigation hint and not evidence of GL posting. Concurrent changes
+        may occur after this read. A missing or cross-facility source returns 404.
+      responses:
+        '200':
+          description: Source and its active prepared journal, if any, at read time.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    type: object
+                    required: [source_kind, source_id, checked_at, active_journal]
+                    properties:
+                      source_kind: { $ref: '#/components/schemas/SourceKind' }
+                      source_id: { type: string, format: uuid }
+                      checked_at: { type: string, format: date-time }
+                      active_journal:
+                        oneOf:
+                          - { type: 'null' }
+                          - type: object
+                            required: [id, status, version, accounting_date, period_id]
+                            properties:
+                              id: { type: string, format: uuid }
+                              status: { type: string, enum: [draft, submitted, approved, withdraw_pending] }
+                              version: { type: integer, minimum: 1 }
+                              accounting_date: { $ref: '#/components/schemas/Date' }
+                              period_id: { type: string, format: uuid }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/journals:
+    get:
+      operationId: listPreparedJournals
+      description: Requires finance.read. Facility scoped and audited. Pagination has no total/has_more.
+      parameters:
+        - { in: query, name: status, schema: { $ref: '#/components/schemas/Status' } }
+        - { in: query, name: source_kind, schema: { $ref: '#/components/schemas/SourceKind' } }
+        - { in: query, name: source_id, schema: { type: string, format: uuid } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        '200':
+          description: Page of prepared journals.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Journal' } }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createPreparedJournal
+      description: Requires finance.write and CSRF. Exact same actor/key/payload replay returns the original journal; a different key cannot duplicate an active source.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Create' }
+      responses:
+        '201': { $ref: '#/components/responses/Journal' }
+        '200': { $ref: '#/components/responses/Journal' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/journals/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      operationId: getPreparedJournal
+      description: Requires finance.read. A successful read is audited.
+      responses:
+        '200': { $ref: '#/components/responses/Journal' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: editPreparedJournal
+      description: Requires finance.write and CSRF. Draft only; period and source cannot be changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: { type: integer, minimum: 1 }
+                accounting_date: { $ref: '#/components/schemas/Date' }
+                reason: { type: string, minLength: 10, maxLength: 1000 }
+                evidence_ref: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        '200': { $ref: '#/components/responses/Journal' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/journals/{id}/precheck:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      operationId: precheckPreparedJournal
+      description: >-
+        Requires finance.read. Facility-scoped point-in-time assessment using one database snapshot;
+        the read is audited and fails closed if auditing fails. The result is not permission to post
+        or evidence of GL/ERP posting, and must be revalidated when posting is implemented.
+      responses:
+        '200':
+          description: Current preparatory checks and their limitations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    type: object
+                    required: [journal_id, journal_version, checked_at, eligible_for_preparation, checks, limitations]
+                    properties:
+                      journal_id: { type: string, format: uuid }
+                      journal_version: { type: integer, minimum: 1 }
+                      checked_at: { type: string, format: date-time }
+                      eligible_for_preparation: { type: boolean, description: All checks pass at this instant; not authorization to post. }
+                      checks:
+                        type: array
+                        items:
+                          type: object
+                          required: [code, label, status, detail]
+                          properties:
+                            code: { type: string, enum: [journal_status, source, period, accounts, balance] }
+                            label: { type: string }
+                            status: { type: string, enum: [pass, fail] }
+                            detail: { type: string }
+                      limitations: { type: array, items: { type: string } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/journals/{id}/history:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      operationId: listPreparedJournalHistory
+      description: Requires finance.read. Snapshots and reviewer reasons are append-only.
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        '200':
+          description: Version history page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/History' } }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/journals/{id}/submit:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      operationId: submitPreparedJournal
+      description: Requires finance.write and CSRF; current period, source and account bindings are checked again.
+      requestBody: { $ref: '#/components/requestBodies/Version' }
+      responses: { '200': { $ref: '#/components/responses/Journal' }, default: { $ref: '#/components/responses/Error' } }
+  /api/v1/finance/journals/{id}/return:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      operationId: returnPreparedJournal
+      description: Requires finance.review and CSRF; reviewer must differ from creator, last editor and submitter.
+      requestBody: { $ref: '#/components/requestBodies/ReasonVersion' }
+      responses: { '200': { $ref: '#/components/responses/Journal' }, default: { $ref: '#/components/responses/Error' } }
+  /api/v1/finance/journals/{id}/approve:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      operationId: approvePreparedJournal
+      description: Requires finance.review and CSRF; reviewer differs from creator/editor/submitter. Approval does not post to GL.
+      requestBody: { $ref: '#/components/requestBodies/Version' }
+      responses: { '200': { $ref: '#/components/responses/Journal' }, default: { $ref: '#/components/responses/Error' } }
+  /api/v1/finance/journals/{id}/cancel:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      operationId: cancelPreparedJournal
+      description: Requires finance.write and CSRF; draft only. Historical record remains and the source may be drafted again.
+      requestBody: { $ref: '#/components/requestBodies/ReasonVersion' }
+      responses: { '200': { $ref: '#/components/responses/Journal' }, default: { $ref: '#/components/responses/Error' } }
+  /api/v1/finance/journals/{id}/withdraw-request:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      operationId: requestPreparedJournalWithdrawal
+      description: Requires finance.write and CSRF; approved journal remains bound to source and period while awaiting review.
+      requestBody: { $ref: '#/components/requestBodies/ReasonVersion' }
+      responses: { '200': { $ref: '#/components/responses/Journal' }, default: { $ref: '#/components/responses/Error' } }
+  /api/v1/finance/journals/{id}/withdraw-approve:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      operationId: approvePreparedJournalWithdrawal
+      description: Requires finance.review and CSRF; reviewer must differ from requester. The withdrawn preparation releases its source and period, without posting to GL.
+      requestBody: { $ref: '#/components/requestBodies/ReasonVersion' }
+      responses: { '200': { $ref: '#/components/responses/Journal' }, default: { $ref: '#/components/responses/Error' } }
+  /api/v1/finance/journals/{id}/withdraw-reject:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      operationId: rejectPreparedJournalWithdrawal
+      description: Requires finance.review and CSRF; reviewer must differ from requester. Journal returns to approved and the request remains in immutable history.
+      requestBody: { $ref: '#/components/requestBodies/ReasonVersion' }
+      responses: { '200': { $ref: '#/components/responses/Journal' }, default: { $ref: '#/components/responses/Error' } }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: aluraya_session }
+  parameters:
+    Id: { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    SourceKind: { type: string, enum: [intent, settlement] }
+    Status: { type: string, enum: [draft, submitted, approved, cancelled, withdraw_pending, withdrawn] }
+    Date: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$', description: Civil accounting date in Asia/Jakarta. }
+    Money: { type: string, pattern: '^[0-9]+[.][0-9]{4}$', description: Exact non-negative IDR amount with four fractional digits. }
+    Create:
+      type: object
+      additionalProperties: false
+      required: [source_kind, source_id, period_id, accounting_date, reason, evidence_ref, idempotency_key]
+      properties:
+        source_kind: { $ref: '#/components/schemas/SourceKind' }
+        source_id: { type: string, format: uuid, description: ID of the Finance intent, not its underlying charge or payment. }
+        period_id: { type: string, format: uuid }
+        accounting_date: { $ref: '#/components/schemas/Date' }
+        reason: { type: string, minLength: 10, maxLength: 1000 }
+        evidence_ref: { type: string, minLength: 3, maxLength: 500 }
+        idempotency_key: { type: string, format: uuid }
+    Line:
+      type: object
+      required: [account_id, account_code, account_name, account_category, normal_balance, account_version, dimension, dr, cr]
+      properties:
+        account_id: { type: string, format: uuid }
+        account_code: { type: string }
+        account_name: { type: string }
+        account_category: { type: string }
+        normal_balance: { type: string, enum: [debit, credit] }
+        account_version: { type: integer, minimum: 1 }
+        dimension: { type: string }
+        dr: { $ref: '#/components/schemas/Money' }
+        cr: { $ref: '#/components/schemas/Money' }
+    Journal:
+      type: object
+      required: [id, facility_id, source_kind, source_id, period_id, accounting_date, source_recorded_at, source_occurred_at, source_snapshot, period_snapshot, lines, currency, total_dr, total_cr, status, version, reason, evidence_ref, created_by, last_edited_by, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        facility_id: { type: string, format: uuid }
+        source_kind: { $ref: '#/components/schemas/SourceKind' }
+        source_id: { type: string, format: uuid }
+        period_id: { type: string, format: uuid }
+        accounting_date: { $ref: '#/components/schemas/Date' }
+        source_recorded_at: { type: string, format: date-time }
+        source_occurred_at: { type: [string, 'null'], format: date-time }
+        source_snapshot: { type: object }
+        period_snapshot: { type: object }
+        lines: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Line' } }
+        currency: { const: IDR }
+        total_dr: { $ref: '#/components/schemas/Money' }
+        total_cr: { $ref: '#/components/schemas/Money' }
+        status: { $ref: '#/components/schemas/Status' }
+        version: { type: integer, minimum: 1 }
+        reason: { type: string }
+        evidence_ref: { type: string }
+        created_by: { type: string, format: uuid }
+        last_edited_by: { type: string, format: uuid }
+        submitted_by: { type: [string, 'null'], format: uuid }
+        reviewed_by: { type: [string, 'null'], format: uuid }
+        reviewed_at: { type: [string, 'null'], format: date-time }
+        cancelled_by: { type: [string, 'null'], format: uuid }
+        cancelled_at: { type: [string, 'null'], format: date-time }
+        cancel_reason: { type: string }
+        withdrawal_requested_by: { type: [string, 'null'], format: uuid }
+        withdrawal_requested_at: { type: [string, 'null'], format: date-time }
+        withdrawal_reason: { type: string }
+        withdrawal_reviewed_by: { type: [string, 'null'], format: uuid }
+        withdrawal_reviewed_at: { type: [string, 'null'], format: date-time }
+        withdrawal_review_reason: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    History:
+      type: object
+      required: [id, journal_id, facility_id, version, action, actor_id, reason, snapshot, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        journal_id: { type: string, format: uuid }
+        facility_id: { type: string, format: uuid }
+        version: { type: integer }
+        action: { type: string, enum: [created, updated, submit, return, approve, cancel, withdraw_request, withdraw_approve, withdraw_reject] }
+        actor_id: { type: string, format: uuid }
+        reason: { type: string }
+        snapshot: { $ref: '#/components/schemas/Journal' }
+        created_at: { type: string, format: date-time }
+  requestBodies:
+    Version:
+      required: true
+      content: { application/json: { schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer, minimum: 1 } } } } }
+    ReasonVersion:
+      required: true
+      content: { application/json: { schema: { type: object, additionalProperties: false, required: [version, reason], properties: { version: { type: integer, minimum: 1 }, reason: { type: string, minLength: 10, maxLength: 1000 } } } } }
+  responses:
+    Journal:
+      description: Prepared journal; never proof of posting.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item]
+            properties: { item: { $ref: '#/components/schemas/Journal' } }
+    Error:
+      description: Validation, authorization, stale state, audit or dependency failure.
+      content: { application/json: { schema: { type: object } } }

@@ -1,0 +1,445 @@
+openapi: 3.1.0
+info:
+  title: Aluraya T05 Revenue masters and pricing
+  version: 0.1.0
+  description: Engineering IDR policy for hospital review. Quotes are not payer eligibility or GL posting.
+servers: [{url: /api/v1}]
+security: [{session: []}]
+paths:
+  /revenue/guarantors:
+    get:
+      summary: List facility guarantors
+      parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}, {$ref: '#/components/parameters/Q'}]
+      responses: {'200': {$ref: '#/components/responses/List'}}
+    post:
+      summary: Create guarantor
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GuarantorInput'}
+      responses: {'201': {$ref: '#/components/responses/Item'}, '422': {$ref: '#/components/responses/Error'}}
+  /revenue/guarantors/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Fresh guarantor detail
+      responses: {'200': {$ref: '#/components/responses/Item'}, '404': {$ref: '#/components/responses/Error'}}
+    patch:
+      summary: Update name/kind/active with current version; immutable code
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GuarantorPatch'}
+      responses: {'200': {$ref: '#/components/responses/Item'}, '409': {$ref: '#/components/responses/Error'}}
+  /revenue/contracts:
+    get:
+      summary: List contract revisions
+      parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}, {$ref: '#/components/parameters/Q'}, {$ref: '#/components/parameters/Status'}]
+      responses: {'200': {$ref: '#/components/responses/List'}}
+    post:
+      summary: Create per-quote coverage/discount contract draft
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ContractInput'}
+      responses: {'201': {$ref: '#/components/responses/Item'}, '422': {$ref: '#/components/responses/Error'}}
+  /revenue/contracts/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Fresh contract revision
+      responses: {'200': {$ref: '#/components/responses/Item'}}
+    patch:
+      summary: Replace draft content with current version; code/guarantor immutable
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {allOf: [{$ref: '#/components/schemas/ContractInput'}, {required: [version]}]}
+      responses: {'200': {$ref: '#/components/responses/Item'}, '409': {$ref: '#/components/responses/Error'}}
+  /revenue/contracts/{id}/submit:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post: &submitOperation
+      summary: Submit current draft for independent review
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Version'}
+      responses: {'200': {$ref: '#/components/responses/Item'}, '409': {$ref: '#/components/responses/Error'}}
+  /revenue/contracts/{id}/approve:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post: &approveOperation
+      summary: Independently approve with date-overlap and reference guards
+      description: Reviewer differs from maker/editor/submitter. Replacement lifecycle cutover preserves predecessor history until its exclusive superseded_from date.
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Version'}
+      responses: {'200': {$ref: '#/components/responses/Item'}, '403': {$ref: '#/components/responses/Error'}, '409': {$ref: '#/components/responses/Error'}}
+  /revenue/contracts/{id}/revise:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post: &reviseOperation
+      summary: Create one pending draft revision without changing approved content
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Version'}
+      responses: {'201': {$ref: '#/components/responses/Item'}, '409': {$ref: '#/components/responses/Error'}}
+  /revenue/tariffs:
+    get:
+      summary: List tariff revisions
+      parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}, {$ref: '#/components/parameters/Q'}, {$ref: '#/components/parameters/Status'}]
+      responses: {'200': {$ref: '#/components/responses/List'}}
+    post:
+      summary: Create service/class/contract tariff draft
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TariffInput'}
+      responses: {'201': {$ref: '#/components/responses/Item'}, '422': {$ref: '#/components/responses/Error'}}
+  /revenue/tariffs/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Fresh tariff revision
+      responses: {'200': {$ref: '#/components/responses/Item'}}
+    patch:
+      summary: Replace current draft; code and pricing key immutable
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {allOf: [{$ref: '#/components/schemas/TariffInput'}, {required: [version]}]}
+      responses: {'200': {$ref: '#/components/responses/Item'}, '409': {$ref: '#/components/responses/Error'}}
+  /revenue/tariffs/{id}/submit:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post: *submitOperation
+  /revenue/tariffs/{id}/approve:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post: *approveOperation
+  /revenue/tariffs/{id}/revise:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post: *reviseOperation
+  /revenue/packages:
+    get:
+      summary: List fixed-price package revisions
+      parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}, {$ref: '#/components/parameters/Q'}, {$ref: '#/components/parameters/Status'}]
+      responses: {'200': {$ref: '#/components/responses/List'}}
+    post:
+      summary: Create draft with explicit included/excluded components
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PackageInput'}
+      responses: {'201': {$ref: '#/components/responses/Item'}, '422': {$ref: '#/components/responses/Error'}}
+  /revenue/packages/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Fresh package revision with frozen approved component references
+      responses: {'200': {$ref: '#/components/responses/Item'}}
+    patch:
+      summary: Replace current draft package
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {allOf: [{$ref: '#/components/schemas/PackageInput'}, {required: [version]}]}
+      responses: {'200': {$ref: '#/components/responses/Item'}, '409': {$ref: '#/components/responses/Error'}}
+  /revenue/packages/{id}/submit:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post: *submitOperation
+  /revenue/packages/{id}/approve:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post: *approveOperation
+  /revenue/packages/{id}/revise:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post: *reviseOperation
+  /revenue/quotes:
+    post:
+      summary: Persist immutable exact-price quote with 15-minute first-capture lifetime
+      description: Requires revenue.quote. Whole-IDR half-up final net and payer, patient residual; all amount transports are decimal strings.
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PriceInput'}
+      responses:
+        '201':
+          description: Immutable quote.
+          content:
+            application/json:
+              schema: {type: object, properties: {quote: {$ref: '#/components/schemas/Quote'}}}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /revenue/quotes/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Read quote snapshot including historical/expired quotes
+      responses:
+        '200':
+          description: Quote is never recomputed from current masters.
+          content:
+            application/json:
+              schema: {type: object, properties: {quote: {$ref: '#/components/schemas/Quote'}}}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: aluraya_session}
+  parameters:
+    ID: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    CSRF: {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+    Limit: {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    Offset: {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+    Q: {in: query, name: q, schema: {type: string, maxLength: 100}}
+    Status: {in: query, name: status, schema: {enum: [draft, submitted, active, retired]}}
+  requestBodies:
+    Version:
+      required: true
+      content:
+        application/json:
+          schema: {type: object, additionalProperties: false, required: [version], properties: {version: {type: integer, minimum: 1}}}
+  pathItems:
+    Submit:
+      post: *submitOperation
+    Approve:
+      post: *approveOperation
+    Revise:
+      post: *reviseOperation
+  responses:
+    Item:
+      description: Scoped item with UUID/version and server attribution; no-store.
+      content:
+        application/json:
+          schema: {type: object, properties: {item: {oneOf: [{$ref: '#/components/schemas/Guarantor'}, {$ref: '#/components/schemas/Contract'}, {$ref: '#/components/schemas/Tariff'}, {$ref: '#/components/schemas/Package'}]}}}
+    List:
+      description: Bounded scoped master list.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: {type: array, items: {type: object}}
+              limit: {type: integer}
+              offset: {type: integer}
+    Error:
+      description: Validation/conflict/scope error without SQL or money payload in telemetry.
+      content:
+        application/json:
+          schema: {type: object, properties: {error: {type: object, properties: {code: {type: string}, message: {type: string}}}}}
+  schemas:
+    Decimal:
+      type: string
+      pattern: '^[0-9]{1,16}(\.[0-9]{1,4})?$'
+      description: Finite nonnegative numeric(20,4); no JSON number or exponent.
+    WholeCap:
+      type: [string, 'null']
+      pattern: '^[0-9]{1,16}(\.0{1,4})?$'
+      description: Optional whole-IDR per-quote cap; zero is an explicit zero benefit/discount.
+    CommonInput:
+      type: object
+      required: [code, name, currency, effective_from]
+      properties:
+        version: {type: integer, minimum: 1}
+        code: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$'}
+        name: {type: string, minLength: 2, maxLength: 200}
+        currency: {const: IDR}
+        effective_from: {type: string, format: date}
+        effective_until: {type: [string, 'null'], format: date, description: Inclusive end date.}
+    GuarantorInput:
+      type: object
+      additionalProperties: false
+      required: [code, name, kind]
+      properties:
+        code: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$'}
+        name: {type: string, minLength: 2, maxLength: 200}
+        kind: {enum: [bpjs, insurance, corporate, self_pay]}
+        active: {type: boolean, default: true}
+    GuarantorPatch:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {type: integer, minimum: 1}
+        name: {type: string, minLength: 2, maxLength: 200}
+        kind: {enum: [bpjs, insurance, corporate, self_pay]}
+        active: {type: boolean}
+    ContractInput:
+      allOf:
+        - $ref: '#/components/schemas/CommonInput'
+        - type: object
+          required: [guarantor_id, coverage_percent, discount_percent]
+          properties:
+            guarantor_id: {type: string, format: uuid}
+            coverage_percent: {$ref: '#/components/schemas/Decimal', description: Range 0..100 inclusive.}
+            coverage_cap: {$ref: '#/components/schemas/WholeCap'}
+            discount_percent: {$ref: '#/components/schemas/Decimal', description: Range 0..100 inclusive.}
+            discount_cap: {$ref: '#/components/schemas/WholeCap'}
+      unevaluatedProperties: false
+    TariffInput:
+      allOf:
+        - $ref: '#/components/schemas/CommonInput'
+        - type: object
+          required: [service_kind, service_code, price]
+          properties:
+            service_kind: {enum: [procedure, examination, drug, room, support]}
+            service_code: {type: string, maxLength: 64}
+            service_class_id: {type: [string, 'null'], format: uuid}
+            contract_id: {type: [string, 'null'], format: uuid}
+            price: {$ref: '#/components/schemas/Decimal'}
+      unevaluatedProperties: false
+    PackageInput:
+      allOf:
+        - $ref: '#/components/schemas/CommonInput'
+        - type: object
+          required: [price, components]
+          properties:
+            price: {$ref: '#/components/schemas/Decimal'}
+            components: {type: array, minItems: 1, maxItems: 100, items: {$ref: '#/components/schemas/Component'}}
+      unevaluatedProperties: false
+    Component:
+      type: object
+      additionalProperties: false
+      required: [service_kind, service_code, quantity, included]
+      properties:
+        service_kind: {enum: [procedure, examination, drug, room, support]}
+        service_code: {type: string, maxLength: 64}
+        quantity: {$ref: '#/components/schemas/Decimal', description: Strictly positive.}
+        included: {type: boolean}
+    MasterVersion:
+      type: object
+      required: [id, facility_id, lineage_id, revision, version, status, code, name, currency, effective_from]
+      properties:
+        id: {type: string, format: uuid}
+        facility_id: {type: string, format: uuid}
+        lineage_id: {type: string, format: uuid}
+        revision: {type: integer}
+        version: {type: integer}
+        status: {enum: [draft, submitted, active, retired]}
+        code: {type: string}
+        name: {type: string}
+        currency: {const: IDR}
+        effective_from: {type: string, format: date}
+        effective_until: {type: [string, 'null'], format: date}
+        superseded_from: {type: [string, 'null'], format: date, description: Exclusive lifecycle cutover; approved content stays immutable.}
+        created_by: {type: string, format: uuid}
+        updated_by: {type: string, format: uuid}
+        submitted_by: {type: [string, 'null'], format: uuid}
+        reviewed_by: {type: [string, 'null'], format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        submitted_at: {type: [string, 'null'], format: date-time}
+        reviewed_at: {type: [string, 'null'], format: date-time}
+    Guarantor:
+      type: object
+      required: [id, facility_id, code, name, kind, active, version]
+      properties:
+        code: {type: string}
+        name: {type: string}
+        kind: {enum: [bpjs, insurance, corporate, self_pay]}
+        active: {type: boolean}
+        id: {type: string, format: uuid}
+        facility_id: {type: string, format: uuid}
+        version: {type: integer}
+        created_by: {type: string, format: uuid}
+        updated_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    Contract:
+      required: [guarantor_id, coverage_percent, discount_percent]
+      allOf:
+        - $ref: '#/components/schemas/MasterVersion'
+        - type: object
+          properties:
+            guarantor_id: {type: string, format: uuid}
+            coverage_percent: {$ref: '#/components/schemas/Decimal'}
+            coverage_cap: {$ref: '#/components/schemas/WholeCap'}
+            discount_percent: {$ref: '#/components/schemas/Decimal'}
+            discount_cap: {$ref: '#/components/schemas/WholeCap'}
+    Tariff:
+      required: [service_kind, service_code, price]
+      allOf:
+        - $ref: '#/components/schemas/MasterVersion'
+        - type: object
+          properties:
+            service_kind: {type: string}
+            service_code: {type: string}
+            service_class_id: {type: [string, 'null'], format: uuid}
+            contract_id: {type: [string, 'null'], format: uuid}
+            price: {$ref: '#/components/schemas/Decimal'}
+            service_snapshot: {$ref: '#/components/schemas/ResourceRef'}
+            class_snapshot: {$ref: '#/components/schemas/ResourceRef'}
+    Package:
+      required: [price, components]
+      allOf:
+        - $ref: '#/components/schemas/MasterVersion'
+        - type: object
+          properties:
+            price: {$ref: '#/components/schemas/Decimal'}
+            components: {type: array, items: {type: object, description: Component plus frozen source_ref after approval.}}
+    ResourceRef:
+      type: object
+      properties:
+        id: {type: string}
+        kind: {type: string}
+        code: {type: string}
+        name: {type: string}
+        version: {type: integer}
+        snapshot: {type: object}
+    PriceInput:
+      type: object
+      additionalProperties: false
+      required: [quantity, occurred_at]
+      properties:
+        tariff_id: {type: [string, 'null'], format: uuid}
+        package_id: {type: [string, 'null'], format: uuid}
+        service_kind: {enum: [procedure, examination, drug, room, support]}
+        service_code: {type: string}
+        service_class_id: {type: [string, 'null'], format: uuid}
+        contract_id: {type: [string, 'null'], format: uuid}
+        guarantor_id: {type: [string, 'null'], format: uuid}
+        quantity: {$ref: '#/components/schemas/Decimal', description: Positive; package quantities must be integers.}
+        occurred_at: {type: string, format: date-time}
+      description: Select tariff_id or service_kind+service_code or package_id; selected binding must match optional class/contract.
+    Quote:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        facility_id: {type: string, format: uuid}
+        price_snapshot: {$ref: '#/components/schemas/PriceSnapshot'}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+    PriceSnapshot:
+      type: object
+      properties:
+        currency: {const: IDR}
+        scale: {const: 4}
+        policy: {const: IDR_HALF_UP_4DP_WHOLE_IDR_PER_QUOTE_V1}
+        quantity: {type: string}
+        unit_price: {type: string}
+        gross_amount: {type: string}
+        discount_amount: {type: string}
+        unrounded_net_amount: {type: string}
+        rounding_adjustment: {type: string, description: Signed decimal; net minus unrounded net.}
+        net_amount: {type: string, description: Final whole-IDR total with four fractional zeros.}
+        unrounded_payer_amount: {type: string}
+        patient_amount: {type: string}
+        payer_amount: {type: string}
+        tariff_id: {type: string, format: uuid}
+        contract_id: {type: [string, 'null'], format: uuid}
+        guarantor_id: {type: [string, 'null'], format: uuid}
+        package_id: {type: [string, 'null'], format: uuid}
+        service_kind: {type: string}
+        service_code: {type: string}
+        service_class_id: {type: [string, 'null'], format: uuid}
+        effective_at: {type: string, format: date-time}
+        tariff_snapshot: {type: object}
+        contract_snapshot: {type: object}
+        payer_snapshot: {type: object}
+        package_snapshot: {type: object}
+        service_snapshot: {$ref: '#/components/schemas/ResourceRef'}
+        class_snapshot: {$ref: '#/components/schemas/ResourceRef'}

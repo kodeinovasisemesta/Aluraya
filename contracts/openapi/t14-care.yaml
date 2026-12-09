@@ -1,0 +1,2991 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Aluraya T14 Care / Nursing",
+    "version": "1.0.0",
+    "description": "Engineering contract. Published clinical_pathway JSON has purpose and1–50 tasks code/title/target. Manual RS protocol, not therapy algorithm. Shift max36h, current qualification rechecked; notes retain event/input timestamps. Handover active orders bounded200 actual owner sources; detail bounded500 percollection, failclosed rather than silently truncate. Care critical receipts do not change EMR doctor acknowledgment. Clinical actions require idempotency and current patient/encounter versions. Final note evidence mandatory for completed/deviated tasks and evaluation. Activation requires RS acceptance and supporting modules. Authenticated POST also requires trusted Origin and X-CSRF-Token as enforced by shared session middleware. 200 denotes read or replay; 201 denotes newly committed mutation."
+  },
+  "servers": [
+    {
+      "url": "/api/v1/care"
+    }
+  ],
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "paths": {
+    "/worklist": {
+      "get": {
+        "operationId": "care_get_worklist",
+        "summary": "Current unit/shift patient worklist",
+        "description": "Permission care.read. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Worklist"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/encounters/{id}": {
+      "get": {
+        "operationId": "care_get_encounters_id",
+        "summary": "Current authorized Care context and clinical sources",
+        "description": "Permission care.read. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/assignments": {
+      "get": {
+        "operationId": "care_get_assignments",
+        "summary": "Coordinator staff assignments without clinical notes",
+        "description": "Permission care.assign. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "care_post_assignments",
+        "summary": "Create bounded qualified nurse/midwife shift",
+        "description": "Permission care.assign. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Atomic committed mutation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignmentInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assignments/{id}/revoke": {
+      "post": {
+        "operationId": "care_post_assignments_id_revoke",
+        "summary": "Revoke shift immediately",
+        "description": "Permission care.assign. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Atomic committed mutation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Action"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/references/{kind}": {
+      "get": {
+        "operationId": "care_get_references_kind",
+        "summary": "Owner-validated nurse/unit/action/template references",
+        "description": "Permission care.read. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        ]
+      }
+    },
+    "/encounters/{id}/notes": {
+      "post": {
+        "operationId": "care_post_encounters_id_notes",
+        "summary": "Create authored Care draft",
+        "description": "Permission care.write. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox. Optional assessment requires outpatient encounter and active qualified nurse or midwife. The assigned physician receives structured assessments after finalization.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Atomic committed mutation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/notes/{id}/finalize": {
+      "post": {
+        "operationId": "care_post_notes_id_finalize",
+        "summary": "Finalize original author note with immutable hash",
+        "description": "Permission care.write. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Atomic committed mutation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Action"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/notes/{id}/addenda": {
+      "post": {
+        "operationId": "care_post_notes_id_addenda",
+        "summary": "Append original author addendum without rewriting final",
+        "description": "Permission care.write. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Atomic committed mutation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddendumInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/encounters/{id}/handovers": {
+      "post": {
+        "operationId": "care_post_encounters_id_handovers",
+        "summary": "Send source-bound handover; not acknowledged yet",
+        "description": "Permission care.write. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Atomic committed mutation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoverInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/handovers/{id}/acknowledge": {
+      "post": {
+        "operationId": "care_post_handovers_id_acknowledge",
+        "summary": "Independent target acknowledges at actual current unit",
+        "description": "Permission care.write. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Atomic committed mutation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/encounters/{id}/plans": {
+      "post": {
+        "operationId": "care_post_encounters_id_plans",
+        "summary": "Apply exact published pathway version; tasks begin pending",
+        "description": "Permission care.write. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Atomic committed mutation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/tasks/{id}/record": {
+      "post": {
+        "operationId": "care_post_tasks_id_record",
+        "summary": "Record task evidence or held/deviation/escalation",
+        "description": "Permission care.write. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Atomic committed mutation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/plans/{id}/evaluate": {
+      "post": {
+        "operationId": "care_post_plans_id_evaluate",
+        "summary": "Record final evaluation and optional explicit plan closure",
+        "description": "Permission care.write. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Atomic committed mutation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluationInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/encounters/{id}/critical-records": {
+      "post": {
+        "operationId": "care_post_encounters_id_critical_records",
+        "summary": "Care receipt distinct from EMR doctor acknowledgment",
+        "description": "Permission care.write. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Atomic committed mutation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CriticalInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/encounters/{id}/critical": {
+      "get": {
+        "operationId": "care_get_encounters_id_critical",
+        "summary": "Actual owner critical results plus independent Care receipts",
+        "description": "Permission care.read. Current IAM, qualified clinician/shift and current encounter/MPI are rechecked. Patient-context versions apply to clinical mutations. No clinical narrative is published to generic audit/outbox.",
+        "responses": {
+          "200": {
+            "description": "Read or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source/version/interval conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "aluraya_session"
+      }
+    },
+    "schemas": {
+      "Action": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "reason",
+          "evidence_ref"
+        ]
+      },
+      "AssignmentInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "staff_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action_code": {
+            "type": "string"
+          },
+          "shift_start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "shift_end": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "reason",
+          "evidence_ref",
+          "user_id",
+          "staff_id",
+          "unit_id",
+          "action_code",
+          "shift_start",
+          "shift_end"
+        ],
+        "additionalProperties": false
+      },
+      "NoteInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "assessment",
+              "observation",
+              "care_note",
+              "evaluation",
+              "discharge_summary"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "text": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 20000
+          },
+          "event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "late_reason": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "assessment": {
+            "$ref": "#/components/schemas/NursingAssessment"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "reason",
+          "evidence_ref",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "kind",
+          "title",
+          "text",
+          "event_at"
+        ],
+        "additionalProperties": false
+      },
+      "AddendumInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "text": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 20000
+          },
+          "event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "late_reason": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "reason",
+          "evidence_ref",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "version",
+          "text",
+          "event_at"
+        ],
+        "additionalProperties": false
+      },
+      "HandoverInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "target_user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_staff_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_unit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_action_code": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 20000
+          },
+          "active_orders_text": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 20000
+          },
+          "event_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "reason",
+          "evidence_ref",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "target_user_id",
+          "target_staff_id",
+          "target_unit_id",
+          "target_action_code",
+          "summary",
+          "active_orders_text",
+          "event_at"
+        ],
+        "additionalProperties": false
+      },
+      "EventInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "event_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "reason",
+          "evidence_ref",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "version",
+          "event_at"
+        ],
+        "additionalProperties": false
+      },
+      "PlanInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "template_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "reason",
+          "evidence_ref",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "template_id",
+          "template_hash",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "TaskInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "held",
+              "deviated",
+              "escalated"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 20000
+          },
+          "evidence_note_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "event_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "reason",
+          "evidence_ref",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "version",
+          "status",
+          "text",
+          "event_at"
+        ],
+        "additionalProperties": false
+      },
+      "EvaluationInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 20000
+          },
+          "evidence_note_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "reason",
+          "evidence_ref",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "version",
+          "text",
+          "evidence_note_id",
+          "event_at"
+        ],
+        "additionalProperties": false
+      },
+      "CriticalInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "received",
+              "acknowledged",
+              "escalated"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 2000
+          },
+          "event_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "reason",
+          "evidence_ref",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "source_id",
+          "source_version",
+          "action",
+          "text",
+          "event_at"
+        ],
+        "additionalProperties": false
+      },
+      "Context": {
+        "type": "object",
+        "properties": {
+          "encounter": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "encounter_kind": {
+                "type": "string"
+              },
+              "unit_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "administrative_status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "unit_id",
+              "version"
+            ]
+          },
+          "patient": {
+            "type": "object",
+            "properties": {
+              "original": {
+                "type": "object"
+              },
+              "canonical": {
+                "type": "object"
+              },
+              "resolution": {
+                "type": "object"
+              }
+            },
+            "required": []
+          },
+          "staff_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "profession": {
+            "type": "string",
+            "enum": [
+              "doctor",
+              "nurse",
+              "midwife"
+            ]
+          },
+          "assignment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignment_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "snapshot": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "encounter",
+          "patient",
+          "staff_id",
+          "profession",
+          "snapshot"
+        ]
+      },
+      "Assignment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "staff_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action_code": {
+            "type": "string"
+          },
+          "shift_start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "shift_end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "revoked"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "qualification_snapshot": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "version"
+        ]
+      },
+      "Note": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "final"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "late_reason": {
+            "type": "string"
+          },
+          "author_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "author_staff_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "finalized_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "encounter_id",
+          "status",
+          "version",
+          "event_at"
+        ]
+      },
+      "Addendum": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          },
+          "event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "note_id",
+          "sha256"
+        ]
+      },
+      "Handover": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_unit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_unit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_staff_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "active_orders_text": {
+            "type": "string"
+          },
+          "source_snapshot": {
+            "type": "object"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "acknowledged"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sent_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "acknowledged_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "acknowledged_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "version"
+        ]
+      },
+      "Plan": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "template_hash": {
+            "type": "string"
+          },
+          "template_snapshot": {
+            "type": "object"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "completed"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "template_id",
+          "template_hash",
+          "status",
+          "version"
+        ]
+      },
+      "Task": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "held",
+              "deviated",
+              "escalated"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "plan_id",
+          "status",
+          "version"
+        ]
+      },
+      "TaskRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "task_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "plan_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "evidence_note_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "plan_id",
+          "status",
+          "event_at"
+        ]
+      },
+      "CriticalRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "received",
+              "acknowledged",
+              "escalated"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "source_snapshot": {
+            "type": "object"
+          },
+          "event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "source_id",
+          "source_version",
+          "action"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Detail": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/Context"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            }
+          },
+          "addenda": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Addendum"
+            }
+          },
+          "handovers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Handover"
+            }
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Plan"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            }
+          },
+          "task_records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskRecord"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "context",
+          "notes",
+          "handovers",
+          "plans",
+          "tasks"
+        ]
+      },
+      "Worklist": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "context": {
+                  "$ref": "#/components/schemas/Context"
+                },
+                "pending_tasks": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "context",
+                "pending_tasks"
+              ]
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "NursingAssessment": {
+        "type": "object",
+        "description": "Structured outpatient nursing assessment. The server sets recorded_by_name from the authenticated author. Vital measurements use the supplied clinical observation time.",
+        "required": [
+          "complaint",
+          "vitals",
+          "allergy"
+        ],
+        "properties": {
+          "complaint": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 4000
+          },
+          "recorded_by_name": {
+            "type": "string",
+            "readOnly": true
+          },
+          "vitals": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "value",
+                "unit",
+                "occurred_at"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "systolic",
+                    "diastolic",
+                    "pulse",
+                    "respiratory_rate",
+                    "temperature",
+                    "oxygen_saturation",
+                    "weight",
+                    "height"
+                  ]
+                },
+                "value": {
+                  "type": "string",
+                  "pattern": "^(?:0|[1-9][0-9]{0,3})(?:\\.[0-9]{1,2})?$"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "occurred_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "allergy": {
+            "type": "object",
+            "required": [
+              "status",
+              "allergen",
+              "reaction",
+              "source"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "present",
+                  "denied",
+                  "unknown"
+                ]
+              },
+              "allergen": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "reaction": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "source": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 500
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

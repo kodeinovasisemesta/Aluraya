@@ -1,0 +1,1274 @@
+openapi: 3.1.0
+info:
+  title: Aluraya platform API
+  version: 0.2.0
+  description: Implemented T01/T02 development baseline. No clinical modules or
+    external BPJS/SATUSEHAT delivery. Session routes use HttpOnly cookie, exact
+    Origin validation and X-CSRF-Token on mutations. Administrator and
+    billing_viewer, billing_return_maker/reviewer, billing_cashier, billing_shift_reviewer, billing_invoice_officer and billing_invoice_void_reviewer actions require MFA when configured (mandatory in production). Finance viewer, maker and reviewer always require MFA, including development.
+    billing_viewer is limited to billing.read and cannot mutate or review billing.
+    All protected
+    responses use no-store. Request IDs are returned in X-Request-ID. Flat
+    platform errors and structured identity errors are both documented until
+    normalized. Optional W3C version-00 Traceparent is validated or restarted;
+    the response returns the current request span Traceparent. Structured request
+    spans remain local JSON logs. Protected metrics expose only registered route
+    patterns and normalized methods/status classes, without raw identifiers or
+    business payloads. No external telemetry exporter is configured.
+servers:
+  - url: http://localhost:8080
+    description: Local Go API; use matching trusted Origin
+  - url: http://localhost:3000
+    description: Next.js same-origin API proxy
+paths:
+  /health/live:
+    get:
+      summary: Process liveness independent of database or antivirus
+      security: []
+      responses:
+        "200":
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /health/ready:
+    get:
+      summary: Database and all required migrations (1–5) are available
+      security: []
+      responses:
+        "200":
+          description: Core is ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          description: Core is not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /api/v1/system/status:
+    get:
+      summary: Safe public service status; no credentials or clinical data
+      security: []
+      responses:
+        "200":
+          description: Dependencies ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemStatus"
+        "503":
+          description: Dependency unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemStatus"
+  /api/v1/platform/metrics:
+    get:
+      summary: Protected in-process Prometheus metrics
+      description: >-
+        Requires administrator integrations.read permission and the configured
+        MFA policy. HTTP request/error counters and latency histograms use
+        registered route patterns rather than raw URLs or patient identifiers.
+        Also exposes API uptime, goroutines, heap allocation and GC cycles.
+        Values reset on process restart. The current scrape completes after its
+        own response snapshot. This is a local registry, not an OTLP exporter.
+      x-required-permission: integrations.read
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/Traceparent"
+      responses:
+        "200":
+          description: Prometheus text exposition format 0.0.4
+          headers:
+            Traceparent:
+              description: Current server span in W3C version-00 header format.
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/login:
+    post:
+      summary: Create session; requires exact trusted Origin
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Login"
+      responses:
+        "200":
+          description: Session created; MFA setup may still be required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: aluraya_session; HttpOnly; SameSite=Strict; Secure in production
+        default:
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/me:
+    get:
+      summary: Current session and CSRF token; available during MFA enrollment
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/logout:
+    post:
+      summary: Revoke current session
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  logged_out:
+                    type: boolean
+                    const: true
+                required:
+                  - logged_out
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/mfa/setup:
+    post:
+      summary: Begin TOTP enrollment for current account
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              required: []
+              additionalProperties: false
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MFASetup"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/mfa/confirm:
+    post:
+      summary: Confirm TOTP enrollment and receive recovery codes once
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  pattern: ^[0-9]{6}$
+              required:
+                - code
+              additionalProperties: false
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MFAConfirm"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/users:
+    get:
+      summary: List current facility users (maximum 200)
+      x-required-permission: identity.users.read
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Users"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Create user within administrator facility
+      x-required-permission: identity.users.write
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserCreate"
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserEnvelope"
+        default:
+          $ref: "#/components/responses/Error"
+  "/api/v1/admin/users/{id}":
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    patch:
+      summary: Update user; invalidates their sessions
+      x-required-permission: identity.users.write
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserPatch"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserEnvelope"
+        default:
+          $ref: "#/components/responses/Error"
+      description: At least one field required. An administrator cannot change their
+        own role, unit or active status; the last active administrator cannot be
+        disabled.
+  /api/v1/audit/events:
+    get:
+      summary: Latest 100 append-only audit entries visible to current facility
+      x-required-permission: audit.read
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditList"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/v1/break-glass:
+    get:
+      summary: Own grants, or facility grants for reviewer
+      x-required-permission: scope.read
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Grants"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Create temporary platform read-scope grant (no clinical privilege)
+      x-required-permission: break_glass.request
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrantCreate"
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrantEnvelope"
+        default:
+          $ref: "#/components/responses/Error"
+  "/api/v1/break-glass/{id}/review":
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      summary: Review another user's pending grant; rejection revokes it
+      x-required-permission: break_glass.review
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrantReview"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrantEnvelope"
+        default:
+          $ref: "#/components/responses/Error"
+      description: Retrospective scope review only. Does not grant clinical privilege
+        or validate a real patient relationship.
+  /api/v1/access/check:
+    get:
+      summary: Evaluate platform scope; clinical privilege is explicitly unverified
+      x-required-permission: scope.read
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessCheck"
+        default:
+          $ref: "#/components/responses/Error"
+      parameters:
+        - in: query
+          name: facility_id
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: unit_id
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: patient_id
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: action
+          required: false
+          schema:
+            type: string
+            default: records.read
+  /api/v1/platform/outbox:
+    get:
+      summary: Latest 50 facility events without business payloads
+      x-required-permission: integrations.read
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboxList"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/v1/platform/outbox/test:
+    post:
+      summary: Enqueue a synthetic internal-only noop event
+      x-required-permission: integrations.manage
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              required: []
+              additionalProperties: false
+      responses:
+        "202":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboxCreated"
+        default:
+          $ref: "#/components/responses/Error"
+      description: Only platform.noop.v1 is enabled. Does not deliver to
+        BPJS/SATUSEHAT. Request body must be an empty JSON object.
+  /api/v1/files:
+    get:
+      summary: List own files, or all facility files for administrator
+      x-required-permission: files.read
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileList"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Upload one private file and synchronously scan with ClamAV
+      x-required-permission: files.write
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      description: Default maximum 10 MiB. Only PDF/PNG/JPEG/plain text. Scan errors
+        leave metadata quarantined/scan_failed and prevent download. No clinical
+        patient binding exists in this platform baseline.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+                - file
+              additionalProperties: false
+      responses:
+        "201":
+          description: File scanned clean
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/File"
+        "422":
+          description: Infected file or validation error
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/File"
+                  - $ref: "#/components/schemas/Error"
+        "503":
+          description: Scanner/storage unavailable; no download allowed
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/File"
+                  - $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/v1/files/scan-status:
+    get:
+      summary: Check antivirus availability independently of core readiness
+      x-required-permission: files.read
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Scanner ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Scanner"
+        "503":
+          description: Scanner unavailable
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Scanner"
+                  - $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  "/api/v1/files/{id}":
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      summary: Read metadata after fresh object authorization
+      x-required-permission: files.read
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/File"
+        default:
+          $ref: "#/components/responses/Error"
+  "/api/v1/files/{id}/download":
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      summary: Download only clean file through authorized backend stream
+      x-required-permission: files.read
+      security:
+        - sessionCookie: []
+      description: Fresh session, scope and ownership checks for every request,
+        including Range requests. Content-Disposition is attachment; no direct
+        signed storage URL is exposed.
+      parameters:
+        - in: header
+          name: Range
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Private attachment
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Authorized range response
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: aluraya_session
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Use csrf_token returned by login or GET /auth/me.
+  parameters:
+    Traceparent:
+      in: header
+      name: Traceparent
+      required: false
+      schema:
+        type: string
+      description: >-
+        Optional version-00 W3C trace context. Valid nonzero lowercase-hex trace
+        and parent identifiers are retained as correlation; this request gets
+        a new span identifier. Invalid or ambiguous multiple values restart
+        context without echoing the original header. Opaque Tracestate is not logged.
+    ID:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Origin:
+      in: header
+      name: Origin
+      required: true
+      schema:
+        type: string
+        format: uri
+      description: Must exactly match configured TRUSTED_ORIGINS.
+    CSRF:
+      in: header
+      name: X-CSRF-Token
+      required: true
+      schema:
+        type: string
+    Idempotency:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema:
+        type: string
+        pattern: ^[A-Za-z0-9_-]{8,128}$
+      description: Same key produces the same synthetic event ID.
+  responses:
+    Error:
+      description: Permission, validation, authentication or dependency error. See
+        HTTP status and error code.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          oneOf:
+            - type: string
+            - type: object
+              properties:
+                code:
+                  type: string
+                message:
+                  type: string
+                request_id:
+                  type: string
+              required:
+                - code
+                - message
+                - request_id
+              additionalProperties: false
+        request_id:
+          type: string
+    Health:
+      type: object
+      properties:
+        service:
+          type: string
+          const: aluraya-api
+        status:
+          type: string
+          enum:
+            - ok
+            - ready
+            - not_ready
+      required:
+        - service
+        - status
+      additionalProperties: false
+    SystemStatus:
+      type: object
+      properties:
+        service:
+          type: string
+        version:
+          type: string
+        status:
+          type: string
+          enum:
+            - ready
+            - not_ready
+        dependencies:
+          type: object
+          properties:
+            database:
+              type: string
+              enum:
+                - ready
+                - unavailable
+          required:
+            - database
+          additionalProperties: false
+      required:
+        - service
+        - version
+        - status
+        - dependencies
+      additionalProperties: false
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+            - admin
+            - clinician
+            - viewer
+            - billing_viewer
+            - billing_return_maker
+            - billing_return_reviewer
+            - billing_cashier
+            - billing_shift_reviewer
+            - billing_invoice_officer
+            - billing_invoice_void_reviewer
+            - finance_viewer
+            - finance_maker
+            - finance_reviewer
+        facility_id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        active:
+          type: boolean
+        mfa_enabled:
+          type: boolean
+      required:
+        - id
+        - email
+        - name
+        - role
+        - facility_id
+        - unit_id
+        - active
+        - mfa_enabled
+      additionalProperties: false
+    Session:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        permissions:
+          type: array
+          items:
+            type: string
+        csrf_token:
+          type: string
+        mfa_setup_required:
+          type: boolean
+      required:
+        - user
+        - permissions
+        - csrf_token
+        - mfa_setup_required
+      additionalProperties: false
+    Login:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          writeOnly: true
+          maxLength: 72
+        mfa_code:
+          type: string
+          pattern: ^[0-9]{6}$
+        recovery_code:
+          type: string
+          maxLength: 64
+      required:
+        - email
+        - password
+      additionalProperties: false
+    UserCreate:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        password:
+          type: string
+          writeOnly: true
+          minLength: 14
+          maxLength: 72
+          description: Password policy is measured in UTF-8 bytes, 14–72 bytes.
+        role:
+          type: string
+          enum:
+            - admin
+            - clinician
+            - viewer
+            - billing_viewer
+            - billing_return_maker
+            - billing_return_reviewer
+            - billing_cashier
+            - billing_shift_reviewer
+            - billing_invoice_officer
+            - billing_invoice_void_reviewer
+            - finance_viewer
+            - finance_maker
+            - finance_reviewer
+        facility_id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+      required:
+        - email
+        - name
+        - password
+        - role
+        - unit_id
+      additionalProperties: false
+    UserPatch:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        role:
+          type: string
+          enum:
+            - admin
+            - clinician
+            - viewer
+            - billing_viewer
+            - billing_return_maker
+            - billing_return_reviewer
+            - billing_cashier
+            - billing_shift_reviewer
+            - billing_invoice_officer
+            - billing_invoice_void_reviewer
+            - finance_viewer
+            - finance_maker
+            - finance_reviewer
+        unit_id:
+          type: string
+          format: uuid
+        active:
+          type: boolean
+      required: []
+      additionalProperties: false
+    UserEnvelope:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+      required:
+        - user
+      additionalProperties: false
+    Users:
+      type: object
+      properties:
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
+          maxItems: 200
+      required:
+        - users
+      additionalProperties: false
+    MFASetup:
+      type: object
+      properties:
+        secret:
+          type: string
+          description: Shown only while setting up TOTP; do not persist in client logs.
+        otpauth_uri:
+          type: string
+          format: uri
+      required:
+        - secret
+        - otpauth_uri
+      additionalProperties: false
+    MFAConfirm:
+      type: object
+      properties:
+        recovery_codes:
+          type: array
+          items:
+            type: string
+          description: Shown once; store outside application logs.
+      required:
+        - recovery_codes
+      additionalProperties: false
+    AuditEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        actor_id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+        object_type:
+          type: string
+        object_id:
+          type: string
+        request_id:
+          type: string
+        outcome:
+          type: string
+        details:
+          type: object
+        occurred_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - action
+        - object_type
+        - object_id
+        - request_id
+        - outcome
+        - details
+        - occurred_at
+      additionalProperties: false
+    AuditList:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEvent"
+          maxItems: 100
+      required:
+        - events
+      additionalProperties: false
+    Grant:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+        review_status:
+          type: string
+          enum:
+            - pending
+            - accepted
+            - rejected
+        reviewer_id:
+          type: string
+          format: uuid
+        reviewed_at:
+          type: string
+          format: date-time
+        review_note:
+          type: string
+      required:
+        - id
+        - user_id
+        - facility_id
+        - unit_id
+        - patient_id
+        - reason
+        - expires_at
+        - created_at
+        - review_status
+        - review_note
+      additionalProperties: false
+    Grants:
+      type: object
+      properties:
+        grants:
+          type: array
+          items:
+            $ref: "#/components/schemas/Grant"
+          maxItems: 100
+      required:
+        - grants
+      additionalProperties: false
+    GrantEnvelope:
+      type: object
+      properties:
+        grant:
+          $ref: "#/components/schemas/Grant"
+        scope_notice:
+          type: string
+      required:
+        - grant
+      additionalProperties: false
+    GrantCreate:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 500
+        duration_minutes:
+          type: integer
+          minimum: 1
+          maximum: 60
+          default: 15
+      required:
+        - patient_id
+        - unit_id
+        - reason
+      additionalProperties: false
+    GrantReview:
+      type: object
+      properties:
+        decision:
+          type: string
+          enum:
+            - accepted
+            - rejected
+        note:
+          type: string
+          minLength: 5
+          maxLength: 500
+      required:
+        - decision
+        - note
+      additionalProperties: false
+    AccessCheck:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        source:
+          type: string
+          enum:
+            - role_unit
+            - break_glass
+            - denied
+        clinical_privilege_verified:
+          type: boolean
+          const: false
+        note:
+          type: string
+      required:
+        - allowed
+        - source
+        - clinical_privilege_verified
+        - note
+      additionalProperties: false
+    OutboxEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        source:
+          type: string
+        correlation_id:
+          type: string
+        status:
+          type: string
+          enum:
+            - pending
+            - processing
+            - retry_wait
+            - delivered
+            - unknown
+            - dead_letter
+        attempts:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        delivered_at:
+          type: string
+          format: date-time
+        last_error_code:
+          type: string
+      required:
+        - id
+        - facility_id
+        - kind
+        - source
+        - correlation_id
+        - status
+        - attempts
+        - created_at
+      additionalProperties: false
+    OutboxList:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/OutboxEvent"
+          maxItems: 50
+        enabled_handler:
+          type: string
+          const: platform.noop.v1
+        external_delivery_enabled:
+          type: boolean
+          const: false
+      required:
+        - events
+        - enabled_handler
+        - external_delivery_enabled
+      additionalProperties: false
+    OutboxCreated:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          const: platform.noop.v1
+        external_delivery_enabled:
+          type: boolean
+          const: false
+      required:
+        - id
+        - kind
+        - external_delivery_enabled
+      additionalProperties: false
+    File:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+        original_name:
+          type: string
+        mime_type:
+          type: string
+          enum:
+            - application/pdf
+            - image/png
+            - image/jpeg
+            - text/plain
+        byte_size:
+          type: integer
+          minimum: 1
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        status:
+          type: string
+          enum:
+            - quarantined
+            - clean
+            - infected
+            - scan_failed
+        created_at:
+          type: string
+          format: date-time
+        scanned_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - facility_id
+        - unit_id
+        - owner_id
+        - original_name
+        - mime_type
+        - byte_size
+        - sha256
+        - status
+        - created_at
+      additionalProperties: false
+    FileList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/File"
+          maxItems: 50
+      required:
+        - items
+      additionalProperties: false
+    Scanner:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - ready
+            - unavailable
+      required:
+        - status
+      additionalProperties: false

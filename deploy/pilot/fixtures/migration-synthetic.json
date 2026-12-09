@@ -1,0 +1,28 @@
+{
+  "schema_version": "ALURAYA_PILOT_MIGRATION_V1",
+  "data_classification": "synthetic",
+  "facility_id": "11111111-1111-4111-8111-111111111111",
+  "cutoff_at": "2026-12-01T00:00:00+07:00",
+  "patients": [
+    {"local_id":"SYN-P1","mrn":"SYN-0001","name":"Synthetic Migration Patient","birth_date":null,"sex":"unknown"}
+  ],
+  "master": [
+    {"local_id":"SYN-W1","kind":"warehouse","code":"SYN_WAREHOUSE","name":"Synthetic Warehouse"},
+    {"local_id":"SYN-L1","kind":"stock_location","code":"SYN_LOCATION","name":"Synthetic Location","parent_local_id":"SYN-W1"},
+    {"local_id":"SYN-D1","kind":"drug","code":"SYN_DRUG","name":"Synthetic Drug"},
+    {"local_id":"SYN-Y1","kind":"payer","code":"SYN_PAYER","name":"Synthetic Payer"}
+  ],
+  "opening_stock": [
+    {"local_id":"SYN-S1","item_local_id":"SYN-D1","location_local_id":"SYN-L1","batch_key":"SYN_BATCH_1","unit_code":"UNIT","quantity":"2.5000","value":"2500.0000","expired_on":"2027-12-31","status":"available"}
+  ],
+  "opening_finance": [
+    {"local_id":"SYN-F1","patient_local_id":"SYN-P1","kind":"patient_ar","amount":"9007199254740993.0000","source_reference":"SYN_LEGACY_AR"},
+    {"local_id":"SYN-F2","patient_local_id":"SYN-P1","payer_local_id":"SYN-Y1","kind":"payer_ar","amount":"200.0000","source_reference":"SYN_LEGACY_PAYER_AR"},
+    {"local_id":"SYN-F3","patient_local_id":"SYN-P1","kind":"deposit","amount":"300.0000","source_reference":"SYN_LEGACY_DEPOSIT"}
+  ],
+  "external_ids": [
+    {"owner_kind":"patient","local_id":"SYN-P1","namespace":"SYN_LEGACY_PATIENT","external_id":"SYN-LEGACY-001","verification":"operator_attested","evidence_reference":"SYN_MAPPING_REVIEW_1"},
+    {"owner_kind":"master","local_id":"SYN-D1","namespace":"SYN_LEGACY_DRUG","external_id":"SYN-DRUG-001","verification":"unverified"}
+  ],
+  "control_totals": {"patients":"1","master":"4","stock_units":[{"unit_code":"UNIT","quantity":"2.5000"}],"stock_value":"2500.0000","patient_ar":"9007199254740993.0000","payer_ar":"200.0000","deposit":"300.0000"}
+}

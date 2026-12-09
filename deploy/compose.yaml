@@ -1,0 +1,156 @@
+name: aluraya
+
+x-backend-environment: &backend-environment
+  APP_ENV: ${APP_ENV:-development}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-10s}
+  DATABASE_URL: postgres://aluraya_runtime:${POSTGRES_RUNTIME_PASSWORD:-aluraya_local_runtime_only}@db:5432/${POSTGRES_DB:-aluraya}?sslmode=disable
+
+x-backend: &backend
+  image: aluraya-backend:local
+  build:
+    context: ..
+    dockerfile: backend/Dockerfile
+  init: true
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:18.7-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aluraya}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:-aluraya_local_bootstrap_only}
+      POSTGRES_MIGRATOR_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:-aluraya_local_migrator_only}
+      POSTGRES_RUNTIME_PASSWORD: ${POSTGRES_RUNTIME_PASSWORD:-aluraya_local_runtime_only}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5440}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-aluraya.sh:ro
+      - ./postgres/init.sql:/opt/aluraya/init.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres -d "$${POSTGRES_DB}"']
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  migrate:
+    image: aluraya-backend:local
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    command: [/app/migrate]
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://aluraya_migrator:${POSTGRES_MIGRATOR_PASSWORD:-aluraya_local_migrator_only}@db:5432/${POSTGRES_DB:-aluraya}?sslmode=disable
+      MIGRATIONS_DIR: /app/migrations
+    volumes:
+      - ../migrations:/app/migrations:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *backend
+    command: [/app/api]
+    environment:
+      <<: *backend-environment
+      HTTP_ADDR: :8080
+      IDENTITY_ENCRYPTION_KEY: ${IDENTITY_ENCRYPTION_KEY:?Run make env to generate the local identity encryption key}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100}
+      REQUIRE_ADMIN_MFA: ${REQUIRE_ADMIN_MFA:-true}
+      SESSION_TTL: ${SESSION_TTL:-8h}
+      FILE_STORAGE_DIR: /app/data/files
+      FILE_MAX_BYTES: ${FILE_MAX_BYTES:-10485760}
+      CLAMAV_ADDR: clamav:3310
+      CLAMAV_TIMEOUT: ${CLAMAV_TIMEOUT:-20s}
+      PAYMENT_GATEWAY_DRIVER: ${PAYMENT_GATEWAY_DRIVER:-disabled}
+      PAYMENT_GATEWAY_URL: ${PAYMENT_GATEWAY_URL:-}
+      PAYMENT_GATEWAY_PROVIDER: ${PAYMENT_GATEWAY_PROVIDER:-}
+      PAYMENT_GATEWAY_SECRET: ${PAYMENT_GATEWAY_SECRET:-}
+      PAYMENT_CHECKOUT_ORIGIN: ${PAYMENT_CHECKOUT_ORIGIN:-}
+      PAYMENT_GATEWAY_TIMEOUT: ${PAYMENT_GATEWAY_TIMEOUT:-5s}
+      SATUSEHAT_MODE: ${SATUSEHAT_MODE:-disabled}
+      SATUSEHAT_SANDBOX_FACILITY_ID: ${SATUSEHAT_SANDBOX_FACILITY_ID:-}
+      SATUSEHAT_SANDBOX_CLIENT_ID: ${SATUSEHAT_SANDBOX_CLIENT_ID:-}
+      SATUSEHAT_SANDBOX_CLIENT_SECRET: ${SATUSEHAT_SANDBOX_CLIENT_SECRET:-}
+      SATUSEHAT_SANDBOX_ORGANIZATION_ID: ${SATUSEHAT_SANDBOX_ORGANIZATION_ID:-}
+      SATUSEHAT_SANDBOX_UNIT_ID: ${SATUSEHAT_SANDBOX_UNIT_ID:-}
+      SATUSEHAT_SANDBOX_LOCATION_ID: ${SATUSEHAT_SANDBOX_LOCATION_ID:-}
+      SATUSEHAT_SANDBOX_STAFF_ID: ${SATUSEHAT_SANDBOX_STAFF_ID:-}
+      SATUSEHAT_SANDBOX_PRACTITIONER_ID: ${SATUSEHAT_SANDBOX_PRACTITIONER_ID:-}
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    volumes:
+      - private_files:/app/data/files
+
+  worker:
+    <<: *backend
+    command: [/app/worker]
+    environment:
+      <<: *backend-environment
+
+  web:
+    image: aluraya-web:local
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+      INTERNAL_API_URL: http://api:8080
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3100}:3000"
+    depends_on:
+      api:
+        condition: service_started
+    init: true
+    restart: unless-stopped
+
+  backup:
+    profiles: [tools]
+    image: postgres:18.7-bookworm
+    entrypoint: []
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: aluraya_migrator
+      PGPASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:-aluraya_local_migrator_only}
+      PGDATABASE: ${POSTGRES_DB:-aluraya}
+    volumes:
+      - private_files:/data/files:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  clamav:
+    image: clamav/clamav:1.5.5-debian
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamav_signatures:/var/lib/clamav
+    healthcheck:
+      test: [CMD-SHELL, 'clamdscan --ping=1 > /dev/null 2>&1']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  private_files:
+  clamav_signatures:
+

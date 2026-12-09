@@ -1,0 +1,17 @@
+.git
+.env
+.env.*
+!.env.example
+**/node_modules
+**/.next
+**/.next-*
+**/coverage
+backend/bin
+backend/data
+work
+backups
+outputs
+*.dump
+*.log
+.DS_Store
+

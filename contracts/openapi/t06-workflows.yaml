@@ -1,0 +1,4431 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Aluraya T06 outpatient booking, encounter and queue",
+    "version": "0.6.0",
+    "description": "Outpatient booking, encounter and queue operations with a role-scoped visit summary of registration, clinical documentation and invoice metadata. Clinical documentation and financial transactions are managed by their respective services."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Go API. Next proxy replaces /api/v1/ with /api/backend/."
+    }
+  ],
+  "security": [
+    {
+      "sessionCookie": []
+    }
+  ],
+  "paths": {
+    "/api/v1/frontdesk/bookings": {
+      "get": {
+        "summary": "List bookings",
+        "description": "Facility scope derives from the session. Administrator MFA required; all mutations are transactional. No clinical or financial completion is inferred.",
+        "operationId": "frontdesk_get__bookings",
+        "x-required-permission": "frontdesk.read",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "schedule_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Booking"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "offset"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Reserve pooled session capacity",
+        "description": "One active canonical patient booking per doctor/clinic/Jakarta day. Last-slot reservations are serialized; aliases cannot bypass the duplicate guard. Exact actor/operation/key replay returns the immutable original response. Pending/failed payer evidence permits administrative intake; no charge is captured.",
+        "operationId": "frontdesk_post__bookings",
+        "x-required-permission": "frontdesk.write",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Booking"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Booking"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/bookings/search": {
+      "post": {
+        "summary": "Find patient bookings through JSON body",
+        "description": "Patient UUID is in the JSON body. Owner MPI reverse-alias lookup in the same SQL read transaction finds historical records after later merges without rewriting original/canonical snapshots. Same facility, bounded10000 alias group; oversized group rejects rather than truncating. Pagination limit/offset are query parameters.",
+        "operationId": "frontdesk_post__bookings_search",
+        "x-required-permission": "frontdesk.read",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientSearch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Booking"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "offset"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/bookings/{id}": {
+      "get": {
+        "summary": "Read booking and immutable revisions",
+        "description": "Facility scope derives from the session. Administrator MFA required; all mutations are transactional. No clinical or financial completion is inferred.",
+        "operationId": "frontdesk_get__bookings__id_",
+        "x-required-permission": "frontdesk.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Booking"
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BookingRevision"
+                      }
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "history"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/bookings/{id}/confirm": {
+      "post": {
+        "summary": "Booking confirm",
+        "description": "Optimistic version required. Cancel only before check-in. Durable idempotent response is actor scoped.",
+        "operationId": "frontdesk_post__bookings__id__confirm",
+        "x-required-permission": "frontdesk.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mutation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Booking"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/bookings/{id}/cancel": {
+      "post": {
+        "summary": "Booking cancel",
+        "description": "Optimistic version required. Cancel only before check-in. Durable idempotent response is actor scoped.",
+        "operationId": "frontdesk_post__bookings__id__cancel",
+        "x-required-permission": "frontdesk.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonedMutation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Booking"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/bookings/{id}/no-show": {
+      "post": {
+        "summary": "Booking no-show",
+        "description": "Requires a booked/confirmed booking after current schedule end; impacted bookings require explicit rescheduling instead.",
+        "operationId": "frontdesk_post__bookings__id__no_show",
+        "x-required-permission": "frontdesk.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonedMutation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Booking"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/bookings/{id}/reschedule": {
+      "post": {
+        "summary": "Move booking atomically to a valid session",
+        "description": "Checks target capacity, current doctor eligibility, patient version and alias-aware duplicate guard. Previous booking snapshots remain in immutable revisions. Impacted bookings may be explicitly reconciled to the same replacement schedule.",
+        "operationId": "frontdesk_post__bookings__id__reschedule",
+        "x-required-permission": "frontdesk.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Booking"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/bookings/{id}/check-in": {
+      "post": {
+        "summary": "Register one administrative outpatient encounter",
+        "description": "Booking must be booked/confirmed, published schedule available, and current Jakarta appointment day before session end. Supplied patient must match original/current canonical identity. Fresh MPI reference-use and snapshot, encounter, first registration ticket, booking revision, durable response and audit commit atomically. No Revenue charge or clinical record is generated.",
+        "operationId": "frontdesk_post__bookings__id__check_in",
+        "x-required-permission": "frontdesk.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckinInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Encounter"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Encounter"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/encounters": {
+      "get": {
+        "summary": "Read administrative encounter worklist",
+        "description": "Facility scope derives from the session. Administrator MFA required; all mutations are transactional. No clinical or financial completion is inferred.",
+        "operationId": "frontdesk_get__encounters",
+        "x-required-permission": "frontdesk.read",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "schedule_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Encounter"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "offset"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/encounters/search": {
+      "post": {
+        "summary": "Find patient encounters through JSON body",
+        "description": "Patient UUID is in the JSON body. Owner MPI reverse-alias lookup in the same SQL read transaction finds historical records after later merges without rewriting original/canonical snapshots. Same facility, bounded10000 alias group; oversized group rejects rather than truncating. Pagination limit/offset are query parameters.",
+        "operationId": "frontdesk_post__encounters_search",
+        "x-required-permission": "frontdesk.read",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientSearch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Encounter"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "offset"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/encounters/{id}": {
+      "get": {
+        "summary": "Read encounter, queues and verification history",
+        "description": "Facility scope derives from the session. Administrator MFA required; all mutations are transactional. No clinical or financial completion is inferred.",
+        "operationId": "frontdesk_get__encounters__id_",
+        "x-required-permission": "frontdesk.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Encounter"
+                    },
+                    "queue": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/QueueTicket"
+                      }
+                    },
+                    "verification_history": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/VerificationHistory"
+                      }
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "queue",
+                    "verification_history"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/encounters/{id}/admin-status": {
+      "post": {
+        "summary": "Finish or cancel administrative visit",
+        "description": "Completion requires the doctor queue to be finished. Cancellation rejects a currently serving queue or a finished doctor queue and cancels remaining nonterminal tickets. Clinical status stays not_documented and financial status not_invoiced; this is not clinical discharge or payment closure.",
+        "operationId": "frontdesk_post__encounters__id__admin_status",
+        "x-required-permission": "frontdesk.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminStatusInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Encounter"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/encounters/{id}/verification": {
+      "post": {
+        "summary": "Record local payer evidence and follow-up",
+        "description": "Administrative pending/manual/failed/override evidence only. Manual requires source/reference; failed and override require source and reason >=10 characters. Each update creates immutable verification history. Adapter remains unconfigured; no external BPJS/SEP success can be recorded.",
+        "operationId": "frontdesk_post__encounters__id__verification",
+        "x-required-permission": "frontdesk.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerificationUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Encounter"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/queue": {
+      "get": {
+        "summary": "Read staff queue tickets",
+        "description": "Facility scope derives from the session. Administrator MFA required; all mutations are transactional. No clinical or financial completion is inferred.",
+        "operationId": "frontdesk_get__queue",
+        "x-required-permission": "frontdesk.read",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "schedule_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "registration",
+                "clinic",
+                "doctor"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/QueueTicket"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "offset"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/queue/display": {
+      "get": {
+        "summary": "Read protected display with limited identity",
+        "description": "Authenticated limited display. Defaults to waiting/called/serving/skipped so old terminal tickets cannot hide calls. Called/serving sort first, then manual priority and sequence. Explicit status may select finished/cancelled. Default50/max100 rows, has_more indicates another page; only number/stage/status leave the staff endpoint.",
+        "operationId": "frontdesk_get__queue_display",
+        "x-required-permission": "frontdesk.display",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "schedule_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "registration",
+                "clinic",
+                "doctor"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DisplayItem"
+                      }
+                    },
+                    "generated_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "has_more": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "generated_at",
+                    "has_more"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/queue/{id}": {
+      "get": {
+        "summary": "Read ticket and immutable state history",
+        "description": "Facility scope derives from the session. Administrator MFA required; all mutations are transactional. No clinical or financial completion is inferred.",
+        "operationId": "frontdesk_get__queue__id_",
+        "x-required-permission": "frontdesk.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/QueueTicket"
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/QueueHistory"
+                      }
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "history"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/queue/{id}/call": {
+      "post": {
+        "summary": "Queue call",
+        "description": "Transitions: waiting/skipped -> called -> serving -> finished; called/serving -> skipped; nonterminal -> cancelled. Skip/cancel need reason >=10 characters. Server timestamps and immutable history record every transition. Finished registration creates one clinic ticket; finished clinic creates one doctor ticket; encounter must remain administratively registered. Tokens R/C/D plus sequence are unique by facility/day/stage across clinics.",
+        "operationId": "frontdesk_post__queue__id__call",
+        "x-required-permission": "frontdesk.queue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mutation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/QueueTicket"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/queue/{id}/start": {
+      "post": {
+        "summary": "Queue start",
+        "description": "Transitions: waiting/skipped -> called -> serving -> finished; called/serving -> skipped; nonterminal -> cancelled. Skip/cancel need reason >=10 characters. Server timestamps and immutable history record every transition. Finished registration creates one clinic ticket; finished clinic creates one doctor ticket; encounter must remain administratively registered. Tokens R/C/D plus sequence are unique by facility/day/stage across clinics.",
+        "operationId": "frontdesk_post__queue__id__start",
+        "x-required-permission": "frontdesk.queue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mutation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/QueueTicket"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/queue/{id}/skip": {
+      "post": {
+        "summary": "Queue skip",
+        "description": "Transitions: waiting/skipped -> called -> serving -> finished; called/serving -> skipped; nonterminal -> cancelled. Skip/cancel need reason >=10 characters. Server timestamps and immutable history record every transition. Finished registration creates one clinic ticket; finished clinic creates one doctor ticket; encounter must remain administratively registered. Tokens R/C/D plus sequence are unique by facility/day/stage across clinics.",
+        "operationId": "frontdesk_post__queue__id__skip",
+        "x-required-permission": "frontdesk.queue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonedMutation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/QueueTicket"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/queue/{id}/finish": {
+      "post": {
+        "summary": "Queue finish",
+        "description": "Transitions: waiting/skipped -> called -> serving -> finished; called/serving -> skipped; nonterminal -> cancelled. Skip/cancel need reason >=10 characters. Server timestamps and immutable history record every transition. Finished registration creates one clinic ticket; finished clinic creates one doctor ticket; encounter must remain administratively registered. Tokens R/C/D plus sequence are unique by facility/day/stage across clinics.",
+        "operationId": "frontdesk_post__queue__id__finish",
+        "x-required-permission": "frontdesk.queue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mutation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/QueueTicket"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/queue/{id}/cancel": {
+      "post": {
+        "summary": "Queue cancel",
+        "description": "Transitions: waiting/skipped -> called -> serving -> finished; called/serving -> skipped; nonterminal -> cancelled. Skip/cancel need reason >=10 characters. Server timestamps and immutable history record every transition. Finished registration creates one clinic ticket; finished clinic creates one doctor ticket; encounter must remain administratively registered. Tokens R/C/D plus sequence are unique by facility/day/stage across clinics.",
+        "operationId": "frontdesk_post__queue__id__cancel",
+        "x-required-permission": "frontdesk.queue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonedMutation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/QueueTicket"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/encounters/{id}/summary": {
+      "get": {
+        "summary": "Read an authorized outpatient visit summary",
+        "description": "Returns registration identifiers and the latest record metadata from each accessible owner. Clinical readers require current professional authorization and a relationship to this encounter. An inaccessible or missing clinical encounter has the same 404 response. Reads are audited.",
+        "operationId": "readOutpatientVisitSummary",
+        "x-required-permission": "scope.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/encounters/{id}/satusehat": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Read registration publication state and prerequisites for this outpatient encounter",
+        "operationId": "readSandboxEncounterPublication",
+        "description": "Requires frontdesk.read and integrations.read. Reading state never dispatches a partner request.",
+        "responses": {
+          "200": {
+            "description": "Local recorded state after the operation. Confirm delivery only when status is accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxEncounterPublication"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission or invalid CSRF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Outpatient encounter not found in this facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Publish a sandbox arrival or reconcile an uncertain response",
+        "operationId": "actOnSandboxEncounterPublication",
+        "description": "Requires frontdesk.read and integrations.manage. Checks Origin, CSRF and review token. Following an ambiguous create, only read-only reconciliation is available.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "action",
+                  "review_token"
+                ],
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "send",
+                      "reconcile"
+                    ]
+                  },
+                  "review_token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Local recorded state after the operation. Confirm delivery only when status is accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxEncounterPublication"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission or invalid CSRF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Outpatient encounter not found in this facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Review is stale or action unavailable. Reload the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid action or input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/encounters/{id}/satusehat/in-progress": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Read the first documented physician start and its sandbox publication state",
+        "operationId": "readSandboxEncounterProgress",
+        "description": "Requires frontdesk.read and integrations.read. Reads the local first doctor service event and evidence for this encounter. A read does not call the partner.",
+        "responses": {
+          "200": {
+            "description": "Local recorded state after the operation. Confirm delivery only when status is accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxEncounterProgress"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission or invalid CSRF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Outpatient encounter not found in this facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Record the start of physician service on the confirmed sandbox Encounter or reconcile its receipt",
+        "operationId": "actOnSandboxEncounterProgress",
+        "description": "Requires frontdesk.read, integrations.read and integrations.manage, a trusted Origin, CSRF token and the current review token. The service checks the confirmed arrival and first physician start before dispatch. Reconciliation reads the original partner resource by ID.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "action",
+                  "review_token"
+                ],
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "send",
+                      "reconcile"
+                    ]
+                  },
+                  "review_token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Local recorded state after the operation. Confirm delivery only when status is accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxEncounterProgress"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission or invalid CSRF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Outpatient encounter not found in this facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Review is stale or action unavailable. Reload the current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid action or input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "aluraya_session"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 1000
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        }
+      },
+      "Referral": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "self",
+              "internal",
+              "external"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "VerificationInput": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "pending",
+              "manual",
+              "failed",
+              "override"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "Verification": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "pending",
+              "manual",
+              "failed",
+              "override"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "adapter_status": {
+            "const": "unconfigured"
+          }
+        }
+      },
+      "Mutation": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key"
+        ],
+        "additionalProperties": false
+      },
+      "ReasonedMutation": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "BookingInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "schedule_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "type": "boolean",
+            "const": true
+          },
+          "referral": {
+            "$ref": "#/components/schemas/Referral"
+          },
+          "guarantor_id": {
+            "type": "string"
+          },
+          "contract_id": {
+            "type": "string"
+          },
+          "service_class_id": {
+            "type": "string"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/VerificationInput"
+          },
+          "priority": {
+            "enum": [
+              "normal",
+              "priority"
+            ]
+          },
+          "priority_reason": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "schedule_id",
+          "patient_id",
+          "expected_patient_version",
+          "identity_confirmed",
+          "referral"
+        ],
+        "additionalProperties": false
+      },
+      "RescheduleInput": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "target_schedule_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key",
+          "reason",
+          "target_schedule_id",
+          "expected_patient_version",
+          "identity_confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "CheckinInput": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key",
+          "patient_id",
+          "expected_patient_version",
+          "identity_confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "AdminStatusInput": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "status": {
+            "enum": [
+              "completed",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key",
+          "reason",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "VerificationUpdate": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "verification": {
+            "$ref": "#/components/schemas/VerificationInput"
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key",
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "PatientSearch": {
+        "type": "object",
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "patient_id"
+        ],
+        "additionalProperties": false
+      },
+      "Booking": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facility_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "schedule_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "doctor_staff_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "service_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "original_patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "canonical_patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_snapshot": {
+            "type": "object",
+            "description": "Immutable minimum original/canonical MPI identity snapshot; no NIK/contact/family evidence."
+          },
+          "schedule_snapshot": {
+            "type": "object"
+          },
+          "coverage_snapshot": {
+            "type": "object",
+            "description": "Same-facility administrative reference; no payer eligibility proof."
+          },
+          "guarantor_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "contract_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "service_class_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "referral": {
+            "$ref": "#/components/schemas/Referral"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/Verification"
+          },
+          "priority": {
+            "enum": [
+              "normal",
+              "priority"
+            ]
+          },
+          "priority_reason": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "status": {
+            "enum": [
+              "booked",
+              "confirmed",
+              "needs_reschedule",
+              "cancelled",
+              "no_show",
+              "checked_in"
+            ]
+          },
+          "impact_reason": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updated_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "schedule_id",
+          "original_patient_id",
+          "canonical_patient_id",
+          "patient_snapshot",
+          "status",
+          "version"
+        ]
+      },
+      "BookingRevision": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "booking_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/Booking"
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Encounter": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facility_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "booking_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "schedule_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "original_patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "canonical_patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "doctor_staff_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "service_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "patient_snapshot": {
+            "type": "object"
+          },
+          "schedule_snapshot": {
+            "type": "object"
+          },
+          "coverage_snapshot": {
+            "type": "object"
+          },
+          "referral": {
+            "$ref": "#/components/schemas/Referral"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/Verification"
+          },
+          "administrative_status": {
+            "enum": [
+              "registered",
+              "completed",
+              "cancelled"
+            ]
+          },
+          "administrative_reason": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "clinical_status": {
+            "const": "not_documented"
+          },
+          "financial_status": {
+            "const": "not_invoiced"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "registered_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updated_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "registered_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "booking_id",
+          "original_patient_id",
+          "canonical_patient_id",
+          "administrative_status",
+          "clinical_status",
+          "financial_status",
+          "version"
+        ]
+      },
+      "QueueTicket": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facility_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "schedule_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "service_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "stage": {
+            "enum": [
+              "registration",
+              "clinic",
+              "doctor"
+            ]
+          },
+          "number": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "priority": {
+            "enum": [
+              "normal",
+              "priority"
+            ]
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "called",
+              "serving",
+              "skipped",
+              "finished",
+              "cancelled"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "called_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "skipped_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "cancelled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "encounter_id",
+          "stage",
+          "number",
+          "status",
+          "version"
+        ]
+      },
+      "QueueHistory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ticket_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "from_status": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "to_status": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "VerificationHistory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/Verification"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DisplayItem": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "stage": {
+            "enum": [
+              "registration",
+              "clinic",
+              "doctor"
+            ]
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "called",
+              "serving",
+              "skipped",
+              "finished",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "number",
+          "stage",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "VisitOwnerStatus": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Invoice identifier, when present."
+          }
+        }
+      },
+      "VisitSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "mrn",
+          "birth_date",
+          "unit",
+          "doctor",
+          "registered_at",
+          "administrative",
+          "integrations"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mrn": {
+            "type": "string"
+          },
+          "birth_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "doctor": {
+            "type": "string"
+          },
+          "registered_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "administrative": {
+            "$ref": "#/components/schemas/VisitOwnerStatus"
+          },
+          "emr": {
+            "$ref": "#/components/schemas/VisitOwnerStatus"
+          },
+          "care": {
+            "$ref": "#/components/schemas/VisitOwnerStatus"
+          },
+          "invoice": {
+            "$ref": "#/components/schemas/VisitOwnerStatus"
+          },
+          "integrations": {
+            "type": "object",
+            "required": [
+              "vclaim",
+              "antrean_jkn",
+              "satusehat"
+            ],
+            "properties": {
+              "vclaim": {
+                "type": "string"
+              },
+              "antrean_jkn": {
+                "type": "string"
+              },
+              "satusehat": {
+                "type": "string",
+                "description": "Facility-level registration connector configuration (not_configured or sandbox_configured). The visit-specific endpoint provides dispatch state and receipts."
+              }
+            },
+            "description": "Connector configuration from this deployment. Delivery and eligibility are independent."
+          },
+          "clinical": {
+            "$ref": "#/components/schemas/VisitOwnerStatus"
+          }
+        }
+      },
+      "SandboxEncounterPublication": {
+        "type": "object",
+        "required": [
+          "mode",
+          "status",
+          "blockers",
+          "review_token",
+          "can_send",
+          "can_reconcile",
+          "source_changed"
+        ],
+        "properties": {
+          "mode": {
+            "enum": [
+              "disabled",
+              "sandbox"
+            ]
+          },
+          "status": {
+            "enum": [
+              "not_sent",
+              "sending",
+              "unknown",
+              "reconciling",
+              "accepted",
+              "rejected",
+              "needs_review"
+            ]
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "connector_disabled",
+                "mapping_missing",
+                "ihs_missing",
+                "encounter_cancelled",
+                "registration_invalid",
+                "source_changed"
+              ]
+            }
+          },
+          "review_token": {
+            "type": "string",
+            "description": "Opaque token covering the scoped registration, source and current publication state.",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "source_changed": {
+            "type": "boolean"
+          },
+          "can_send": {
+            "type": "boolean"
+          },
+          "can_reconcile": {
+            "type": "boolean"
+          },
+          "partner_id": {
+            "type": "string",
+            "description": "Confirmed sandbox Encounter ID."
+          },
+          "partner_version": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result_code": {
+            "enum": [
+              "created",
+              "found",
+              "rejected",
+              "unknown",
+              "not_found",
+              "needs_review",
+              "unavailable"
+            ]
+          }
+        }
+      },
+      "SandboxEncounterProgress": {
+        "type": "object",
+        "required": [
+          "mode",
+          "status",
+          "blockers",
+          "review_token",
+          "can_send",
+          "can_reconcile",
+          "source_changed"
+        ],
+        "properties": {
+          "mode": {
+            "enum": [
+              "disabled",
+              "sandbox"
+            ]
+          },
+          "status": {
+            "enum": [
+              "not_sent",
+              "sending",
+              "unknown",
+              "reconciling",
+              "accepted",
+              "rejected",
+              "needs_review"
+            ]
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "connector_disabled",
+                "mapping_missing",
+                "ihs_missing",
+                "encounter_cancelled",
+                "registration_invalid",
+                "source_changed",
+                "registration_unconfirmed",
+                "registration_source_changed",
+                "doctor_not_started",
+                "doctor_start_invalid"
+              ]
+            }
+          },
+          "review_token": {
+            "type": "string",
+            "description": "Opaque token for this facility, visit, physician start and current publication state.",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "source_changed": {
+            "type": "boolean"
+          },
+          "can_send": {
+            "type": "boolean"
+          },
+          "can_reconcile": {
+            "type": "boolean"
+          },
+          "partner_id": {
+            "type": "string",
+            "description": "External ID from the accepted arrival receipt, shared by the progress update."
+          },
+          "partner_version": {
+            "type": "string",
+            "description": "Version from the confirmed progress receipt, or the original arrival version while awaiting confirmation."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result_code": {
+            "enum": [
+              "updated",
+              "found",
+              "rejected",
+              "unknown",
+              "not_found",
+              "needs_review",
+              "unavailable"
+            ]
+          },
+          "doctor_started_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Time of the first documented transition from called to serving at the doctor queue."
+          }
+        }
+      }
+    }
+  },
+  "x-transaction-contract": {
+    "lock_order": "Facility advisory lock first on all Frontdesk writes; then owned rows and MPI reference hooks. Serial facility writes are an explicit pilot throughput limit.",
+    "idempotency": "Actor+facility+operation+body key. Payload hash conflicts reject. Exact replay returns stored historical result without creating another visit.",
+    "references": "MPI reference-use in the same transaction, followed by canonical resolution/version check and minimum snapshot. Any port failure rolls back domain writes, immutable evidence, request result and audit.",
+    "encounter_boundary": "frontdesk/api.Resolver.LookupEncounter requires an actual SQL transaction and returns only administrative IDs/status, no patient/coverage/referral snapshot or clinical access grant."
+  }
+}

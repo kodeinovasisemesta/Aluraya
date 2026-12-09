@@ -1,0 +1,429 @@
+openapi: 3.1.0
+info:
+  title: Aluraya T04 MPI core
+  version: 0.1.0
+  description: Facility-scoped identity. Identity evidence grants no clinical or portal access. Synthetic development implementation.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /mpi/patients:
+    post:
+      summary: Register an identity and atomic facility MRN
+      description: Requires mpi.write, Origin and CSRF. NIK and birth date are optional. Same name never triggers automatic deduplication.
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+        - in: header
+          name: Idempotency-Key
+          schema: {type: string, minLength: 8, maxLength: 128}
+          description: UUID retained for one draft. First create 201; same-key same-payload replay 200; different payload 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PatientInput'}
+      responses:
+        '201': {$ref: '#/components/responses/PatientEnvelope'}
+        '200': {$ref: '#/components/responses/PatientEnvelope'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /mpi/patients/{id}/ihs:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Read local sandbox IHS lookup state
+      description: Requires mpi.read. Scoped to the session facility. Reads do not contact SATUSEHAT.
+      responses:
+        '200': {$ref: '#/components/responses/IHSState'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    post:
+      summary: Look up this patient's current NIK in the configured sandbox
+      description: Requires mpi.write, Origin and CSRF. The server selects the active NIK. Only published sandbox identities are eligible. After a lost response, GET the latest state and revision before retrying.
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [patient_version, revision]
+              properties:
+                patient_version: {type: integer, minimum: 1}
+                revision: {type: integer, minimum: 0}
+      responses:
+        '200': {$ref: '#/components/responses/IHSState'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /mpi/patients/search:
+    post:
+      summary: Search identities using sensitive body criteria
+      description: Requires mpi.read and CSRF. Supplied attributes combine with AND. Empty criteria and sex alone are rejected.
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SearchInput'}
+      responses:
+        '200':
+          description: Canonical identities with optional matched old aliases; pagination is over source identities.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset, has_more]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Patient'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  has_more: {type: boolean}
+        '422': {$ref: '#/components/responses/Error'}
+  /mpi/patients/matches:
+    post:
+      summary: Return deterministic duplicate candidates without merging
+      description: Requires mpi.read and CSRF. Exact claims precede the 500-source broad cap. Scores are heuristics, not probabilities.
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SearchInput'}
+      responses:
+        '200':
+          description: Ranked candidates; truncated means additional sources exist.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [candidates, limit, truncated, source_limit, score_kind, auto_merge]
+                properties:
+                  candidates:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        patient: {$ref: '#/components/schemas/Patient'}
+                        score: {type: integer, minimum: 0}
+                        reasons: {type: array, items: {type: string}}
+                  limit: {type: integer}
+                  truncated: {type: boolean}
+                  source_limit: {const: 500}
+                  score_kind: {const: heuristic}
+                  auto_merge: {const: false}
+  /mpi/patients/resolve:
+    post:
+      summary: Resolve old UUID or MRN through preserved alias rows
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                patient_id: {type: string, format: uuid}
+                mrn: {type: string, minLength: 2, maxLength: 80}
+              oneOf:
+                - required: [patient_id]
+                  not: {required: [mrn]}
+                - required: [mrn]
+                  not: {required: [patient_id]}
+      responses:
+        '200': {$ref: '#/components/responses/ResolvedEnvelope'}
+        '404': {$ref: '#/components/responses/Error'}
+  /mpi/patients/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Read requested and canonical identity
+      responses:
+        '200': {$ref: '#/components/responses/ResolvedEnvelope'}
+        '404': {$ref: '#/components/responses/Error'}
+  /mpi/patients/{id}/corrections:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      summary: Propose a demographic correction without changing the patient
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CorrectionInput'}
+      responses:
+        '201': {$ref: '#/components/responses/CorrectionEnvelope'}
+        '409': {$ref: '#/components/responses/Error'}
+    get:
+      summary: List a patient's correction history
+      parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}, {$ref: '#/components/parameters/Status'}]
+      responses:
+        '200': {$ref: '#/components/responses/CorrectionList'}
+  /mpi/corrections:
+    get:
+      summary: Facility correction review queue
+      parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}, {$ref: '#/components/parameters/Status'}]
+      responses:
+        '200': {$ref: '#/components/responses/CorrectionList'}
+  /mpi/corrections/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Read a scoped correction proposal
+      responses:
+        '200': {$ref: '#/components/responses/CorrectionEnvelope'}
+  /mpi/corrections/{id}/approve:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      summary: Independently approve a still-current patient version
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Review'}
+      responses:
+        '200': {$ref: '#/components/responses/ReviewEnvelope'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /mpi/corrections/{id}/reject:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      summary: Independently reject; note must contain 5–500 characters
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Review'}
+      responses:
+        '200': {$ref: '#/components/responses/ReviewEnvelope'}
+        '403': {$ref: '#/components/responses/Error'}
+  /mpi/patients/{id}/snapshots:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Read immutable identity version snapshots
+      parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}]
+      responses:
+        '200':
+          description: Version-descending snapshots, no update or delete endpoint.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Snapshot'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: aluraya_session}
+  parameters:
+    ID: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    CSRF: {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+    Limit: {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    Offset: {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+    Status: {in: query, name: status, schema: {enum: [pending, approved, rejected]}}
+  requestBodies:
+    Review:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version]
+            properties:
+              version: {type: integer, minimum: 1}
+              note: {type: string, maxLength: 500}
+  responses:
+    Error:
+      description: Scoped error; no database details or patient body in telemetry.
+      content:
+        application/json:
+          schema: {type: object, properties: {error: {type: object, properties: {code: {type: string}, message: {type: string}}}}}
+    IHSState:
+      description: Local state for this identity version. Cache-Control private, no-store. A matched ID refers only to the sandbox.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [mode, status, patient_version, revision, can_lookup]
+            properties:
+              mode: {enum: [disabled, sandbox]}
+              status: {enum: [unchecked, no_nik, multiple_nik, merged, stale, matched, not_found, needs_review, unavailable, in_progress, sandbox_only]}
+              patient_version: {type: integer, minimum: 1}
+              revision: {type: integer, minimum: 0}
+              can_lookup: {type: boolean}
+              checked_at: {type: string, format: date-time}
+              ihs_id: {type: string, description: Returned only for a current confirmed sandbox match.}
+    PatientEnvelope:
+      description: Registered patient; Cache-Control private, no-store.
+      content:
+        application/json:
+          schema: {type: object, properties: {patient: {$ref: '#/components/schemas/Patient'}}}
+    ResolvedEnvelope:
+      description: Requested row and canonical identity, without clinical authorization claims.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              patient: {$ref: '#/components/schemas/Patient'}
+              canonical_patient: {$ref: '#/components/schemas/Patient'}
+              redirected: {type: boolean}
+              alias_chain: {type: array, items: {type: string, format: uuid}}
+    CorrectionEnvelope:
+      description: Correction proposal.
+      content:
+        application/json:
+          schema: {type: object, properties: {correction: {$ref: '#/components/schemas/Correction'}}}
+    ReviewEnvelope:
+      description: Reviewed correction and current patient.
+      content:
+        application/json:
+          schema: {type: object, properties: {correction: {$ref: '#/components/schemas/Correction'}, patient: {$ref: '#/components/schemas/Patient'}}}
+    CorrectionList:
+      description: Scoped correction list.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: {type: array, items: {$ref: '#/components/schemas/Correction'}}
+              limit: {type: integer}
+              offset: {type: integer}
+  schemas:
+    IdentifierInput:
+      type: object
+      additionalProperties: false
+      required: [system, value]
+      properties:
+        system: {type: string, pattern: '^[a-zA-Z][a-zA-Z0-9:./_-]{0,99}$'}
+        value: {type: string, minLength: 1, maxLength: 160, description: NIK requires 16 digits; no NIK is required.}
+    RelatedInput:
+      type: object
+      additionalProperties: false
+      required: [name, relationship, evidence_type, evidence_reference]
+      properties:
+        name: {type: string, minLength: 2, maxLength: 200}
+        relationship: {type: string, minLength: 2, maxLength: 80}
+        related_patient_id: {type: [string, 'null'], format: uuid}
+        phone: {type: string, maxLength: 40}
+        email: {type: string, maxLength: 254}
+        evidence_type: {type: string, minLength: 2, maxLength: 80}
+        evidence_reference: {type: string, minLength: 2, maxLength: 500, description: 'Text reference, not a verified attachment or portal grant.'}
+        valid_from: {type: string, format: date-time}
+        valid_until: {type: [string, 'null'], format: date-time}
+    PatientInput:
+      type: object
+      additionalProperties: false
+      required: [name, sex]
+      properties:
+        name: {type: string, minLength: 2, maxLength: 200}
+        birth_date: {type: [string, 'null'], format: date}
+        sex: {enum: [male, female, other, unknown]}
+        identity_status: {enum: [temporary, unverified, verified], default: unverified}
+        identity_kind: {enum: [known, unknown, infant], default: known}
+        infant_of_patient_id: {type: [string, 'null'], format: uuid}
+        phone: {type: string, maxLength: 40}
+        email: {type: string, maxLength: 254}
+        address: {type: string, maxLength: 2000}
+        verification_source: {enum: [document_seen, patient_statement, referral_document, unknown], default: unknown}
+        evidence_note: {type: string, maxLength: 500, description: Verified identity requires non-unknown source and at least five characters.}
+        identifiers: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/IdentifierInput'}}
+        related_people: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/RelatedInput'}}
+    Patient:
+      type: object
+      description: Full PatientInput demographics plus server attribution and hydrated current identifier/related-person records carrying UUIDs, active flags and timestamps.
+      required: [id, facility_id, mrn, name, sex, identity_status, identity_kind, status, version, identifiers, related_people]
+      properties:
+        id: {type: string, format: uuid}
+        facility_id: {type: string, format: uuid}
+        mrn: {type: string, pattern: '^AR-[0-9]+$'}
+        name: {type: string}
+        birth_date: {type: [string, 'null'], format: date}
+        sex: {enum: [male, female, other, unknown]}
+        identity_status: {enum: [temporary, unverified, verified]}
+        identity_kind: {enum: [known, unknown, infant]}
+        infant_of_patient_id: {type: [string, 'null'], format: uuid}
+        phone: {type: string}
+        email: {type: string}
+        address: {type: string}
+        verification_source: {enum: [document_seen, patient_statement, referral_document, unknown]}
+        evidence_note: {type: string}
+        verified_by: {type: [string, 'null'], format: uuid}
+        verified_at: {type: [string, 'null'], format: date-time}
+        status: {enum: [active, merged]}
+        merged_into: {type: [string, 'null'], format: uuid}
+        version: {type: integer}
+        created_by: {type: string, format: uuid}
+        updated_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        identifiers: {type: array, items: {type: object, description: IdentifierInput plus server ID/patient/facility/active/history attribution.}}
+        related_people: {type: array, items: {type: object, description: RelatedInput plus server ID/patient/facility/active/history attribution.}}
+        matched_aliases: {type: array, items: {type: object, properties: {id: {type: string, format: uuid}, mrn: {type: string}}}}
+    SearchInput:
+      type: object
+      additionalProperties: false
+      properties:
+        query: {type: string, minLength: 2, maxLength: 160}
+        mrn: {type: string, minLength: 2, maxLength: 80}
+        name: {type: string, minLength: 2, maxLength: 200}
+        birth_date: {type: [string, 'null'], format: date}
+        sex: {enum: [male, female, other, unknown]}
+        phone: {type: string, maxLength: 40}
+        identifier: {$ref: '#/components/schemas/IdentifierInput'}
+        identifiers: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/IdentifierInput'}}
+        limit: {type: integer, minimum: 1, maximum: 100, default: 50}
+        offset: {type: integer, minimum: 0, maximum: 100000, default: 0}
+        exclude_patient_id: {type: string, format: uuid}
+    CorrectionInput:
+      type: object
+      additionalProperties: false
+      required: [version, reason, verification_source, patch]
+      properties:
+        version: {type: integer, minimum: 1, description: Current patient version.}
+        reason: {type: string, minLength: 10, maxLength: 500}
+        verification_source: {enum: [document_seen, patient_statement, referral_document, unknown]}
+        evidence_note: {type: string, maxLength: 500}
+        patch:
+          type: object
+          minProperties: 1
+          additionalProperties: false
+          properties:
+            name: {type: string, minLength: 2, maxLength: 200}
+            birth_date: {type: [string, 'null'], format: date}
+            sex: {enum: [male, female, other, unknown]}
+            identity_status: {enum: [temporary, unverified, verified]}
+            identity_kind: {enum: [known, unknown, infant]}
+            infant_of_patient_id: {type: [string, 'null'], format: uuid}
+            phone: {type: string, maxLength: 40}
+            email: {type: string, maxLength: 254}
+            address: {type: string, maxLength: 2000}
+            identifiers: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/IdentifierInput'}}
+            related_people: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/RelatedInput'}}
+    Correction:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        facility_id: {type: string, format: uuid}
+        patient_id: {type: string, format: uuid}
+        base_version: {type: integer}
+        version: {type: integer}
+        status: {enum: [pending, approved, rejected]}
+        reason: {type: string}
+        verification_source: {type: string}
+        evidence_note: {type: string}
+        patch: {type: object}
+        proposed_by: {type: string, format: uuid}
+        reviewed_by: {type: [string, 'null'], format: uuid}
+        review_note: {type: string}
+        created_at: {type: string, format: date-time}
+        reviewed_at: {type: [string, 'null'], format: date-time}
+    Snapshot:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        patient_id: {type: string, format: uuid}
+        facility_id: {type: string, format: uuid}
+        version: {type: integer}
+        payload: {$ref: '#/components/schemas/Patient'}
+        kind: {type: string}
+        reason: {type: string}
+        actor_id: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}

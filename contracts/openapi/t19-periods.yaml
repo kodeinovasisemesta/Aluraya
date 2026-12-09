@@ -1,0 +1,219 @@
+openapi: 3.1.0
+info:
+  title: Aluraya Finance period definitions
+  version: 0.1.0
+  description: >-
+    Facility-scoped period metadata. Dates are inclusive local calendar dates in
+    Asia/Jakarta. Open does not authorize journal posting, and cancel is not book close.
+servers:
+  - url: http://localhost:8080
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/finance/periods:
+    get:
+      operationId: listFinancePeriods
+      description: Requires finance.read. Reads are audited and return a facility-scoped page without total count or has_more.
+      parameters:
+        - { in: query, name: q, schema: { type: string, maxLength: 100 } }
+        - { in: query, name: status, schema: { $ref: '#/components/schemas/Status' } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        '200':
+          description: Period page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Period' } }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createFinancePeriod
+      description: Requires finance.write and CSRF. Creates a draft, without enabling posting.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, name, start_date, end_date]
+              properties:
+                code: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_.-]+$' }
+                name: { type: string, minLength: 2, maxLength: 200 }
+                start_date: { $ref: '#/components/schemas/Date' }
+                end_date: { $ref: '#/components/schemas/Date' }
+      responses:
+        '201': { $ref: '#/components/responses/Period' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      operationId: getFinancePeriod
+      description: Requires finance.read; successful reads are audited.
+      responses:
+        '200': { $ref: '#/components/responses/Period' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: updateFinancePeriodDraft
+      description: Requires finance.write. Draft only; version must be current.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              anyOf: [{required: [name]}, {required: [start_date]}, {required: [end_date]}]
+              properties:
+                version: { type: integer, minimum: 1 }
+                name: { type: string, minLength: 2, maxLength: 200 }
+                start_date: { $ref: '#/components/schemas/Date' }
+                end_date: { $ref: '#/components/schemas/Date' }
+      responses:
+        '200': { $ref: '#/components/responses/Period' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}/submit:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      operationId: submitFinancePeriod
+      description: Requires finance.write. Freezes draft contents for review.
+      requestBody: { $ref: '#/components/requestBodies/Version' }
+      responses:
+        '200': { $ref: '#/components/responses/Period' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}/return:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      operationId: returnFinancePeriod
+      description: Requires finance.review. Independent reviewer returns submitted period for correction; history retains reason and previous versions.
+      requestBody: { $ref: '#/components/requestBodies/ReasonVersion' }
+      responses:
+        '200': { $ref: '#/components/responses/Period' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}/approve:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      operationId: approveFinancePeriod
+      description: Requires finance.review and independent reviewer. Another open period overlapping any date is rejected with 409.
+      requestBody: { $ref: '#/components/requestBodies/Version' }
+      responses:
+        '200': { $ref: '#/components/responses/Period' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}/cancel:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      operationId: cancelFinancePeriod
+      description: Requires finance.review and independent reviewer. Cancels an incorrect open definition with reason. This is not close or reversal of postings; before implementing posting, introduce a no-journal guard.
+      requestBody: { $ref: '#/components/requestBodies/ReasonVersion' }
+      responses:
+        '200': { $ref: '#/components/responses/Period' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}/history:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+    get:
+      operationId: listFinancePeriodHistory
+      description: Requires finance.read. Immutable version snapshots, newest first.
+      responses:
+        '200':
+          description: Period history page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/History' } }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: aluraya_session }
+  parameters:
+    Id: { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Date: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$', description: Inclusive civil date in Asia/Jakarta, year 1900 to 9998. }
+    Status: { type: string, enum: [draft, submitted, open, cancelled] }
+    Period:
+      type: object
+      required: [id, facility_id, code, name, start_date, end_date, status, version, created_by, last_edited_by, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        facility_id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        start_date: { $ref: '#/components/schemas/Date' }
+        end_date: { $ref: '#/components/schemas/Date' }
+        status: { $ref: '#/components/schemas/Status' }
+        version: { type: integer }
+        created_by: { type: string, format: uuid }
+        last_edited_by: { type: string, format: uuid }
+        submitted_by: { type: [string, 'null'], format: uuid }
+        reviewed_by: { type: [string, 'null'], format: uuid }
+        reviewed_at: { type: [string, 'null'], format: date-time }
+        cancelled_by: { type: [string, 'null'], format: uuid }
+        cancelled_at: { type: [string, 'null'], format: date-time }
+        cancel_reason: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    History:
+      type: object
+      required: [id, period_id, facility_id, version, action, actor_id, reason, snapshot, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        period_id: { type: string, format: uuid }
+        facility_id: { type: string, format: uuid }
+        version: { type: integer }
+        action: { type: string, enum: [created, updated, submit, return, approve, cancel] }
+        actor_id: { type: string, format: uuid }
+        reason: { type: string }
+        snapshot: { $ref: '#/components/schemas/Period' }
+        created_at: { type: string, format: date-time }
+  requestBodies:
+    Version:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version]
+            properties: { version: { type: integer, minimum: 1 } }
+    ReasonVersion:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version, reason]
+            properties:
+              version: { type: integer, minimum: 1 }
+              reason: { type: string, minLength: 10, maxLength: 1000 }
+  responses:
+    Period:
+      description: Period
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item]
+            properties: { item: { $ref: '#/components/schemas/Period' } }
+    Error:
+      description: Input, permission, version or source conflict; errors do not change the period.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties: { error: { type: object, properties: { message: { type: string } } } }

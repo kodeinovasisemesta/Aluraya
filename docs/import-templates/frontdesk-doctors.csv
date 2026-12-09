@@ -1,0 +1,2 @@
+employee_code,name,profession,iam_email,unit_code,effective_from,effective_until
+DEMO_DOCTOR_001,DEMO Dokter Sintetis,doctor,,DEMO_UNIT,2026-11-24T00:00:00+07:00,2027-01-01T00:00:00+07:00

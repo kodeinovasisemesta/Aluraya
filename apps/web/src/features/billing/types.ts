@@ -1,0 +1,29 @@
+import type { Charge, PriceSnapshot } from "@/features/revenue/types";
+export type Patient = { id: string; mrn: string; name: string; version: number; birth_date?: string | null; sex?: string };
+export type IdentitySnapshot = { original: Patient; canonical: Patient; resolution: { version: number } };
+export type SourceCharge = Charge & { source?: { encounter_id: string; original_patient_id: string; status: string; version: number }; eligible?: boolean; eligibility?: boolean; problem?: string };
+export type Balance = { patient_due: string; payer_due: string; patient_paid: string; payer_paid: string; patient_credit: string; payer_credit: string; patient_refundable: string; payer_refundable: string; payment_status: string };
+export type Invoice = { id: string; number: string; encounter_id: string; original_patient_id: string; canonical_patient_id: string; patient_snapshot: IdentitySnapshot; guarantor_id?: string | null; currency: string; patient_amount: string; payer_amount: string; net_amount: string; status: string; version: number; created_by: string; created_at: string; issued_at?: string | null; due_date: string };
+export type InvoiceLine = { id: string; charge_id?: string | null; package_group_id?: string | null; kind: string; description: string; patient_amount: string; payer_amount: string; net_amount: string; source_snapshot: Record<string, unknown> };
+export type InvoiceContext = { item: Invoice; patient: IdentitySnapshot; balance: Balance; encounter: { id: string; encounter_kind: string; version: number } };
+export type Payment = { id: string; invoice_id?: string | null; original_patient_id: string; canonical_patient_id: string; patient_snapshot: IdentitySnapshot; kind: string; party: string; method: string; amount: string; status: string; version: number; shift_id?: string | null; received_at?: string | null; external_reference?: string; external_id?: string; provider?: string; checkout_url?: string; receipt_id?: string | null; created_by: string; created_at: string; finance_snapshot?: Record<string, unknown> };
+export type Receipt = { id: string; number: string; payment_id: string; amount: string; method: string; party: string; created_at: string; received_at?: string };
+export type Allocation = { id: string; payment_id?: string; deposit_payment_id?: string; amount: string; party?: string; kind?: string; created_at?: string };
+export type Adjustment = { id: string; invoice_id: string; kind: string; patient_amount: string; payer_amount: string; pharmacy_return_id?: string | null; status: string; version: number; created_by: string; reason: string; evidence_ref: string; decision_reason?: string; decision_evidence?: string; reviewed_by?: string | null; reviewed_at?: string | null; created_at: string; approved_by?: string | null };
+export type Refund = { id: string; payment_id: string; invoice_id?: string | null; original_patient_id: string; canonical_patient_id: string; patient_snapshot?: IdentitySnapshot; amount: string; method: string; status: string; version: number; created_by: string; approved_by?: string | null; external_reference?: string; external_id?: string; refunded_at?: string | null; shift_id?: string | null; reason: string; evidence_ref: string; created_at: string };
+export type Shift = { id: string; status: string; opened_by: string; opening_cash: string; version: number; expected_cash?: string | null; counted_cash?: string | null; difference?: string | null; reason?: string; evidence_ref?: string; closed_by?: string | null; created_at?: string; opened_at?: string; closed_at?: string | null };
+export type History = { id: string; action: string; object_type?: string; object_id?: string; version?: number; actor_id?: string; reason?: string; evidence_ref?: string; occurred_at?: string; created_at?: string };
+export type InvoiceDetail = { item: Invoice; lines: InvoiceLine[]; credits: Adjustment[]; payments: Payment[]; allocations: Allocation[]; balance: Balance; history: History[]; refunds?: Refund[] };
+export type PaymentDetail = { item: Payment; receipt?: Receipt | null; events: { id: string; status?: string; action?: string; provider?: string; event_id?: string; occurred_at?: string; created_at?: string }[]; history: History[] };
+export type ShiftDetail = { item: Shift; totals: Record<string, string>; payments: Payment[]; refunds: Refund[]; history: History[] };
+export type Deposit = { payment_id: string; original_amount: string; available_amount: string; applied_amount: string; refunded_amount: string; patient_snapshot: IdentitySnapshot; original_patient_id?: string; canonical_patient_id?: string };
+export type PackageGroup = { id: string; encounter_id: string; original_patient_id: string; canonical_patient_id: string; patient_snapshot: IdentitySnapshot; package_snapshot: PriceSnapshot; charge_snapshots: Charge[]; charge_ids: string[]; quantity: string; patient_amount: string; payer_amount: string; net_amount: string; patient_delta: string; payer_delta: string; status: string; version: number; created_by: string; reason: string; evidence_ref: string; created_at: string };
+export type Reference = { id: string; code: string; name: string; kind?: string; status?: string; version?: number; price?: string; components?: { service_kind: string; service_code: string; quantity: string; included: boolean }[] };
+export function identityContext(patient: Patient) { return { patient_id: patient.id, patient_version: patient.version, identity_confirmed: true }; }
+export function invoiceContext(context: InvoiceContext) { return identityContext(context.patient.canonical); }
+
+export const packageName = (group: PackageGroup) => group.package_snapshot?.package_snapshot?.name ?? group.package_snapshot?.service_code ?? group.id;
+
+export function hasPositiveAmount(value: string) {
+  return /^\d+(?:\.\d+)?$/.test(value) && /[1-9]/.test(value);
+}

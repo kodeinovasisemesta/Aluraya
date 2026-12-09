@@ -1,0 +1,251 @@
+openapi: 3.0.3
+info:
+  title: Aluraya Finance native ledger read-only foundation
+  version: 0.1.0
+  description: >-
+    Read-only technical foundation; no operational writer, posting endpoint, ERP integration,
+    balances, operational reversal or automatic ledger entries are available. Finance access and facility
+    scope are required; reads are audited and fail closed.
+servers:
+  - url: /
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/finance/ledger-reconciliation:
+    get:
+      operationId: facilityLedgerReconciliation
+      description: >-
+        Facility-scoped, point-in-time structural triage. Progress covers native_pending
+        sources classified by entry first and active journal state; reversed_subset is a
+        subset of with_entry. Exception total counts all findings before the code filter;
+        a record may generate multiple findings. The page, counters, and audit share one
+        snapshot. This is not a full snapshot/amount audit, a financial balance, source
+        completeness, bank reconciliation or ERP evidence. Offset pages can shift.
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, maximum: 100000, default: 0}
+        - name: code
+          in: query
+          schema: {type: string, default: all, enum: [all, journal_source_missing, entry_journal_mismatch, entry_source_missing, entry_binding_mismatch, entry_period_mismatch, binding_entry_missing, reversal_entry_mismatch, reversal_period_mismatch]}
+      responses:
+        '200':
+          description: Progress counters and filtered structural findings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    type: object
+                    required: [checked_at, progress, exceptions_total, exceptions, limit, offset, has_more]
+                    properties:
+                      checked_at: {type: string, format: date-time}
+                      progress:
+                        type: object
+                        required: [sources_total, no_journal, draft, submitted, approved_without_entry, withdraw_pending, with_entry, reversed_subset]
+                        properties:
+                          sources_total: {type: integer, format: int64, minimum: 0}
+                          no_journal: {type: integer, format: int64, minimum: 0}
+                          draft: {type: integer, format: int64, minimum: 0}
+                          submitted: {type: integer, format: int64, minimum: 0}
+                          approved_without_entry: {type: integer, format: int64, minimum: 0}
+                          withdraw_pending: {type: integer, format: int64, minimum: 0}
+                          with_entry: {type: integer, format: int64, minimum: 0}
+                          reversed_subset: {type: integer, format: int64, minimum: 0}
+                      exceptions_total: {type: integer, format: int64, minimum: 0}
+                      exceptions:
+                        type: array
+                        items:
+                          type: object
+                          required: [code, entity_kind, entity_id, created_at]
+                          properties:
+                            code: {type: string, enum: [journal_source_missing, entry_journal_mismatch, entry_source_missing, entry_binding_mismatch, entry_period_mismatch, binding_entry_missing, reversal_entry_mismatch, reversal_period_mismatch]}
+                            entity_kind: {type: string, enum: [journal, entry, binding, reversal]}
+                            entity_id: {type: string, format: uuid}
+                            source_kind: {type: string}
+                            source_id: {type: string, format: uuid}
+                            journal_id: {type: string, format: uuid}
+                            entry_id: {type: string, format: uuid}
+                            created_at: {type: string, format: date-time}
+                      limit: {type: integer}
+                      offset: {type: integer}
+                      has_more: {type: boolean}
+        '401': {description: Authentication required}
+        '403': {description: Finance read permission required}
+        '409': {description: Unsupported source status requires investigation}
+        '422': {description: Invalid pagination or finding code}
+        '503': {description: Database or audit unavailable}
+  /api/v1/finance/native-ledger:
+    get:
+      operationId: listNativeLedger
+      description: Lists entries in the current facility ordered by creation time and ID. A page is not a financial report or a complete account balance. Pages can shift when data changes.
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, maximum: 100000, default: 0}
+      responses:
+        '200':
+          description: Paginated entries; totals are exact decimal strings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset, has_more]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/LedgerEntry'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  has_more: {type: boolean}
+        '401': {description: Authentication required}
+        '403': {description: Finance read permission required}
+        '422': {description: Invalid pagination}
+        '503': {description: Database or audit unavailable}
+  /api/v1/finance/native-ledger/{id}:
+    get:
+      operationId: getNativeLedger
+      description: Reads an entry and its immutable line snapshot within the current facility.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Entry and lines.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    allOf:
+                      - $ref: '#/components/schemas/LedgerEntry'
+                      - type: object
+                        required: [lines]
+                        properties:
+                          lines: {type: array, items: {type: object}}
+        '401': {description: Authentication required}
+        '403': {description: Finance read permission required}
+        '404': {description: Entry not found within this facility}
+        '503': {description: Database or audit unavailable}
+  /api/v1/finance/native-ledger/{id}/reversal:
+    get:
+      operationId: getNativeLedgerReversal
+      description: >-
+        Returns the full reversal for an existing original entry in the current facility, or null
+        when none exists. Reads are audited; failure to record audit aborts the response.
+        No operational posting or reversal writer is exposed.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Full reversal or null; amounts are exact decimal strings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    nullable: true
+                    allOf:
+                      - $ref: '#/components/schemas/LedgerReversal'
+        '401': {description: Authentication required}
+        '403': {description: Finance read permission required}
+        '404': {description: Original entry not found in facility}
+        '503': {description: Database or audit unavailable}
+  /api/v1/finance/native-ledger/{id}/reconciliation:
+    get:
+      operationId: reconcileNativeLedger
+      description: >-
+        Checks stable source facts, journal snapshot, owner binding, historical account
+        identity, entry balance and original/reversal periods for one entry in the
+        current facility. Uses one database snapshot and reports the transaction start
+        as a conservative checking time; fails closed if audit cannot be recorded. Missing reversal is not_applicable; current intent status, account
+        activity and period status are not posting evidence or historical validity.
+        This is not an external reconciliation, financial balance or posting permission.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Point-in-time technical checks for one entry.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    type: object
+                    required: [entry_id, checked_at, has_discrepancy, checks, limitations]
+                    properties:
+                      entry_id: {type: string, format: uuid}
+                      checked_at: {type: string, format: date-time}
+                      has_discrepancy: {type: boolean}
+                      checks:
+                        type: array
+                        minItems: 8
+                        maxItems: 8
+                        description: Each listed check code occurs exactly once; only reversal checks can be not_applicable.
+                        items:
+                          type: object
+                          required: [code, label, status, detail]
+                          properties:
+                            code: {type: string, enum: [journal, source, owner_binding, entry_period, entry_balance, accounts, reversal, reversal_period]}
+                            label: {type: string}
+                            status: {type: string, enum: [pass, fail, not_applicable]}
+                            detail: {type: string}
+                      limitations: {type: array, items: {type: string}}
+        '401': {description: Authentication required}
+        '403': {description: Finance read permission required}
+        '404': {description: Entry not found within facility}
+        '503': {description: Database or audit unavailable}
+components:
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: aluraya_session}
+  schemas:
+    LedgerEntry:
+      type: object
+      required: [id, journal_id, source_kind, source_id, accounting_date, currency, total_dr, total_cr, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        journal_id: {type: string, format: uuid}
+        source_kind: {type: string, enum: [intent, settlement]}
+        source_id: {type: string, format: uuid}
+        accounting_date: {type: string, format: date}
+        currency: {type: string, enum: [IDR]}
+        total_dr: {type: string}
+        total_cr: {type: string}
+        created_at: {type: string, format: date-time}
+
+    LedgerReversal:
+      type: object
+      required: [id, original_entry_id, period_id, accounting_date, currency, total_dr, total_cr, lines, reason, evidence_ref, actor_id, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        original_entry_id: {type: string, format: uuid}
+        period_id: {type: string, format: uuid}
+        accounting_date: {type: string, format: date}
+        currency: {type: string, enum: [IDR]}
+        total_dr: {type: string}
+        total_cr: {type: string}
+        lines: {type: array, items: {type: object}}
+        reason: {type: string}
+        evidence_ref: {type: string}
+        actor_id: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}

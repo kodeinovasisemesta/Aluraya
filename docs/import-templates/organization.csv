@@ -1,0 +1,7 @@
+kind,code,name,parent_code,attributes_json
+facility,DEMO_FACILITY,DEMO Fasilitas Sintetis,,{}
+unit,DEMO_UNIT,DEMO Unit Sintetis,DEMO_FACILITY,{}
+room,DEMO_ROOM,DEMO Ruang Sintetis,DEMO_UNIT,{}
+bed,DEMO_BED,DEMO Bed Sintetis,DEMO_ROOM,{}
+warehouse,DEMO_WAREHOUSE,DEMO Gudang Sintetis,DEMO_FACILITY,{}
+service_class,DEMO_CLASS,DEMO Kelas Sintetis,DEMO_FACILITY,{}

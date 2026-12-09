@@ -1,0 +1,235 @@
+openapi: 3.1.0
+info:
+  title: Aluraya Finance COA catalog foundation
+  version: 0.1.0
+  description: >-
+    Facility-scoped account catalog for review. No automatic validation of existing
+    mappings, posting, opening balances, general ledger, or ERP integration is implied.
+    Account codes and submitted account content remain immutable; no deletion or code reuse.
+servers:
+  - url: http://localhost:8080
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/finance/accounts:
+    get:
+      operationId: listFinanceAccounts
+      description: Requires finance.read; authorized successful reads are audited.
+      parameters:
+        - { in: query, name: q, schema: { type: string, maxLength: 100 } }
+        - { in: query, name: status, schema: { $ref: '#/components/schemas/Status' } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        '200':
+          description: Facility-scoped page, without total count or has_more.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Account' } }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createFinanceAccount
+      description: Requires finance.write and CSRF. Creates a draft; code is reserved for the facility even after retirement.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, name, category, normal_balance]
+              properties:
+                code: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_.-]+$' }
+                name: { type: string, minLength: 2, maxLength: 200 }
+                category: { $ref: '#/components/schemas/Category' }
+                normal_balance: { $ref: '#/components/schemas/NormalBalance' }
+      responses:
+        '201': { $ref: '#/components/responses/Account' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/accounts/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/AccountId' }
+    get:
+      operationId: getFinanceAccount
+      description: Requires finance.read; successful reads are audited.
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: updateFinanceAccountDraft
+      description: Requires finance.write. Only draft contents may be changed using the current version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              anyOf:
+                - { required: [name] }
+                - { required: [category] }
+                - { required: [normal_balance] }
+              properties:
+                version: { type: integer, minimum: 1 }
+                name: { type: string, minLength: 2, maxLength: 200 }
+                category: { $ref: '#/components/schemas/Category' }
+                normal_balance: { $ref: '#/components/schemas/NormalBalance' }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/accounts/{id}/submit:
+    parameters:
+      - { $ref: '#/components/parameters/AccountId' }
+    post:
+      operationId: submitFinanceAccount
+      description: Requires finance.write. Freezes draft contents for independent review.
+      requestBody: { $ref: '#/components/requestBodies/Version' }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/accounts/{id}/approve:
+    parameters:
+      - { $ref: '#/components/parameters/AccountId' }
+    post:
+      operationId: approveFinanceAccount
+      description: Requires finance.review. Reviewer must differ from creator, last editor, and submitter.
+      requestBody: { $ref: '#/components/requestBodies/Version' }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/accounts/{id}/return:
+    parameters:
+      - { $ref: '#/components/parameters/AccountId' }
+    post:
+      operationId: returnFinanceAccount
+      description: Requires finance.review. An independent reviewer returns a submitted account to draft with a reason. History retains each previous version.
+      requestBody: { $ref: '#/components/requestBodies/ReasonVersion' }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/accounts/{id}/history:
+    parameters:
+      - { $ref: '#/components/parameters/AccountId' }
+      - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+    get:
+      operationId: listFinanceAccountHistory
+      description: Requires finance.read. Protected immutable version snapshots, newest first.
+      responses:
+        '200':
+          description: Paginated account history.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/History' } }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/accounts/{id}/retire:
+    parameters:
+      - { $ref: '#/components/parameters/AccountId' }
+    post:
+      operationId: retireFinanceAccount
+      description: Requires finance.account.retire. Retirement is terminal and preserves the code and review evidence.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, reason]
+              properties:
+                version: { type: integer, minimum: 1 }
+                reason: { type: string, minLength: 10, maxLength: 1000 }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: aluraya_session }
+  parameters:
+    AccountId: { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+  requestBodies:
+    Version:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version]
+            properties:
+              version: { type: integer, minimum: 1 }
+    ReasonVersion:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version, reason]
+            properties:
+              version: { type: integer, minimum: 1 }
+              reason: { type: string, minLength: 10, maxLength: 1000 }
+  responses:
+    Account:
+      description: Facility-scoped account snapshot.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item]
+            properties:
+              item: { $ref: '#/components/schemas/Account' }
+    Error:
+      description: Unauthorized, invalid, stale, conflicting, or unavailable request.
+  schemas:
+    Status: { type: string, enum: [draft, submitted, active, retired] }
+    Category: { type: string, enum: [asset, liability, equity, revenue, expense] }
+    NormalBalance: { type: string, enum: [debit, credit] }
+    History:
+      type: object
+      required: [id, account_id, facility_id, version, action, actor_id, reason, snapshot, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        facility_id: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        action: { type: string, enum: [created, updated, submit, return, approve, retire] }
+        actor_id: { type: string, format: uuid }
+        reason: { type: string }
+        snapshot: { $ref: '#/components/schemas/Account' }
+        created_at: { type: string, format: date-time }
+    Account:
+      type: object
+      required: [id, facility_id, code, name, category, normal_balance, status, version, created_by, last_edited_by, retire_reason, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        facility_id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        category: { $ref: '#/components/schemas/Category' }
+        normal_balance: { $ref: '#/components/schemas/NormalBalance' }
+        status: { $ref: '#/components/schemas/Status' }
+        version: { type: integer }
+        created_by: { type: string, format: uuid }
+        last_edited_by: { type: string, format: uuid }
+        submitted_by: { type: [string, 'null'], format: uuid }
+        reviewed_by: { type: [string, 'null'], format: uuid }
+        reviewed_at: { type: [string, 'null'], format: date-time }
+        retired_by: { type: [string, 'null'], format: uuid }
+        retired_at: { type: [string, 'null'], format: date-time }
+        retire_reason: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }

@@ -1,0 +1,97 @@
+openapi: 3.1.0
+info:
+  title: Aluraya Finance COA mapping review
+  version: 0.1.0
+  description: >-
+    Point-in-time, facility-scoped comparison of current mapping codes with the
+    current COA catalog. This is not a validation of category, normal balance,
+    financial policy, historical intent snapshots, GL posting, or ERP delivery.
+servers:
+  - url: http://localhost:8080
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/finance/mappings/{id}/coa-review:
+    get:
+      operationId: reviewARMappingCOA
+      description: Requires finance.read; produces a consistent snapshot and an audit event.
+      parameters:
+        - $ref: '#/components/parameters/MappingID'
+      responses:
+        '200':
+          description: AR mapping fields and present COA records.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '401': { description: No authenticated session }
+        '403': { description: Missing finance.read permission }
+        '404': { description: Mapping absent or outside facility }
+        '503': { description: Finance or audit unavailable }
+  /api/v1/finance/cash-mappings/{id}/coa-review:
+    get:
+      operationId: reviewCashMappingCOA
+      description: Requires finance.read; produces a consistent snapshot and an audit event.
+      parameters:
+        - $ref: '#/components/parameters/MappingID'
+      responses:
+        '200':
+          description: Cash mapping fields and present COA records.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '401': { description: No authenticated session }
+        '403': { description: Missing finance.read permission }
+        '404': { description: Mapping absent or outside facility }
+        '503': { description: Finance or audit unavailable }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: aluraya_session
+  parameters:
+    MappingID:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    Review:
+      type: object
+      required: [mapping, accounts]
+      properties:
+        mapping:
+          type: object
+          required: [id, kind, code, name, status, version]
+          properties:
+            id: { type: string, format: uuid }
+            kind: { type: string, enum: [ar, cash] }
+            code: { type: string }
+            name: { type: string }
+            status: { type: string, enum: [draft, submitted, active, retired] }
+            version: { type: integer, minimum: 1 }
+        accounts:
+          type: array
+          minItems: 3
+          maxItems: 4
+          items:
+            type: object
+            required: [field, code, match_status]
+            description: account is omitted when no catalog code matches at this facility.
+            properties:
+              field: { type: string, enum: [patient_ar_account, payer_ar_account, unbilled_revenue_account, cash_account, bank_account, deposit_liability_account, discount_account] }
+              code: { type: string }
+              match_status: { type: string, enum: [missing, draft, submitted, active, retired] }
+              account:
+                type: object
+                required: [id, code, name, category, normal_balance, status, version]
+                properties:
+                  id: { type: string, format: uuid }
+                  code: { type: string }
+                  name: { type: string }
+                  category: { type: string, enum: [asset, liability, equity, revenue, expense] }
+                  normal_balance: { type: string, enum: [debit, credit] }
+                  status: { type: string, enum: [draft, submitted, active, retired] }
+                  version: { type: integer, minimum: 1 }

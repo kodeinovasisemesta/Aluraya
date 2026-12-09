@@ -1,0 +1,342 @@
+package care
+
+import (
+	careapi "aluraya/backend/internal/modules/care/api"
+	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
+	identityapi "aluraya/backend/internal/modules/identity/api"
+	"aluraya/backend/internal/modules/mpi"
+	"context"
+	"encoding/json"
+	"errors"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+type testEncounters struct {
+	ref frontdeskapi.EncounterReference
+}
+
+func (v *testEncounters) LookupEncounter(_ context.Context, _ *gorm.DB, facility, id string) (frontdeskapi.EncounterReference, error) {
+	if facility != v.ref.FacilityID || id != v.ref.ID {
+		return frontdeskapi.EncounterReference{}, gorm.ErrRecordNotFound
+	}
+	return v.ref, nil
+}
+
+type failingReferences struct {
+	mpi  *mpi.Service
+	fail bool
+}
+
+func (v *failingReferences) RecordReferenceUse(ctx context.Context, tx *gorm.DB, f, p, d, k string) error {
+	if v.fail {
+		return errors.New("synthetic MPI failure")
+	}
+	return v.mpi.RecordReferenceUse(ctx, tx, f, p, d, k)
+}
+func TestCarePostgresIntegration(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("requires migrated dedicated _test database")
+	}
+	u, e := url.Parse(dsn)
+	if e != nil || !strings.HasSuffix(u.Path, "_test") {
+		t.Fatal("dedicated _test database required")
+	}
+	db, e := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if e != nil {
+		t.Fatal(e)
+	}
+	sqlDB, e := db.DB()
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	must := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	fac, unit, otherUnit, enc, patient, adminID, nurseID, otherID, doctorID, nurseStaff, otherStaff, doctorStaff, templateID, criticalID := newID(), newID(), newID(), newID(), newID(), newID(), newID(), newID(), newID(), newID(), newID(), newID(), newID(), newID()
+	for _, a := range []struct{ id, role string }{{adminID, "admin"}, {nurseID, "clinician"}, {otherID, "clinician"}, {doctorID, "clinician"}} {
+		must(db.Exec("INSERT INTO iam.users(id,email,name,password_hash,role,facility_id,unit_id) VALUES(?,?,'Synthetic Care Actor','unused',?,?,?)", a.id, a.id+"@example.test", a.role, fac, unit).Error)
+	}
+	must(db.Exec("INSERT INTO mpi.patients(id,facility_id,mrn,name,sex,identity_status,identity_kind,verification_source,created_by,updated_by) VALUES(?,?,?,'Synthetic Nursing Patient','unknown','temporary','unknown','unknown',?,?)", patient, fac, patient, adminID, adminID).Error)
+	must(db.Exec("INSERT INTO frontdesk.encounters(id,facility_id,original_patient_id,canonical_patient_id,unit_id,doctor_staff_id,service_date,patient_snapshot,schedule_snapshot,coverage_snapshot,referral,verification,administrative_status,clinical_status,financial_status,version,registered_by,updated_by,registered_at,updated_at,encounter_kind) VALUES(?,?,?,?,?,?,'2026-12-01','{}','{}','{}','{}','{}','registered','not_documented','not_invoiced',1,?,?,?,?,'emergency')", enc, fac, patient, patient, unit, doctorStaff, adminID, adminID, now.Add(-2*time.Hour), now).Error)
+	encounters := &testEncounters{frontdeskapi.EncounterReference{ID: enc, FacilityID: fac, EncounterKind: "emergency", OriginalPatientID: patient, CanonicalPatientID: patient, UnitID: unit, DoctorStaffID: doctorStaff, DoctorUserID: doctorID, ActionCode: "SYN_CARE", AdministrativeStatus: "registered", Version: 1, RegisteredAt: now.Add(-2 * time.Hour)}}
+	mpiSvc := mpi.New(db)
+	refs := &failingReferences{mpi: mpiSvc}
+	nurseActive := true
+	authorize := func(_ context.Context, tx *gorm.DB, f, actor, staff, un, action string, at time.Time) (json.RawMessage, error) {
+		if tx == nil || !nurseActive || f != fac || un != unit && un != otherUnit || action != "SYN_CARE" || !((actor == nurseID && staff == nurseStaff) || (actor == otherID && staff == otherStaff)) {
+			return nil, errors.New("synthetic nurse qualification denied")
+		}
+		return raw(map[string]any{"profession": "nurse", "id": staff, "user_id": actor, "unit_id": un}), nil
+	}
+	source := raw(map[string]any{"id": templateID, "content_hash": strings.Repeat("a", 64), "content_type": "application/json", "body": `{"purpose":"clinical_pathway","tasks":[{"code":"SYN_OBSERVE","title":"Synthetic observation","target":"RS protocol"}]}`})
+	criticalVersion := int64(1)
+	svc := New(db, Ports{Encounters: encounters, MPIIdentitySnapshots: mpiSvc, MPIReferences: refs, AuthorizeNurse: authorize, AuthorizeDoctor: func(_ context.Context, _ *gorm.DB, f, actor, staff, un, action string, _ time.Time) (json.RawMessage, error) {
+		if f != fac || actor != doctorID || staff != doctorStaff {
+			return nil, errors.New("doctor denied")
+		}
+		return raw(map[string]any{"profession": "doctor"}), nil
+	}, ResolveTemplate: func(_ context.Context, _ *gorm.DB, f, id string) (json.RawMessage, error) {
+		if f != fac || id != templateID {
+			return nil, gorm.ErrRecordNotFound
+		}
+		return source, nil
+	}, SnapshotOrders: func(context.Context, *gorm.DB, string, string) (json.RawMessage, error) {
+		return raw(map[string]any{"items": []any{}, "count": 0, "complete": true, "source": "emr.orders"}), nil
+	}, LookupCritical: func(_ context.Context, _ *gorm.DB, f, id string) (json.RawMessage, error) {
+		if f != fac || id != criticalID {
+			return nil, gorm.ErrRecordNotFound
+		}
+		return raw(map[string]any{"id": id, "encounter_id": enc, "version": criticalVersion, "occurred_at": now.Add(-time.Minute), "status": "received", "summary": "Synthetic critical source"}), nil
+	}})
+	svc.now = func() time.Time { return now }
+	admin := identityapi.Principal{ID: adminID, FacilityID: fac, UnitID: unit, Role: "admin"}
+	nurse := identityapi.Principal{ID: nurseID, FacilityID: fac, UnitID: unit, Role: "clinician"}
+	other := identityapi.Principal{ID: otherID, FacilityID: fac, UnitID: unit, Role: "clinician"}
+	doctor := identityapi.Principal{ID: doctorID, FacilityID: fac, UnitID: unit, Role: "clinician"}
+	action := func(version int64) Action {
+		return Action{IdempotencyKey: newID(), Version: version, Reason: "Synthetic Care verification; no real clinical instruction", EvidenceRef: "SYN_CARE_PRIVATE_EVIDENCE", PatientID: patient, PatientVersion: 1, EncounterVersion: encounters.ref.Version, IdentityConfirmed: true}
+	}
+	assign := func(actor identityapi.Principal) Assignment {
+		staff := nurseStaff
+		if actor.ID == otherID {
+			staff = otherStaff
+		}
+		data, _, e := svc.CreateAssignment(ctx, admin, AssignmentInput{Action: action(0), UserID: actor.ID, StaffID: staff, UnitID: unit, ActionCode: "SYN_CARE", ShiftStart: now.Add(-time.Minute), ShiftEnd: now.Add(time.Hour)})
+		must(e)
+		var out struct{ Item Assignment }
+		must(json.Unmarshal(data, &out))
+		return out.Item
+	}
+	resolve := func(p identityapi.Principal) error {
+		return db.Transaction(func(tx *gorm.DB) error { _, e := svc.ResolveContext(ctx, tx, p, enc); return e })
+	}
+	var assignment Assignment
+	var final Note
+	t.Run("actual_IAM_MPI_current_assignment_and_qualified_DPJP_are_required", func(t *testing.T) {
+		if resolve(admin) == nil || resolve(nurse) == nil {
+			t.Fatal("role alone opened clinical Care")
+		}
+		assignment = assign(nurse)
+		must(resolve(nurse))
+		must(resolve(doctor))
+		bad := action(0)
+		bad.PatientVersion = 2
+		if _, _, e := svc.CreateNote(ctx, nurse, enc, NoteInput{Action: bad, Kind: "observation", Title: "Synthetic observation", Text: "Synthetic protected Care source", EventAt: now}); e == nil {
+			t.Fatal("stale identity accepted")
+		}
+	})
+	t.Run("parallel_note_retry_one_effect_final_hash_immutable_addendum_and_owner_rollback", func(t *testing.T) {
+		in := NoteInput{Action: action(0), Kind: "observation", Title: "Synthetic observation", Text: "Synthetic protected Care source", EventAt: now}
+		type outcome struct {
+			data json.RawMessage
+			e    error
+		}
+		out := make(chan outcome, 3)
+		var wg sync.WaitGroup
+		for n := 0; n < 3; n++ {
+			wg.Add(1)
+			go func() { defer wg.Done(); d, _, e := svc.CreateNote(ctx, nurse, enc, in); out <- outcome{d, e} }()
+		}
+		wg.Wait()
+		close(out)
+		noteID := ""
+		for o := range out {
+			must(o.e)
+			var v struct{ Item Note }
+			must(json.Unmarshal(o.data, &v))
+			if noteID != "" && noteID != v.Item.ID {
+				t.Fatal("parallel retry duplicated note")
+			}
+			noteID = v.Item.ID
+		}
+		changed := in
+		changed.Text = "Different synthetic payload"
+		if _, _, e := svc.CreateNote(ctx, nurse, enc, changed); e == nil {
+			t.Fatal("key conflict accepted")
+		}
+		data, _, e := svc.FinalizeNote(ctx, nurse, noteID, action(1))
+		must(e)
+		var v struct{ Item Note }
+		must(json.Unmarshal(data, &v))
+		final = v.Item
+		// Facility scope is intentionally omitted from public JSON; verify the persisted source.
+		must(db.Where("id=? AND facility_id=?", final.ID, fac).Take(&final).Error)
+		if final.SHA256 != noteHash(final) || final.Status != "final" {
+			t.Fatal("final hash invalid")
+		}
+		data, _, e = svc.Addendum(ctx, nurse, final.ID, AddendumInput{Action: action(2), Text: "Synthetic addendum preserving original event", EventAt: now})
+		must(e)
+		var after Note
+		must(db.Where("id=?", final.ID).Take(&after).Error)
+		if after.SHA256 != final.SHA256 || after.Text != final.Text {
+			t.Fatal("addendum changed final")
+		}
+		var before, afterCount int64
+		must(db.Model(&Note{}).Where("facility_id=?", fac).Count(&before).Error)
+		refs.fail = true
+		_, _, e = svc.CreateNote(ctx, nurse, enc, NoteInput{Action: action(0), Kind: "care_note", Title: "Rollback source", Text: "Synthetic failure source", EventAt: now})
+		refs.fail = false
+		if e == nil {
+			t.Fatal("owner failure swallowed")
+		}
+		must(db.Model(&Note{}).Where("facility_id=?", fac).Count(&afterCount).Error)
+		if before != afterCount {
+			t.Fatal("owner failure persisted note")
+		}
+	})
+	t.Run("late_and_future_events_are_explicit_and_finalization_author_only", func(t *testing.T) {
+		if _, _, e := svc.CreateNote(ctx, nurse, enc, NoteInput{Action: action(0), Kind: "care_note", Title: "Synthetic late", Text: "Synthetic late source", EventAt: now.Add(-90 * time.Minute)}); e == nil {
+			t.Fatal("late event lost provenance")
+		}
+		if _, _, e := svc.CreateNote(ctx, nurse, enc, NoteInput{Action: action(0), Kind: "care_note", Title: "Synthetic future", Text: "Synthetic future source", EventAt: now.Add(time.Minute)}); e == nil {
+			t.Fatal("future event accepted")
+		}
+		assign(other)
+		if _, _, e := svc.Addendum(ctx, other, final.ID, AddendumInput{Action: action(2), Text: "Unauthorized other actor addendum", EventAt: now}); e == nil {
+			t.Fatal("other author addendum accepted")
+		}
+	})
+	t.Run("handover_source_and_independent_target_acknowledgement_are_distinct", func(t *testing.T) {
+		in := HandoverInput{Action: action(0), TargetUserID: otherID, TargetStaffID: otherStaff, TargetUnitID: unit, TargetActionCode: "SYN_CARE", Summary: "Synthetic problem and shift summary", ActiveOrdersText: "Reviewed actual owner order snapshot", EventAt: now}
+		data, _, e := svc.SendHandover(ctx, nurse, enc, in)
+		must(e)
+		var out struct{ Item Handover }
+		must(json.Unmarshal(data, &out))
+		if out.Item.Status != "sent" || out.Item.AcknowledgedAt != nil {
+			t.Fatal("send fabricated receipt")
+		}
+		if _, _, e = svc.AcknowledgeHandover(ctx, nurse, out.Item.ID, EventInput{Action: action(1), EventAt: now}); e == nil {
+			t.Fatal("sender acknowledged target")
+		}
+		data, _, e = svc.AcknowledgeHandover(ctx, other, out.Item.ID, EventInput{Action: action(1), EventAt: now})
+		must(e)
+		must(json.Unmarshal(data, &out))
+		if out.Item.Status != "acknowledged" || out.Item.AcknowledgedBy == nil || *out.Item.AcknowledgedBy != otherID {
+			t.Fatal("target ack missing")
+		}
+	})
+	t.Run("published_pathway_actual_final_evidence_and_explicit_evaluation", func(t *testing.T) {
+		data, _, e := svc.ApplyPlan(ctx, nurse, enc, PlanInput{Action: action(0), TemplateID: templateID, TemplateHash: strings.Repeat("a", 64), Title: "Synthetic nursing pathway"})
+		must(e)
+		var plan struct {
+			Item  Plan
+			Tasks []Task
+		}
+		must(json.Unmarshal(data, &plan))
+		if len(plan.Tasks) != 1 || plan.Tasks[0].Status != "pending" {
+			t.Fatal("pathway auto completed")
+		}
+		if _, _, e = svc.RecordTask(ctx, nurse, plan.Tasks[0].ID, TaskInput{Action: action(1), Status: "completed", Text: "Synthetic actual completion source", EventAt: now}); e == nil {
+			t.Fatal("completion lacked actual evidence")
+		}
+		_, _, e = svc.RecordTask(ctx, nurse, plan.Tasks[0].ID, TaskInput{Action: action(1), Status: "completed", Text: "Synthetic actual completion source", EvidenceNoteID: &final.ID, EventAt: now})
+		must(e)
+		data, _, e = svc.CreateNote(ctx, nurse, enc, NoteInput{Action: action(0), Kind: "evaluation", Title: "Synthetic evaluation", Text: "Synthetic actual evaluated plan source", EventAt: now})
+		must(e)
+		var note struct{ Item Note }
+		must(json.Unmarshal(data, &note))
+		data, _, e = svc.FinalizeNote(ctx, nurse, note.Item.ID, action(1))
+		must(e)
+		must(json.Unmarshal(data, &note))
+		data, _, e = svc.EvaluatePlan(ctx, nurse, plan.Item.ID, EvaluationInput{Action: action(1), Complete: true, Text: "Synthetic plan evaluation after actual task record", EvidenceNoteID: &note.Item.ID, EventAt: now})
+		must(e)
+		must(json.Unmarshal(data, &plan))
+		if plan.Item.Status != "completed" {
+			t.Fatal("explicit plan closure absent")
+		}
+	})
+	t.Run("Care_critical_receipt_does_not_fabricate_doctor_ack_and_versions_guarded", func(t *testing.T) {
+		base := CriticalInput{Action: action(0), SourceID: criticalID, SourceVersion: 1, ActionCode: "acknowledged", Text: "Synthetic nurse receipt review", EventAt: now}
+		if _, _, e := svc.RecordCritical(ctx, nurse, enc, base); e == nil {
+			t.Fatal("acknowledged before receipt")
+		}
+		base.ActionCode = "received"
+		base.Action = action(0)
+		_, _, e := svc.RecordCritical(ctx, nurse, enc, base)
+		must(e)
+		base.ActionCode = "acknowledged"
+		base.Action = action(0)
+		data, _, e := svc.RecordCritical(ctx, nurse, enc, base)
+		must(e)
+		if !strings.Contains(string(data), `"doctor_acknowledgement_unchanged":true`) {
+			t.Fatal("scope distinction lost")
+		}
+		criticalVersion = 2
+		base.Action = action(0)
+		base.ActionCode = "escalated"
+		if _, _, e = svc.RecordCritical(ctx, nurse, enc, base); e == nil {
+			t.Fatal("stale critical source accepted")
+		}
+		criticalVersion = 1
+	})
+	t.Run("revocation_transfer_and_current_people_checks_revoke_access_including_replay", func(t *testing.T) {
+		nurseActive = false
+		if resolve(nurse) == nil {
+			t.Fatal("revoked People authority accepted")
+		}
+		nurseActive = true
+		encounters.ref.UnitID = otherUnit
+		encounters.ref.Version++
+		if resolve(nurse) == nil {
+			t.Fatal("old unit retained care scope")
+		}
+		encounters.ref.UnitID = unit
+		encounters.ref.Version--
+		_, _, e := svc.RevokeAssignment(ctx, admin, assignment.ID, action(1))
+		must(e)
+		if resolve(nurse) == nil {
+			t.Fatal("revoked shift retained scope")
+		}
+		assignment = assign(nurse)
+		must(resolve(nurse))
+		must(db.Transaction(func(tx *gorm.DB) error {
+			if e := careapi.LockFacility(ctx, tx, fac); e != nil {
+				return e
+			}
+			return nil
+		}))
+	})
+	t.Run("SQL_final_sources_append_only_and_audit_outbox_exclude_clinical_body", func(t *testing.T) {
+		if e := db.Exec("UPDATE care.notes SET text='tampered',version=version+1 WHERE id=?", final.ID).Error; e == nil {
+			t.Fatal("SQL rewrote final Care source")
+		}
+		if e := db.Exec("UPDATE care.note_addenda SET text='tampered' WHERE facility_id=?", fac).Error; e == nil {
+			t.Fatal("runtime rewrote append-only addenda")
+		}
+		var payloads string
+		must(db.Raw("SELECT coalesce(string_agg(details::text,' '),'') FROM audit.events WHERE facility_id=?", fac).Scan(&payloads).Error)
+		if strings.Contains(payloads, "Synthetic protected Care source") || strings.Contains(payloads, "Synthetic Nursing Patient") {
+			t.Fatal("clinical content leaked into generic audit")
+		}
+	})
+}
+func TestPathwaySourceContract(t *testing.T) {
+	id := newID()
+	hash := strings.Repeat("a", 64)
+	source := func(body string) json.RawMessage {
+		return raw(map[string]any{"id": id, "content_hash": hash, "content_type": "application/json", "body": body})
+	}
+	if _, e := parsePathway(source(`{"purpose":"clinical_pathway","tasks":[{"code":"A","title":"Observed"}]}`), id, hash); e != nil {
+		t.Fatal(e)
+	}
+	for _, body := range []string{`{"purpose":"wrong","tasks":[{"code":"A","title":"Observed"}]}`, `{"purpose":"clinical_pathway","tasks":[{"code":"A","title":"Observed"},{"code":"A","title":"Duplicate"}]}`, `{"purpose":"clinical_pathway","tasks":[]}`} {
+		if _, e := parsePathway(source(body), id, hash); e == nil {
+			t.Fatal("invalid pathway accepted")
+		}
+	}
+}

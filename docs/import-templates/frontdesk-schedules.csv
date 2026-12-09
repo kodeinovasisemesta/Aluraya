@@ -1,0 +1,3 @@
+schedule_code,schedule_name,unit_code,employee_code,action_code,starts_at,ends_at,quota
+DEMO_SESSION_001,DEMO Sesi Dokter Sintetis Pertama,DEMO_UNIT,DEMO_DOCTOR_001,DEMO_PROCEDURE_001,2026-12-01T09:00:00+07:00,2026-12-01T11:00:00+07:00,10
+DEMO_SESSION_002,DEMO Sesi Dokter Sintetis Kedua,DEMO_UNIT,DEMO_DOCTOR_001,DEMO_PROCEDURE_001,2026-12-02T09:00:00+07:00,2026-12-02T11:00:00+07:00,10

@@ -1,0 +1,139 @@
+openapi: 3.0.3
+info:
+  title: Aluraya Cash & Bank master and opening evidence
+  version: 0.1.0
+  description: Facility-scoped reviewed master and opening evidence only. No GL posting, bank connectivity or confirmed current balance.
+servers:
+  - url: /
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/finance/cash-bank-accounts:
+    get:
+      operationId: listCashBankAccounts
+      description: Requires finance.read and audit.
+      parameters:
+        - {in: query, name: q, schema: {type: string, maxLength: 100}}
+        - {in: query, name: status, schema: {type: string, enum: [draft, submitted, active]}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 100000}}
+      responses:
+        '200': {description: Paginated accounts}
+        '403': {description: Forbidden}
+        '503': {description: Read or audit unavailable}
+    post:
+      operationId: createCashBankAccount
+      description: Requires finance.write. Same request_key and payload replay the existing record; a different payload conflicts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateAccount'}
+      responses:
+        '201': {description: Draft created}
+        '200': {description: Identical creation replayed}
+        '409': {description: Conflict}
+        '422': {description: Invalid input}
+  /api/v1/finance/cash-bank-accounts/{id}:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getCashBankAccount
+      responses:
+        '200': {description: Account record}
+        '404': {description: Not found}
+    patch:
+      operationId: patchCashBankAccount
+      description: finance.write; draft only, version required. Updated COA must be active debit asset in the facility.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PatchAccount'}
+      responses:
+        '200': {description: Updated draft}
+        '409': {description: Stale version or COA unavailable}
+        '422': {description: Invalid input}
+  /api/v1/finance/cash-bank-accounts/{id}/history:
+    get:
+      operationId: listCashBankAccountHistory
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 100000}}
+      responses:
+        '200': {description: Paginated immutable history}
+        '404': {description: Not found}
+  /api/v1/finance/cash-bank-accounts/{id}/submit:
+    post:
+      operationId: submitCashBankAccount
+      description: finance.write; rechecks current COA.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses:
+        '200': {description: Submitted}
+        '409': {description: Status, version or COA conflict}
+  /api/v1/finance/cash-bank-accounts/{id}/approve:
+    post:
+      operationId: approveCashBankAccount
+      description: finance.review, independent reviewer and current COA required. Does not post or verify balance.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses:
+        '200': {description: Approved}
+        '403': {description: Reviewer not independent}
+        '409': {description: Status, version or COA conflict}
+  /api/v1/finance/cash-bank-accounts/{id}/return:
+    post:
+      operationId: returnCashBankAccount
+      description: finance.review, independent reviewer and reason required.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses:
+        '200': {description: Returned to draft}
+        '403': {description: Reviewer not independent}
+        '409': {description: Status or version conflict}
+components:
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: aluraya_session}
+  requestBodies:
+    Action:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version]
+            properties:
+              version: {type: integer, format: int64, minimum: 1}
+              reason: {type: string, description: Required (10–1000 characters) on return; empty for submit and approve.}
+  schemas:
+    Fields:
+      type: object
+      properties:
+        name: {type: string, minLength: 2, maxLength: 200}
+        coa_account_id: {type: string, format: uuid}
+        bank_name: {type: string, maxLength: 100, description: Required for bank; empty for cash.}
+        account_last4: {type: string, description: Four digits for bank; empty for cash.}
+        opening_amount: {type: string, pattern: '^(0|[1-9][0-9]{0,13})(\.[0-9]{1,4})?$'}
+        opening_date: {type: string, format: date}
+        opening_evidence: {type: string, minLength: 10, maxLength: 1000}
+    CreateAccount:
+      allOf:
+        - {$ref: '#/components/schemas/Fields'}
+        - type: object
+          required: [code, name, kind, coa_account_id, opening_amount, opening_date, opening_evidence, request_key]
+          properties:
+            code: {type: string, pattern: '^[A-Za-z0-9_.-]{1,64}$'}
+            kind: {type: string, enum: [cash, bank]}
+            request_key: {type: string, format: uuid}
+    PatchAccount:
+      allOf:
+        - {$ref: '#/components/schemas/Fields'}
+        - type: object
+          required: [version]
+          properties:
+            version: {type: integer, format: int64, minimum: 1}

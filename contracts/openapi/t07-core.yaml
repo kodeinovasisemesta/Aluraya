@@ -1,0 +1,5016 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Aluraya T07 clinical core",
+    "version": "0.1.0",
+    "description": "Every route, including administrator roles and idempotent replays, requires current assigned-doctor relation and People eligibility. Write context versions and identity confirmation bind original/current canonical MPI identity. Final SOAP requires subjective/objective/assessment/plan; assessment requires assessment, discharge summary requires summary/instructions, instructions requires instructions, letter requires text. Vital code/unit pairs enforced; no clinical ranges or treatment advice. Local authenticated finalization is not certified TTE."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "paths": {
+    "/emr/worklist": {
+      "get": {
+        "operationId": "get_emr_worklist",
+        "summary": "emr.read GET /emr/worklist",
+        "x-permission": "emr.read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "offset"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/encounters/{id}/context": {
+      "get": {
+        "operationId": "get_emr_encounters__id__context",
+        "summary": "emr.read GET /emr/encounters/{id}/context",
+        "x-permission": "emr.read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "context": {
+                      "$ref": "#/components/schemas/ClinicalContext"
+                    },
+                    "safety": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/SafetyReview"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "previous_safety_reviews": {
+                      "type": "array",
+                      "maxItems": 10,
+                      "items": {
+                        "$ref": "#/components/schemas/SafetyReview"
+                      }
+                    }
+                  },
+                  "required": [
+                    "context",
+                    "safety",
+                    "previous_safety_reviews"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/encounters/{id}/references": {
+      "get": {
+        "operationId": "get_emr_encounters__id__references",
+        "summary": "emr.read GET /emr/encounters/{id}/references",
+        "x-permission": "emr.read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "diagnosis",
+                "procedure",
+                "examination",
+                "drug",
+                "unit",
+                "template"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "offset"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/encounters/{id}/timeline": {
+      "get": {
+        "operationId": "get_emr_encounters__id__timeline",
+        "summary": "emr.read GET /emr/encounters/{id}/timeline",
+        "x-permission": "emr.read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "documents": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/Document"
+                      }
+                    },
+                    "consents": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/Consent"
+                      }
+                    },
+                    "safety_reviews": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/SafetyReview"
+                      }
+                    },
+                    "limit_per_category": {
+                      "const": 100
+                    }
+                  },
+                  "required": [
+                    "documents",
+                    "consents",
+                    "safety_reviews",
+                    "limit_per_category"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/encounters/{id}/documents": {
+      "get": {
+        "operationId": "get_emr_encounters__id__documents",
+        "summary": "emr.read GET /emr/encounters/{id}/documents",
+        "x-permission": "emr.read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Document"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "offset"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_emr_encounters__id__documents",
+        "summary": "emr.write POST /emr/encounters/{id}/documents",
+        "x-permission": "emr.write",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Document"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/documents/{id}": {
+      "get": {
+        "operationId": "get_emr_documents__id_",
+        "summary": "emr.read GET /emr/documents/{id}",
+        "x-permission": "emr.read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Document"
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DocumentHistory"
+                      }
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "history"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patch_emr_documents__id_",
+        "summary": "emr.write PATCH /emr/documents/{id}",
+        "x-permission": "emr.write",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Document"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/documents/{id}/finalize": {
+      "post": {
+        "operationId": "post_emr_documents__id__finalize",
+        "summary": "emr.finalize POST /emr/documents/{id}/finalize",
+        "x-permission": "emr.finalize",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Document"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/documents/{id}/addenda": {
+      "post": {
+        "operationId": "post_emr_documents__id__addenda",
+        "summary": "emr.write POST /emr/documents/{id}/addenda",
+        "x-permission": "emr.write",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Document"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddendumInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/encounters/{id}/safety": {
+      "put": {
+        "operationId": "put_emr_encounters__id__safety",
+        "summary": "emr.write PUT /emr/encounters/{id}/safety",
+        "x-permission": "emr.write",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/SafetyReview"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SafetyInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/encounters/{id}/consents": {
+      "get": {
+        "operationId": "get_emr_encounters__id__consents",
+        "summary": "emr.read GET /emr/encounters/{id}/consents",
+        "x-permission": "emr.read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Consent"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "history": {
+                      "type": "array",
+                      "maxItems": 200,
+                      "items": {
+                        "$ref": "#/components/schemas/ConsentEvent"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "offset",
+                    "history"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_emr_encounters__id__consents",
+        "summary": "emr.consent POST /emr/encounters/{id}/consents",
+        "x-permission": "emr.consent",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Consent"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/consents/{id}/revoke": {
+      "post": {
+        "operationId": "post_emr_consents__id__revoke",
+        "summary": "emr.consent POST /emr/consents/{id}/revoke",
+        "x-permission": "emr.consent",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private clinical response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Consent"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/documents/{id}/export": {
+      "get": {
+        "operationId": "exportClinicalDocument",
+        "summary": "Download an authorized final document with local attestation evidence",
+        "x-permission": "emr.export",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "json",
+                "markdown"
+              ],
+              "default": "json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private staff attachment. Not portal release or certified TTE.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "document": {
+                      "$ref": "#/components/schemas/Document"
+                    },
+                    "release": {
+                      "const": "authorized_staff_export"
+                    },
+                    "certified_signature": {
+                      "const": false
+                    }
+                  },
+                  "required": [
+                    "document",
+                    "release",
+                    "certified_signature"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication, assigned doctor, state/context or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/encounters/{id}/completion": {
+      "get": {
+        "operationId": "getOutpatientCompletionReview",
+        "summary": "Tinjau data klinis dan pekerjaan tertunda rawat jalan",
+        "x-permission": "emr.read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tinjauan sumber terkini dan keputusan penyelesaian bila ada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutpatientCompletionReview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi diperlukan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Akun atau DPJP tidak berwenang",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Kunjungan tidak ditemukan dalam fasilitas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konteks atau tinjauan berubah, dokumen belum final, atau kunjungan sudah selesai",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Input tidak valid atau rencana tindak lanjut belum memadai",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "completeOutpatientClinicalVisit",
+        "summary": "Simpan keputusan selesai klinis oleh DPJP",
+        "description": "Dokumen final dan rencana tindak lanjut bagi pekerjaan yang belum selesai diperiksa saat transaksi. Review hash memastikan sumber belum berubah. Respons 200 mengindikasikan pengulangan idempoten. Hasil terlambat dan addendum tetap dapat masuk.",
+        "x-permission": "emr.finalize",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutpatientCompletionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Keputusan tersimpan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "item"
+                  ],
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/OutpatientCompletion"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Pengulangan idempoten",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "item"
+                  ],
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/OutpatientCompletion"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi diperlukan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Akun atau DPJP tidak berwenang",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Kunjungan tidak ditemukan dalam fasilitas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konteks atau tinjauan berubah, dokumen belum final, atau kunjungan sudah selesai",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Input tidak valid atau rencana tindak lanjut belum memadai",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/encounters/{id}/satusehat/conditions": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readSandboxConditions",
+        "summary": "Baca status pengiriman diagnosis pada dokumen akhir rawat jalan",
+        "x-permission": "emr.read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Server memeriksa penugasan DPJP, identitas kanonis, fasilitas dan kewenangan klinis terkini. GET membaca status lokal.",
+        "responses": {
+          "200": {
+            "description": "Status lokal untuk seluruh diagnosis dokumen tersebut",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxConditionReview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi diperlukan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Akses klinis ditolak",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Kunjungan tidak ditemukan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Permintaan atau jenis kunjungan tidak sesuai",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "actOnSandboxCondition",
+        "summary": "Kirim satu diagnosis atau periksa penerimaannya di sandbox SATUSEHAT",
+        "x-permission": "emr.finalize",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "description": "Sesi DPJP, Origin, CSRF dan token tinjauan diperiksa di server. Satu permintaan mengikuti satu diagnosis. Setelah hasil meragukan, rekonsiliasi hanya membaca bukti mitra.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxConditionCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Status lokal untuk seluruh diagnosis dokumen tersebut",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxConditionReview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi diperlukan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Akses klinis ditolak",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Kunjungan tidak ditemukan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Permintaan atau jenis kunjungan tidak sesuai",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Tinjauan kedaluwarsa atau aksi belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/encounters/{id}/satusehat/finished": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readSandboxEncounterFinish",
+        "summary": "Baca status penutupan Encounter",
+        "x-permission": "emr.read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status lokal dan bukti pengiriman",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxFinishView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "actSandboxEncounterFinish",
+        "summary": "Kirim penutupan atau periksa bukti",
+        "x-permission": "emr.finalize",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status lokal dan bukti pengiriman",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxFinishView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxFinishCommand"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/encounters/{id}/satusehat/departure": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "recordOutpatientDeparture",
+        "summary": "Catat waktu aktual kepulangan pasien",
+        "x-permission": "emr.finalize",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status lokal dan bukti pengiriman",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxFinishView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutpatientDepartureCommand"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/encounters/{id}/satusehat/departure/corrections": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readOutpatientDepartureCorrections",
+        "summary": "Baca histori waktu kepulangan",
+        "x-permission": "emr.read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status lokal dan bukti pengiriman",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutpatientDepartureHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "correctOutpatientDeparture",
+        "summary": "Koreksi waktu kepulangan dengan alasan",
+        "x-permission": "emr.finalize",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status lokal dan bukti pengiriman",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxFinishView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutpatientDepartureCorrectionCommand"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/encounters/{id}/satusehat/departure/publication": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readSandboxDeparturePublication",
+        "summary": "Baca status koreksi waktu kepulangan di sandbox",
+        "x-permission": "emr.read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status lokal dan bukti pengiriman",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxDeparturePublication"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "actSandboxDeparturePublication",
+        "summary": "Kirim koreksi waktu atau periksa penerimaannya",
+        "x-permission": "emr.finalize",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status lokal dan bukti pengiriman",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxDeparturePublication"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Aksi ditolak atau layanan belum tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxFinishCommand"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "aluraya_session"
+      },
+      "csrfToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ContextInput": {
+        "type": "object",
+        "properties": {
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "encounter_id",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "Identity": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mrn": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "birth_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sex": {
+            "type": "string"
+          },
+          "identity_status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "mrn",
+          "name",
+          "birth_date",
+          "sex",
+          "identity_status",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "IdentitySnapshot": {
+        "type": "object",
+        "properties": {
+          "original": {
+            "$ref": "#/components/schemas/Identity"
+          },
+          "canonical": {
+            "$ref": "#/components/schemas/Identity"
+          },
+          "resolution": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "original",
+          "canonical",
+          "resolution"
+        ],
+        "additionalProperties": false
+      },
+      "ClinicalContext": {
+        "type": "object",
+        "properties": {
+          "encounter": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "patient": {
+            "$ref": "#/components/schemas/IdentitySnapshot"
+          },
+          "doctor": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "encounter",
+          "patient",
+          "doctor"
+        ],
+        "additionalProperties": false
+      },
+      "Diagnosis": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "primary",
+              "secondary"
+            ]
+          },
+          "snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "code",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "Vital": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "enum": [
+              "weight",
+              "height",
+              "temperature",
+              "heart_rate",
+              "respiratory_rate",
+              "systolic_bp",
+              "diastolic_bp",
+              "spo2"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(?:\\.[0-9]{1,4})?$"
+          },
+          "unit": {
+            "enum": [
+              "kg",
+              "cm",
+              "C",
+              "beats/min",
+              "breaths/min",
+              "mmHg",
+              "%"
+            ]
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "code",
+          "value",
+          "unit",
+          "occurred_at"
+        ],
+        "additionalProperties": false
+      },
+      "Allergy": {
+        "type": "object",
+        "properties": {
+          "drug_code": {
+            "type": "string"
+          },
+          "substance": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "manifestation": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "severity": {
+            "enum": [
+              "unknown",
+              "mild",
+              "moderate",
+              "severe"
+            ]
+          }
+        },
+        "required": [
+          "substance",
+          "severity"
+        ],
+        "additionalProperties": false
+      },
+      "ProblemEntry": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "resolved"
+            ]
+          },
+          "snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "code",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "Content": {
+        "type": "object",
+        "properties": {
+          "assessment": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "subjective": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "objective": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "plan": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "diagnoses": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "$ref": "#/components/schemas/Diagnosis"
+            }
+          },
+          "vitals": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/Vital"
+            }
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "DocumentInput": {
+        "type": "object",
+        "properties": {
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "type": "boolean",
+            "const": true
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "enum": [
+              "assessment",
+              "soap",
+              "discharge_summary",
+              "instructions",
+              "medical_letter"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "content": {
+            "$ref": "#/components/schemas/Content"
+          }
+        },
+        "required": [
+          "encounter_id",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "idempotency_key",
+          "kind",
+          "title",
+          "occurred_at",
+          "content"
+        ],
+        "additionalProperties": false
+      },
+      "ActionInput": {
+        "type": "object",
+        "properties": {
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "type": "boolean",
+            "const": true
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "encounter_id",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "idempotency_key",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "AddendumInput": {
+        "type": "object",
+        "properties": {
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "type": "boolean",
+            "const": true
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "enum": [
+              "assessment",
+              "soap",
+              "discharge_summary",
+              "instructions",
+              "medical_letter"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "content": {
+            "$ref": "#/components/schemas/Content"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "encounter_id",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "idempotency_key",
+          "kind",
+          "title",
+          "occurred_at",
+          "content",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "SafetyInput": {
+        "type": "object",
+        "properties": {
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "type": "boolean",
+            "const": true
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "allergy_status": {
+            "enum": [
+              "unknown",
+              "reviewed_none",
+              "present"
+            ]
+          },
+          "allergies": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/Allergy"
+            }
+          },
+          "problems": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/ProblemEntry"
+            }
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "encounter_id",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "idempotency_key",
+          "version",
+          "allergy_status",
+          "allergies",
+          "problems",
+          "source",
+          "reviewed_at"
+        ],
+        "additionalProperties": false
+      },
+      "ConsentInput": {
+        "type": "object",
+        "properties": {
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "type": "boolean",
+            "const": true
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "action_code": {
+            "type": "string"
+          },
+          "template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "enum": [
+              "granted",
+              "refused"
+            ]
+          },
+          "signatory_type": {
+            "enum": [
+              "patient",
+              "representative"
+            ]
+          },
+          "signatory_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "relationship": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "authority_source": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "authority_reference": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "evidence_reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "decision_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "encounter_id",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "idempotency_key",
+          "action_code",
+          "template_id",
+          "status",
+          "signatory_type",
+          "signatory_name",
+          "relationship",
+          "authority_source",
+          "authority_reference",
+          "evidence_reference",
+          "decision_at"
+        ],
+        "additionalProperties": false
+      },
+      "Document": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facility_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "original_patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "canonical_patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/Content"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "final"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "author_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "author_snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "patient_snapshot": {
+            "$ref": "#/components/schemas/IdentitySnapshot"
+          },
+          "context_snapshot": {
+            "$ref": "#/components/schemas/ClinicalContext"
+          },
+          "addendum_of_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "addendum_reason": {
+            "type": "string"
+          },
+          "finalized_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "finalized_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "attestation": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "facility_id",
+          "encounter_id",
+          "original_patient_id",
+          "canonical_patient_id",
+          "kind",
+          "title",
+          "content",
+          "occurred_at",
+          "status",
+          "version",
+          "author_id",
+          "author_snapshot",
+          "patient_snapshot",
+          "context_snapshot",
+          "addendum_of_id",
+          "addendum_reason",
+          "finalized_at",
+          "finalized_by",
+          "sha256",
+          "attestation",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "SafetyReview": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facility_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "original_patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "canonical_patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "allergy_status": {
+            "enum": [
+              "unknown",
+              "reviewed_none",
+              "present"
+            ]
+          },
+          "allergies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Allergy"
+            }
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProblemEntry"
+            }
+          },
+          "source": {
+            "type": "string"
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "author_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "facility_id",
+          "encounter_id",
+          "original_patient_id",
+          "canonical_patient_id",
+          "allergy_status",
+          "allergies",
+          "problems",
+          "source",
+          "reviewed_at",
+          "version",
+          "author_id",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "Consent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facility_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "original_patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "canonical_patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action_code": {
+            "type": "string"
+          },
+          "template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "template_snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "patient_snapshot": {
+            "$ref": "#/components/schemas/IdentitySnapshot"
+          },
+          "status": {
+            "enum": [
+              "granted",
+              "refused",
+              "revoked"
+            ]
+          },
+          "signatory_type": {
+            "type": "string"
+          },
+          "signatory_name": {
+            "type": "string"
+          },
+          "relationship": {
+            "type": "string"
+          },
+          "authority_source": {
+            "type": "string"
+          },
+          "authority_reference": {
+            "type": "string"
+          },
+          "evidence_reference": {
+            "type": "string"
+          },
+          "decision_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recorded_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revoked_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "revoke_reason": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "facility_id",
+          "encounter_id",
+          "original_patient_id",
+          "canonical_patient_id",
+          "action_code",
+          "template_id",
+          "template_snapshot",
+          "patient_snapshot",
+          "status",
+          "signatory_type",
+          "signatory_name",
+          "relationship",
+          "authority_source",
+          "authority_reference",
+          "evidence_reference",
+          "decision_at",
+          "recorded_by",
+          "version",
+          "revoked_at",
+          "revoked_by",
+          "revoke_reason",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "DocumentHistory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "document_id",
+          "version",
+          "snapshot",
+          "action",
+          "actor_id",
+          "occurred_at"
+        ],
+        "additionalProperties": false
+      },
+      "ConsentEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "consent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/Consent"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "consent_id",
+          "action",
+          "snapshot",
+          "actor_id",
+          "occurred_at"
+        ],
+        "additionalProperties": false
+      },
+      "OutpatientReviewSources": {
+        "type": "object",
+        "required": [
+          "documents",
+          "orders",
+          "tasks",
+          "critical",
+          "results"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "kind",
+                "title",
+                "status",
+                "version",
+                "sha256",
+                "finalized_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "sha256": {
+                  "type": "string"
+                },
+                "finalized_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "kind",
+                "code",
+                "status",
+                "version"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "order_id",
+                "kind",
+                "status",
+                "version"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "order_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "critical": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "order_id",
+                "status",
+                "summary",
+                "occurred_at",
+                "version"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "order_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "occurred_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "order_id",
+                "source_revision",
+                "received_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "order_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "source_revision": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "received_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "OutpatientCompletion": {
+        "type": "object",
+        "required": [
+          "id",
+          "encounter_id",
+          "patient_version",
+          "encounter_version",
+          "document_id",
+          "document_sha256",
+          "review_hash",
+          "reviewed_snapshot",
+          "followup_instructions",
+          "responsible_user_id",
+          "completed_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "document_sha256": {
+            "type": "string"
+          },
+          "review_hash": {
+            "type": "string"
+          },
+          "reviewed_snapshot": {
+            "$ref": "#/components/schemas/OutpatientReviewSources"
+          },
+          "followup_instructions": {
+            "type": "string"
+          },
+          "responsible_user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OutpatientCompletionReview": {
+        "type": "object",
+        "required": [
+          "context",
+          "sources",
+          "review_hash",
+          "completion"
+        ],
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ClinicalContext"
+          },
+          "sources": {
+            "$ref": "#/components/schemas/OutpatientReviewSources"
+          },
+          "review_hash": {
+            "type": "string"
+          },
+          "completion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OutpatientCompletion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "OutpatientCompletionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "encounter_id",
+          "patient_id",
+          "patient_version",
+          "encounter_version",
+          "identity_confirmed",
+          "idempotency_key",
+          "review_hash",
+          "document_id",
+          "followup_instructions",
+          "responsible_confirmed"
+        ],
+        "properties": {
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "review_hash": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "followup_instructions": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "responsible_confirmed": {
+            "const": true
+          }
+        }
+      },
+      "SandboxConditionRow": {
+        "type": "object",
+        "required": [
+          "diagnosis_key",
+          "code",
+          "role",
+          "status",
+          "blockers",
+          "can_send",
+          "can_reconcile",
+          "review_token"
+        ],
+        "properties": {
+          "diagnosis_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "primary",
+              "secondary"
+            ]
+          },
+          "display": {
+            "type": "string"
+          },
+          "snomed_code": {
+            "type": "string"
+          },
+          "snomed_display": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_sent",
+              "sending",
+              "reconciling",
+              "accepted",
+              "rejected",
+              "unknown",
+              "needs_review"
+            ]
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "terminology_unmapped",
+                "condition_invalid",
+                "source_changed"
+              ]
+            }
+          },
+          "result_code": {
+            "type": "string",
+            "enum": [
+              "created",
+              "found",
+              "unknown",
+              "needs_review",
+              "unavailable",
+              "not_found",
+              "rejected"
+            ]
+          },
+          "can_send": {
+            "type": "boolean"
+          },
+          "can_reconcile": {
+            "type": "boolean"
+          },
+          "review_token": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "partner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partner_version": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SandboxConditionReview": {
+        "type": "object",
+        "required": [
+          "mode",
+          "blockers",
+          "items"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "sandbox"
+            ]
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "connector_disabled",
+                "mapping_missing",
+                "ihs_missing",
+                "encounter_cancelled",
+                "registration_invalid",
+                "source_changed",
+                "registration_unconfirmed",
+                "registration_source_changed",
+                "completion_missing",
+                "document_invalid",
+                "addendum_review",
+                "diagnosis_missing"
+              ]
+            }
+          },
+          "encounter_partner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "finalized_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SandboxConditionRow"
+            }
+          }
+        }
+      },
+      "SandboxConditionCommand": {
+        "type": "object",
+        "required": [
+          "action",
+          "diagnosis_key",
+          "review_token"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "send",
+              "reconcile"
+            ]
+          },
+          "diagnosis_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "review_token": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SandboxFinishView": {
+        "type": "object",
+        "required": [
+          "mode",
+          "status",
+          "blockers",
+          "can_send",
+          "can_reconcile",
+          "can_record_departure",
+          "review_token",
+          "diagnoses",
+          "can_correct_departure"
+        ],
+        "properties": {
+          "mode": {
+            "enum": [
+              "disabled",
+              "sandbox"
+            ]
+          },
+          "status": {
+            "enum": [
+              "not_sent",
+              "sending",
+              "unknown",
+              "reconciling",
+              "accepted",
+              "rejected",
+              "needs_review"
+            ]
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "can_send": {
+            "type": "boolean"
+          },
+          "can_reconcile": {
+            "type": "boolean"
+          },
+          "can_record_departure": {
+            "type": "boolean"
+          },
+          "review_token": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "partner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partner_version": {
+            "type": "string"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "departed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result_code": {
+            "type": "string"
+          },
+          "diagnoses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "role"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "role": {
+                  "enum": [
+                    "primary",
+                    "secondary"
+                  ]
+                },
+                "partner_id": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "can_correct_departure": {
+            "type": "boolean"
+          },
+          "departure_revision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "SandboxFinishCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "review_token"
+        ],
+        "properties": {
+          "action": {
+            "enum": [
+              "send",
+              "reconcile"
+            ]
+          },
+          "review_token": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      },
+      "OutpatientDepartureCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "departed_at",
+          "review_token"
+        ],
+        "properties": {
+          "departed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "review_token": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      },
+      "OutpatientDepartureCorrectionCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "departed_at",
+          "reason",
+          "review_token"
+        ],
+        "properties": {
+          "departed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "review_token": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      },
+      "OutpatientDepartureHistory": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "revision",
+                "departed_at",
+                "recorded_by",
+                "recorded_at"
+              ],
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "departed_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "recorded_by": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "recorded_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "SandboxDeparturePublication": {
+        "type": "object",
+        "required": [
+          "mode",
+          "status",
+          "blockers",
+          "can_send",
+          "can_reconcile",
+          "review_token"
+        ],
+        "properties": {
+          "mode": {
+            "enum": [
+              "disabled",
+              "sandbox"
+            ]
+          },
+          "status": {
+            "enum": [
+              "not_sent",
+              "sending",
+              "reconciling",
+              "accepted",
+              "rejected",
+              "unknown",
+              "needs_review"
+            ]
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "can_send": {
+            "type": "boolean"
+          },
+          "can_reconcile": {
+            "type": "boolean"
+          },
+          "review_token": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "partner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partner_version": {
+            "type": "string"
+          },
+          "remote_departed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "local_departed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "departure_revision": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result_code": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "x-boundaries": {
+    "authorization": "Permission, platform break-glass, administrative encounter reference and family relationship alone grant no clinical access. Reads, history, export and replays revalidate current assigned doctor. Clinical timeline contains final history across aliases plus own drafts only in the current encounter.",
+    "transactions": "EMR facility lock first, domain rows, MPI reference-use, object/history/request response, audit and outbox commit together. Every error rolls back.",
+    "safety": "Unknown differs from reviewed_none. Prior same-patient reviews across MPI aliases are displayed for explicit reconciliation. No automatic carry-forward or interaction inference.",
+    "consent": "Published clinical template and local signatory/authority/evidence references. Representative authority is recorded explicitly; not inferred from family/portal links. Revocation preserves evidence. No certified signature claim.",
+    "finalization": "SHA256 recursively sorts JSON object keys and preserves JSON numbers. Attestation stores method authenticated_local_attestation, certified=false, canonicalization identifier and evidence; final rows immutable, corrections via new addenda.",
+    "downstream": "Separate orders contract defines tasks/events. Clinical orders do not imply performed service, dispensing, stock, charge, invoice, BPJS verification or external delivery."
+  }
+}

@@ -1,0 +1,104 @@
+package finance
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"time"
+
+	identityapi "aluraya/backend/internal/modules/identity/api"
+	"gorm.io/gorm"
+)
+
+// An active administrative link is evidence of attribution, not a posted cash movement or balance.
+type cashBankActivityItem struct {
+	BindingID      string    `json:"binding_id"`
+	Kind           string    `json:"kind"`
+	SettlementID   string    `json:"settlement_id"`
+	PaymentID      string    `json:"payment_id"`
+	SourceID       string    `json:"source_id"`
+	InvoiceID      *string   `json:"invoice_id"`
+	PaymentKind    *string   `json:"payment_kind"`
+	Amount         string    `json:"amount"`
+	OccurredAt     time.Time `json:"occurred_at"`
+	BoundAt        time.Time `json:"bound_at"`
+	JournalID      *string   `json:"journal_id"`
+	JournalStatus  *string   `json:"journal_status"`
+	SourceValid    bool      `json:"-"`
+	CutoffRelation *string   `json:"cutoff_relation"`
+}
+
+type cashBankActivityCutoff struct {
+	ID       string    `json:"id"`
+	CutoffAt time.Time `json:"cutoff_at"`
+	Version  int64     `json:"version"`
+}
+
+func (s *Service) listCashBankActivity(w http.ResponseWriter, r *http.Request) {
+	p, _ := identityapi.PrincipalFromContext(r.Context())
+	id := r.PathValue("id")
+	limit, offset, err := page(r)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	if !validCashBankPath(id) {
+		failure(w, gorm.ErrRecordNotFound)
+		return
+	}
+	rows := []cashBankActivityItem{}
+	var cutoff *cashBankActivityCutoff
+	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+		var cb CashBankAccount
+		if e := tx.Where("id=? AND facility_id=?", id, p.FacilityID).Take(&cb).Error; e != nil {
+			return e
+		}
+		if cb.Kind != "cash" && cb.Kind != "bank" {
+			return conflict("Master kas atau bank tidak valid.")
+		}
+		var approved CashBankCutoff
+		e := tx.Where("account_id=? AND facility_id=? AND status='approved'", id, p.FacilityID).Take(&approved).Error
+		if e != nil && !errors.Is(e, gorm.ErrRecordNotFound) {
+			return e
+		}
+		if e == nil {
+			cutoff = &cashBankActivityCutoff{ID: approved.ID, CutoffAt: approved.CutoffAt, Version: approved.Version}
+		}
+		// The UNION is evaluated in one repeatable-read snapshot, together with audit.
+		if e := tx.Raw(`WITH links AS (
+          SELECT id AS binding_id,settlement_id,created_at AS bound_at,'receipt'::text AS binding_kind
+            FROM finance.cash_bank_receipt_bindings WHERE account_id=? AND facility_id=? AND status='active'
+          UNION ALL
+          SELECT id AS binding_id,settlement_id,created_at AS bound_at,'refund'::text AS binding_kind
+            FROM finance.cash_bank_refund_bindings WHERE account_id=? AND facility_id=? AND status='active'
+        )
+        SELECT l.binding_id,si.kind,si.id AS settlement_id,COALESCE(si.payment_id::text,'') AS payment_id,si.source_id,si.invoice_id,p.kind AS payment_kind,si.amount::text AS amount,si.occurred_at,l.bound_at,j.id AS journal_id,j.status AS journal_status,
+          CASE WHEN cb.kind='cash' AND l.binding_kind='receipt' THEN finance.cash_bank_receipt_source_valid(si.facility_id,si.id,ca.code) WHEN cb.kind='cash' THEN finance.cash_bank_refund_source_valid(si.facility_id,si.id,ca.code) WHEN l.binding_kind='receipt' THEN finance.bank_receipt_source_valid(si.facility_id,si.id,ca.code) ELSE finance.bank_refund_source_valid(si.facility_id,si.id,ca.code) END AS source_valid
+        FROM links l JOIN finance.settlement_intents si ON si.id=l.settlement_id AND si.facility_id=?
+        LEFT JOIN revenue.billing_payments p ON p.id=si.payment_id AND p.facility_id=si.facility_id
+        JOIN finance.cash_bank_accounts cb ON cb.id=? AND cb.facility_id=si.facility_id
+        JOIN finance.accounts ca ON ca.id=cb.coa_account_id AND ca.facility_id=cb.facility_id
+        LEFT JOIN finance.journals j ON j.facility_id=si.facility_id AND j.source_kind='settlement' AND j.source_id=si.id AND j.status NOT IN ('cancelled','withdrawn')
+        ORDER BY si.occurred_at DESC,l.binding_id DESC LIMIT ? OFFSET ?`, id, p.FacilityID, id, p.FacilityID, p.FacilityID, id, limit, offset).Scan(&rows).Error; e != nil {
+			return e
+		}
+		for i := range rows {
+			if !rows[i].SourceValid {
+				return conflict("Sumber kaitan tidak lagi cocok; periksa sebelum menggunakan daftar.")
+			}
+			if cutoff != nil {
+				relation := "at_or_after"
+				if rows[i].OccurredAt.Before(cutoff.CutoffAt) {
+					relation = "before"
+				}
+				rows[i].CutoffRelation = &relation
+			}
+		}
+		return receiptBindingAudit(r, tx, p, "finance.cash_bank_activity.list", id)
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	respond(w, 200, map[string]any{"items": rows, "limit": limit, "offset": offset, "cutoff": cutoff})
+}

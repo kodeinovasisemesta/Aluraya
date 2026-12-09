@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aluraya:pilot:engineering-report:v1",
+  "title": "Aluraya pilot engineering evidence summary",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["schema_version", "report_kind", "status", "applied", "ready_for_apply", "error_count", "errors"],
+      "properties": {
+        "schema_version": {"const": "ALURAYA_PILOT_MIGRATION_V1"},
+        "report_kind": {"const": "migration_dry_run"},
+        "status": {"enum": ["validation_passed", "validation_failed"]},
+        "applied": {"const": false},
+        "ready_for_apply": {"const": false},
+        "source_sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+        "error_count": {"type":"integer","minimum":0},
+        "errors": {"type":"array","maxItems":100,"items":{"type":"object","required":["location","code"],"additionalProperties":false,"properties":{"location":{"type":"string"},"code":{"type":"string","pattern":"^[a-z_]+$"}}}},
+        "mapping_evidence": {"type":"object","required":["external_api_verified"],"properties":{"external_api_verified":{"const":false}}}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["schema_version", "report_kind", "status", "synthetic_data_only", "source_unchanged", "table_count", "files", "app_access_verified", "production_rpo_rto_verified"],
+      "properties": {
+        "schema_version": {"const":"ALURAYA_PILOT_RECOVERY_V1"},
+        "report_kind": {"const":"populated_recovery_drill"},
+        "status": {"const":"passed"},
+        "synthetic_data_only": {"const":true},
+        "source_unchanged": {"const":true},
+        "table_count": {"type":"integer","minimum":1},
+        "files": {"type":"object","required":["files","clean","metadata_and_bytes_match"],"properties":{"files":{"type":"integer","minimum":1},"clean":{"type":"integer","minimum":1},"metadata_and_bytes_match":{"const":true}}},
+        "app_access_verified": {"const":false},
+        "production_rpo_rto_verified": {"const":false},
+        "active_database_or_file_volume_overwritten": {"const":false}
+      }
+    }
+  ]
+}

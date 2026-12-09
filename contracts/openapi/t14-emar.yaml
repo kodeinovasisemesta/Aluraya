@@ -1,0 +1,3759 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Aluraya T14 eMAR and medication source records",
+    "version": "1.0.0",
+    "description": "Engineering only. Manual prescribed dose/route and RS-published policies; no drug dosing, interaction or treatment decision engine. Nursing assignment/current qualifications checked on every access and durable replay. Actual events, reviews and stock are separate immutable sources. External notification delivery, certified TTE and RS production approval are not implied."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "paths": {
+    "/care/mar/encounters/{id}": {
+      "get": {
+        "operationId": "readMAR",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Read current care-authorized eMAR with source history",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/encounters/{id}/sources": {
+      "get": {
+        "operationId": "listMARSources",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "List owner sources scoped to the encounter, including completed dispensing tasks",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sources"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/policies/{id}": {
+      "get": {
+        "operationId": "readMARPolicies",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Read exact authorized source, independent of first-page pickers",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "encounter_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcePolicy"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/prescriptions/{id}": {
+      "get": {
+        "operationId": "readMARPrescriptions",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Read exact authorized source, independent of first-page pickers",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "encounter_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcePrescription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/dispenses/{id}": {
+      "get": {
+        "operationId": "readMARDispenses",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Read exact authorized source, independent of first-page pickers",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "encounter_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDispenseSource"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/stock": {
+      "get": {
+        "operationId": "readMARStock",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Read exact batch/location floor-stock source",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "encounter_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "location_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceStockSource"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/drug": {
+      "get": {
+        "operationId": "readMARDrug",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Read actual formulary source",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "encounter_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDrugSource"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/events/{id}/review-source": {
+      "get": {
+        "operationId": "readEmergencyReviewSource",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Current qualified pharmacist reads only one emergency source, not the nursing record",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pharmacist_staff_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "action_code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/schedules": {
+      "post": {
+        "operationId": "createMARSchedule",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Manually schedule from active reviewed dispensed instruction; no clinical dose calculation",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized source or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New effect committed atomically",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/schedules/{id}/verify": {
+      "post": {
+        "operationId": "verifyMAR",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Record an independent qualified nurse check; it is not administration",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized source or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New effect committed atomically",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Action"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/schedules/{id}/events": {
+      "post": {
+        "operationId": "recordMAR",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Record actual administration or held/refused/not_given/unavailable separately",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized source or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New effect committed atomically",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/schedules/{id}/stop": {
+      "post": {
+        "operationId": "stopMARTask",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Stop a schedule task without discontinuing the medical prescription",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized source or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New effect committed atomically",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Action"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/encounters/{id}/reconcile": {
+      "post": {
+        "operationId": "reconcileMARInstructions",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Stop pending/held tasks whose actual instruction was stopped/changed; retain historical events",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized source or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New effect committed atomically",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Action"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/emergencies": {
+      "post": {
+        "operationId": "recordMAREmergency",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Record policy-authorized actual emergency or late order as pending retrospective review",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized source or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New effect committed atomically",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmergencyInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/events/{id}/reviews": {
+      "post": {
+        "operationId": "reviewMAREmergency",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Current independent prescriber/pharmacist retrospective review; preserve original event",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized source or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New effect committed atomically",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/events/{id}/addenda": {
+      "post": {
+        "operationId": "addMARAddendum",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Append a correction without changing status, amount, stock, source or original hash",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized source or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New effect committed atomically",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddendumInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care/mar/events/{id}/stock": {
+      "post": {
+        "operationId": "reconcileMARStock",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Reserve/issue floor stock atomically and link to the original unreconciled actual event",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized source or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New effect committed atomically",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/emr/orders/{id}/stop": {
+      "post": {
+        "operationId": "stopPrescriptionInstruction",
+        "tags": [
+          "T14 eMAR"
+        ],
+        "summary": "Source bridge: current DPJP stops an instruction independently of completed Pharmacy fulfillment",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized source or durable replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New effect committed atomically",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login/MFA required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current relationship/professional authority denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source absent in facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or incompatible source, stopped instruction, overlap/duplicate use or constraint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Owner unavailable; no partial successful administration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrescriptionStopInput"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "aluraya_session"
+      }
+    },
+    "schemas": {
+      "Action": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "encounter_id",
+          "encounter_version",
+          "patient_id",
+          "patient_version",
+          "identity_confirmed",
+          "version",
+          "reason",
+          "evidence_ref"
+        ],
+        "additionalProperties": false
+      },
+      "ScheduleInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "prescription_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "instruction_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "preparation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "preparation_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "drug_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "dose": {
+            "type": "string",
+            "pattern": "^[0-9]+(?:\\.[0-9]{1,4})?$",
+            "description": "Exact positive decimal; no implicit clinical or stock-unit conversion."
+          },
+          "dose_unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "route": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^[0-9]+(?:\\.[0-9]{1,4})?$",
+            "description": "Exact positive decimal; no implicit clinical or stock-unit conversion."
+          },
+          "quantity_unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "scheduled_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "policy_document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policy_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "encounter_id",
+          "encounter_version",
+          "patient_id",
+          "patient_version",
+          "identity_confirmed",
+          "version",
+          "reason",
+          "evidence_ref",
+          "order_id",
+          "prescription_version",
+          "instruction_version",
+          "preparation_id",
+          "preparation_version",
+          "drug_code",
+          "dose",
+          "dose_unit",
+          "route",
+          "quantity",
+          "quantity_unit",
+          "scheduled_at",
+          "policy_document_id",
+          "policy_hash"
+        ],
+        "additionalProperties": false
+      },
+      "EventInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "source_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          },
+          "status": {
+            "enum": [
+              "administered",
+              "held",
+              "refused",
+              "not_given",
+              "unavailable"
+            ]
+          },
+          "actual_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "late_reason": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "patient_verified": {
+            "const": true
+          },
+          "drug_verified": {
+            "const": true
+          },
+          "instruction_verified": {
+            "const": true
+          },
+          "policy_checks_confirmed": {
+            "const": true
+          },
+          "verification_id": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 8000
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "encounter_id",
+          "encounter_version",
+          "patient_id",
+          "patient_version",
+          "identity_confirmed",
+          "version",
+          "reason",
+          "evidence_ref",
+          "source_key",
+          "status",
+          "actual_at",
+          "patient_verified",
+          "drug_verified",
+          "instruction_verified",
+          "policy_checks_confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "EmergencyInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "source_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          },
+          "status": {
+            "type": "string",
+            "description": "Server records emergency_recorded independently of input. It does not assert prior instruction or pharmacy validation."
+          },
+          "actual_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "late_reason": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "patient_verified": {
+            "const": true
+          },
+          "drug_verified": {
+            "const": true
+          },
+          "instruction_verified": {
+            "type": "boolean"
+          },
+          "policy_checks_confirmed": {
+            "type": "boolean"
+          },
+          "verification_id": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "drug_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "dose": {
+            "type": "string",
+            "pattern": "^[0-9]+(?:\\.[0-9]{1,4})?$",
+            "description": "Exact positive decimal; no implicit clinical or stock-unit conversion."
+          },
+          "dose_unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "route": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^[0-9]+(?:\\.[0-9]{1,4})?$",
+            "description": "Exact positive decimal; no implicit clinical or stock-unit conversion."
+          },
+          "quantity_unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "available_instruction_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 1000
+          },
+          "policy_document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policy_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "stock_kind": {
+            "enum": [
+              "floor_stock",
+              "unreconciled"
+            ]
+          },
+          "batch_id": {
+            "type": "string"
+          },
+          "location_id": {
+            "type": "string"
+          },
+          "base_quantity": {
+            "type": "string"
+          },
+          "balance_version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "encounter_id",
+          "encounter_version",
+          "patient_id",
+          "patient_version",
+          "identity_confirmed",
+          "version",
+          "reason",
+          "evidence_ref",
+          "source_key",
+          "actual_at",
+          "patient_verified",
+          "drug_verified",
+          "drug_code",
+          "dose",
+          "dose_unit",
+          "route",
+          "quantity",
+          "quantity_unit",
+          "available_instruction_ref",
+          "policy_document_id",
+          "policy_hash",
+          "stock_kind"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "role": {
+            "enum": [
+              "prescriber",
+              "pharmacist"
+            ]
+          },
+          "decision": {
+            "enum": [
+              "confirmed",
+              "rejected"
+            ]
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pharmacist_staff_id": {
+            "type": "string"
+          },
+          "action_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "encounter_id",
+          "encounter_version",
+          "patient_id",
+          "patient_version",
+          "identity_confirmed",
+          "version",
+          "reason",
+          "evidence_ref",
+          "role",
+          "decision",
+          "order_id"
+        ],
+        "additionalProperties": false
+      },
+      "AddendumInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "text": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 8000
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "encounter_id",
+          "encounter_version",
+          "patient_id",
+          "patient_version",
+          "identity_confirmed",
+          "version",
+          "reason",
+          "evidence_ref",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "StockInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "location_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "base_quantity": {
+            "type": "string",
+            "pattern": "^[0-9]+(?:\\.[0-9]{1,4})?$",
+            "description": "Exact positive decimal; no implicit clinical or stock-unit conversion."
+          },
+          "balance_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "encounter_id",
+          "encounter_version",
+          "patient_id",
+          "patient_version",
+          "identity_confirmed",
+          "version",
+          "reason",
+          "evidence_ref",
+          "batch_id",
+          "location_id",
+          "base_quantity",
+          "balance_version"
+        ],
+        "additionalProperties": false
+      },
+      "Context": {
+        "type": "object",
+        "description": "Current authorized care context; historical lookup does not grant routine administration on a physically exited or waiting inpatient episode.",
+        "additionalProperties": true
+      },
+      "Schedule": {
+        "type": "object",
+        "description": "Owner-authorized source or immutable record. See implementation model contract for the complete source projection.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "encounter_id": {
+            "type": "string"
+          },
+          "original_patient_id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "preparation_id": {
+            "type": "string"
+          },
+          "drug_code": {
+            "type": "string"
+          },
+          "dose": {
+            "type": "string"
+          },
+          "dose_unit": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "quantity_unit": {
+            "type": "string"
+          },
+          "scheduled_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "policy_document_id": {
+            "type": "string"
+          },
+          "policy_hash": {
+            "type": "string"
+          },
+          "double_check_required": {
+            "type": "boolean"
+          },
+          "prescription_snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "dispense_snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "policy_snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "context_snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "encounter_id",
+          "original_patient_id",
+          "order_id",
+          "preparation_id",
+          "drug_code",
+          "dose",
+          "dose_unit",
+          "route",
+          "quantity",
+          "quantity_unit",
+          "scheduled_at",
+          "status",
+          "version",
+          "policy_document_id",
+          "policy_hash",
+          "double_check_required",
+          "prescription_snapshot",
+          "dispense_snapshot",
+          "policy_snapshot",
+          "context_snapshot",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "Event": {
+        "type": "object",
+        "description": "Immutable actual event with distinct actual_at and recorded_at, source snapshot, performer, SHA-256 and stock kind. Emergency original stays emergency_recorded after retrospective review.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "encounter_id": {
+            "type": "string"
+          },
+          "original_patient_id": {
+            "type": "string"
+          },
+          "schedule_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "drug_code": {
+            "type": "string"
+          },
+          "dose": {
+            "type": "string"
+          },
+          "dose_unit": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "quantity_unit": {
+            "type": "string"
+          },
+          "actual_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "late_reason": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evidence_ref": {
+            "type": "string"
+          },
+          "performed_by": {
+            "type": "string"
+          },
+          "staff_id": {
+            "type": "string"
+          },
+          "verification_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stock_kind": {
+            "type": "string"
+          },
+          "movement_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available_instruction_ref": {
+            "type": "string"
+          },
+          "source_snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "context_snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "encounter_id",
+          "original_patient_id",
+          "schedule_id",
+          "source_key",
+          "kind",
+          "status",
+          "drug_code",
+          "dose",
+          "dose_unit",
+          "route",
+          "quantity",
+          "quantity_unit",
+          "actual_at",
+          "recorded_at",
+          "late_reason",
+          "notes",
+          "reason",
+          "evidence_ref",
+          "performed_by",
+          "staff_id",
+          "verification_id",
+          "stock_kind",
+          "movement_id",
+          "available_instruction_ref",
+          "source_snapshot",
+          "context_snapshot",
+          "sha256"
+        ],
+        "additionalProperties": false
+      },
+      "Verification": {
+        "type": "object",
+        "description": "Owner-authorized source or immutable record. See implementation model contract for the complete source projection.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "schedule_id": {
+            "type": "string"
+          },
+          "schedule_version": {
+            "type": "integer"
+          },
+          "source_hash": {
+            "type": "string"
+          },
+          "verified_by": {
+            "type": "string"
+          },
+          "staff_id": {
+            "type": "string"
+          },
+          "evidence_ref": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "id",
+          "schedule_id",
+          "schedule_version",
+          "source_hash",
+          "verified_by",
+          "staff_id",
+          "evidence_ref",
+          "created_at",
+          "snapshot"
+        ],
+        "additionalProperties": false
+      },
+      "Review": {
+        "type": "object",
+        "description": "Owner-authorized source or immutable record. See implementation model contract for the complete source projection.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evidence_ref": {
+            "type": "string"
+          },
+          "reviewed_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source_snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "id",
+          "event_id",
+          "role",
+          "decision",
+          "order_id",
+          "reason",
+          "evidence_ref",
+          "reviewed_by",
+          "created_at",
+          "source_snapshot"
+        ],
+        "additionalProperties": false
+      },
+      "Addendum": {
+        "type": "object",
+        "description": "Owner-authorized source or immutable record. See implementation model contract for the complete source projection.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evidence_ref": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "original_hash": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event_id",
+          "text",
+          "reason",
+          "evidence_ref",
+          "created_by",
+          "created_at",
+          "original_hash",
+          "sha256"
+        ],
+        "additionalProperties": false
+      },
+      "StockReconciliation": {
+        "type": "object",
+        "description": "Owner-authorized source or immutable record. See implementation model contract for the complete source projection.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "movement_id": {
+            "type": "string"
+          },
+          "batch_id": {
+            "type": "string"
+          },
+          "location_id": {
+            "type": "string"
+          },
+          "base_quantity": {
+            "type": "string"
+          },
+          "source_snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "event_id",
+          "movement_id",
+          "batch_id",
+          "location_id",
+          "base_quantity",
+          "source_snapshot",
+          "created_by",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "Prescription": {
+        "type": "object",
+        "description": "RME owner source includes instruction_status active/stopped/inactive and instruction_version, independently of pharmacy fulfillment/task status.",
+        "additionalProperties": true
+      },
+      "DispenseSource": {
+        "type": "object",
+        "description": "Actual pharmacist-reviewed, independently verified and handed output, net patient returns. Care administration consumes this output without a second inventory issue.",
+        "properties": {
+          "preparation_id": {
+            "type": "string"
+          },
+          "case_id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "encounter_id": {
+            "type": "string"
+          },
+          "patient_id": {
+            "type": "string"
+          },
+          "drug_code": {
+            "type": "string"
+          },
+          "dose": {
+            "type": "string"
+          },
+          "dose_unit": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "quantity_unit": {
+            "type": "string"
+          },
+          "usable_quantity": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "handed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "preparation_id",
+          "case_id",
+          "order_id",
+          "encounter_id",
+          "patient_id",
+          "drug_code",
+          "dose",
+          "dose_unit",
+          "route",
+          "quantity_unit",
+          "usable_quantity",
+          "version",
+          "handed_at",
+          "snapshot"
+        ],
+        "additionalProperties": false
+      },
+      "Policy": {
+        "type": "object",
+        "description": "Published Governance clinical_template with content hash and JSON body purpose medication_administration, checks[], emergency_recording_enabled and double_check_required.",
+        "additionalProperties": true
+      },
+      "StockSource": {
+        "type": "object",
+        "description": "Owner-authorized source or immutable record. See implementation model contract for the complete source projection.",
+        "additionalProperties": true
+      },
+      "DrugSource": {
+        "type": "object",
+        "description": "Owner-authorized source or immutable record. See implementation model contract for the complete source projection.",
+        "additionalProperties": true
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Detail": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/Context"
+          },
+          "schedules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Schedule"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            }
+          },
+          "verifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Verification"
+            }
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            }
+          },
+          "addenda": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Addendum"
+            }
+          },
+          "stock_reconciliations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockReconciliation"
+            }
+          },
+          "review_states": {
+            "type": "object",
+            "additionalProperties": {
+              "enum": [
+                "pending",
+                "reviewed",
+                "reconciliation_required"
+              ]
+            }
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "has_more": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "external_notification_delivery_verified": {
+            "const": false
+          }
+        },
+        "required": [
+          "context",
+          "schedules",
+          "events",
+          "verifications",
+          "reviews",
+          "addenda",
+          "stock_reconciliations",
+          "review_states",
+          "limit",
+          "offset",
+          "has_more",
+          "external_notification_delivery_verified"
+        ],
+        "additionalProperties": false
+      },
+      "Sources": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/Context"
+          },
+          "prescriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Prescription"
+            }
+          },
+          "dispenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispenseSource"
+            }
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Policy"
+            }
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "has_more": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "MutationResult": {
+        "type": "object",
+        "description": "Immutable item/source receipt, current schedule/review projection and explicit reconciliation flags. 200 is a durable replay; 201 is a new committed effect.",
+        "additionalProperties": true
+      },
+      "PrescriptionStopInput": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_confirmed": {
+            "const": true
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "encounter_id",
+          "encounter_version",
+          "patient_id",
+          "patient_version",
+          "identity_confirmed",
+          "version",
+          "reason",
+          "evidence_ref"
+        ],
+        "additionalProperties": false
+      },
+      "SourcePolicy": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/Context"
+          },
+          "item": {
+            "$ref": "#/components/schemas/Policy"
+          }
+        },
+        "required": [
+          "context",
+          "item"
+        ],
+        "additionalProperties": true
+      },
+      "SourcePrescription": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/Context"
+          },
+          "item": {
+            "$ref": "#/components/schemas/Prescription"
+          }
+        },
+        "required": [
+          "context",
+          "item"
+        ],
+        "additionalProperties": true
+      },
+      "SourceDispenseSource": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/Context"
+          },
+          "item": {
+            "$ref": "#/components/schemas/DispenseSource"
+          }
+        },
+        "required": [
+          "context",
+          "item"
+        ],
+        "additionalProperties": true
+      },
+      "SourceStockSource": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/Context"
+          },
+          "item": {
+            "$ref": "#/components/schemas/StockSource"
+          }
+        },
+        "required": [
+          "context",
+          "item"
+        ],
+        "additionalProperties": false
+      },
+      "SourceDrugSource": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/Context"
+          },
+          "item": {
+            "$ref": "#/components/schemas/DrugSource"
+          }
+        },
+        "required": [
+          "context",
+          "item"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

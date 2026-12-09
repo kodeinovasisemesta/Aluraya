@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "synthetic": true,
+  "purpose": "synthetic-development-only",
+  "facility": { "code": "DEMO_FACILITY", "name": "DEMO Fasilitas Sintetis" },
+  "unit": { "code": "DEMO_UNIT", "name": "DEMO Unit Sintetis" },
+  "staff": [
+    { "employee_code": "DEMO_STAFF_001", "name": "DEMO Staf Administrasi Sintetis", "profession": "administrative" }
+  ],
+  "catalogs": [
+    { "kind": "diagnosis", "code": "DEMO_DIAGNOSIS_001", "name": "DEMO Diagnosis Sintetis", "code_system": "ALURAYA-DEMO", "code_version": "1", "mapping": { "synthetic": true } },
+    { "kind": "procedure", "code": "DEMO_PROCEDURE_001", "name": "DEMO Tindakan Sintetis", "code_system": "ALURAYA-DEMO", "code_version": "1", "mapping": { "synthetic": true } },
+    { "kind": "examination", "code": "DEMO_EXAMINATION_001", "name": "DEMO Pemeriksaan Sintetis", "code_system": "ALURAYA-DEMO", "code_version": "1", "mapping": { "synthetic": true } },
+    { "kind": "unit", "code": "DEMO_UNIT_MEASURE_001", "name": "DEMO Satuan Sintetis", "code_system": "ALURAYA-DEMO", "code_version": "1", "mapping": { "synthetic": true } }
+  ],
+  "formulary": [
+    { "code": "DEMO_FORMULARY_001", "name": "DEMO Item Sintetis Bukan Obat", "code_system": "ALURAYA-DEMO", "code_version": "1", "dosage_form": "SIMULASI", "strength": "SIMULASI", "base_unit": "DEMO_UNIT", "dispense_unit": "DEMO_UNIT", "conversion_factor": "1", "mapping": { "synthetic": true } }
+  ],
+  "documents": [
+    { "type": "sop", "code": "DEMO_SOP_001", "title": "DEMO SOP Pilot Sintetis", "content_type": "text/plain", "body": "DEMO SINTETIS. Bahan latihan administrasi lokal: buat draft, ajukan review oleh petugas berbeda, lalu tinjau versi sebelum publikasi. Pemilik proses RS harus mengganti dan mengesahkan SOP operasional sebelum pilot. Dokumen ini tidak mengarahkan tindakan klinis." },
+    { "type": "configuration", "code": "DEMO_CONFIG_001", "title": "DEMO Konfigurasi Pilot Sintetis", "content_type": "application/json", "body": "{\"synthetic\":true,\"purpose\":\"development-training-only\",\"clinical_use\":false}" }
+  ]
+}

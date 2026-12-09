@@ -1,0 +1,92 @@
+// Package api exposes owner-validated staff references for other domains.
+package api
+
+import (
+	masterapi "aluraya/backend/internal/modules/master/api"
+	"aluraya/backend/internal/modules/people"
+	"context"
+	"encoding/json"
+	"errors"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	"time"
+)
+
+type SchedulingDoctor struct {
+	ID, UserID, Name, Profession, UnitID, ActionCode string
+	Version                                          int64
+	Snapshot                                         json.RawMessage
+}
+
+// LookupDoctorIdentity is used for leave intake, independently of whether an
+// assignment or privilege currently permits scheduling a patient session.
+func LookupDoctorIdentity(ctx context.Context, tx *gorm.DB, facilityID, staffID string) (SchedulingDoctor, error) {
+	var result SchedulingDoctor
+	if tx == nil || tx.Statement == nil {
+		return result, errors.New("doctor lookup requires transaction")
+	}
+	if _, ok := tx.Statement.ConnPool.(gorm.TxCommitter); !ok {
+		return result, errors.New("doctor lookup requires transaction")
+	}
+	var staff people.Staff
+	if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}).Where("facility_id=? AND id=? AND active=true AND profession='doctor'", facilityID, staffID).Take(&staff).Error; err != nil {
+		return result, err
+	}
+	result = SchedulingDoctor{ID: staff.ID, Name: staff.Name, Profession: staff.Profession, Version: staff.Version}
+	if staff.UserID != nil {
+		result.UserID = *staff.UserID
+	}
+	var err error
+	result.Snapshot, err = json.Marshal(map[string]any{"id": staff.ID, "name": staff.Name, "profession": staff.Profession, "version": staff.Version})
+	return result, err
+}
+
+// LookupSchedulingDoctor validates the entire half-open session interval. This
+// reference proves staffing eligibility, never a patient relationship or consent.
+func LookupSchedulingDoctor(ctx context.Context, tx *gorm.DB, facilityID, staffID, unitID, actionCode string, start, end time.Time) (SchedulingDoctor, error) {
+	var result SchedulingDoctor
+	if tx == nil || tx.Statement == nil {
+		return result, errors.New("doctor lookup requires transaction")
+	}
+	if _, ok := tx.Statement.ConnPool.(gorm.TxCommitter); !ok {
+		return result, errors.New("doctor lookup requires transaction")
+	}
+	if start.IsZero() || !end.After(start) {
+		return result, errors.New("valid session interval required")
+	}
+	if _, err := masterapi.LookupSchedulingUnit(ctx, tx, facilityID, unitID); err != nil {
+		return result, err
+	}
+	if _, err := masterapi.LookupSchedulingAction(ctx, tx, facilityID, actionCode, start, end); err != nil {
+		return result, err
+	}
+	var staff people.Staff
+	if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}).Where("facility_id=? AND id=? AND active=true AND profession='doctor'", facilityID, staffID).Take(&staff).Error; err != nil {
+		return result, err
+	}
+	var assignment people.Assignment
+	if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}).Where("facility_id=? AND staff_id=? AND unit_id=? AND active=true AND effective_from<=? AND (effective_until IS NULL OR effective_until>=?)", facilityID, staff.ID, unitID, start, end).Order("id").Take(&assignment).Error; err != nil {
+		return result, err
+	}
+	var grants []people.Privilege
+	if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}).Where("facility_id=? AND staff_id=? AND unit_id=? AND lower(action_code)=lower(?) AND status='approved' AND effective_from<=? AND effective_until>=?", facilityID, staff.ID, unitID, actionCode, start, end).Order("id").Find(&grants).Error; err != nil {
+		return result, err
+	}
+	for _, grant := range grants {
+		var credential people.Credential
+		err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}).Where("facility_id=? AND id=? AND staff_id=? AND status='approved' AND valid_from<=? AND valid_until>=?", facilityID, grant.CredentialID, staff.ID, start, end).Take(&credential).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			return result, err
+		}
+		userID := ""
+		if staff.UserID != nil {
+			userID = *staff.UserID
+		}
+		snapshot, err := json.Marshal(map[string]any{"id": staff.ID, "name": staff.Name, "profession": staff.Profession, "version": staff.Version, "unit_id": unitID, "action_code": grant.ActionCode, "assignment_id": assignment.ID, "assignment_version": assignment.Version, "credential_id": credential.ID, "credential_version": credential.Version, "privilege_id": grant.ID, "privilege_version": grant.Version, "checked_start": start, "checked_end": end})
+		return SchedulingDoctor{ID: staff.ID, UserID: userID, Name: staff.Name, Profession: staff.Profession, UnitID: unitID, ActionCode: grant.ActionCode, Version: staff.Version, Snapshot: snapshot}, err
+	}
+	return result, gorm.ErrRecordNotFound
+}

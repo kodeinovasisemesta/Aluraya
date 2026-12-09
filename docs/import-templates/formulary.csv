@@ -1,0 +1,2 @@
+code,name,code_system,code_version,dosage_form,strength,base_unit,dispense_unit,conversion_factor,effective_from,effective_to,mapping_json
+DEMO_FORMULARY_001,DEMO Item Sintetis Bukan Obat,ALURAYA-DEMO,1,SIMULASI,SIMULASI,DEMO_UNIT,DEMO_UNIT,1,2026-11-24,,{}

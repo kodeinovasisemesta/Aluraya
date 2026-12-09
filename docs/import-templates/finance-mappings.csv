@@ -1,0 +1,2 @@
+code,name,patient_ar_account,payer_ar_account,unbilled_revenue_account,effective_at,review_status
+DEMO_FINANCE_MAPPING_001,DEMO Mapping Akun Sintetis,DEMO_AR_PATIENT,DEMO_AR_PAYER,DEMO_UNBILLED_REVENUE,2026-11-24T00:00:00+07:00,pending

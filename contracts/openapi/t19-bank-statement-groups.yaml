@@ -1,0 +1,83 @@
+openapi: 3.0.3
+info:
+  title: Aluraya — Grup Pencocokan Bukti Bank
+  version: 0.1.0
+  description: Kaitan internal 2–50 sumber digital sejenis pada satu bukti manual yang telah disetujui; bukan verifikasi bank, saldo atau posting.
+paths:
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/groups:
+    parameters:
+      - $ref: '#/components/parameters/AccountID'
+      - $ref: '#/components/parameters/LineID'
+    get:
+      summary: Daftar grup dan histori status per bukti
+      responses:
+        '200': {description: Daftar terbatas pada fasilitas dengan audit}
+    post:
+      summary: Buat grup draft dengan anggota immutable
+      description: Membutuhkan finance.write. Bukti harus approved dan belum terikat; minimal 2 maksimal 50 binding aktif sejenis pada rekening yang sama dan total sumber dikurangi biaya yang dibuktikan harus sama dengan nominal bukti. Biaya hanya pada receipt dengan COA beban debit aktif dan bukti, tanpa posting.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [binding_kind, binding_ids, request_key]
+              properties:
+                binding_kind: {type: string, enum: [receipt, refund]}
+                binding_ids: {type: array, minItems: 2, maxItems: 50, uniqueItems: true, items: {type: string, format: uuid}}
+                request_key: {type: string, format: uuid}
+                fee_amount: {type: string, pattern: '^(0|[1-9][0-9]{0,15})(\.[0-9]{1,4})?$', description: 'Opsional; nol berarti tanpa biaya. Nilai positif hanya untuk receipt.'}
+                fee_account_id: {type: string, format: uuid, description: 'Akun COA beban debit aktif pada fasilitas yang sama; wajib jika biaya positif.'}
+                fee_evidence_ref: {type: string, minLength: 10, maxLength: 1000, description: 'Referensi bukti biaya, wajib jika biaya positif.'}
+      responses:
+        '201': {description: Grup dibuat}
+        '200': {description: Replay permintaan yang sama}
+        '409': {description: Sumber atau jumlah tidak sesuai, sudah diklaim, atau status berubah}
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/groups/{group_id}:
+    parameters:
+      - $ref: '#/components/parameters/AccountID'
+      - $ref: '#/components/parameters/LineID'
+      - $ref: '#/components/parameters/GroupID'
+    get:
+      summary: Rincian grup dan anggota
+      responses:
+        '200': {description: Item grup dan anggota termasuk histori pelepasan}
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/groups/{group_id}/history:
+    parameters:
+      - $ref: '#/components/parameters/AccountID'
+      - $ref: '#/components/parameters/LineID'
+      - $ref: '#/components/parameters/GroupID'
+    get:
+      summary: Histori grup
+      responses:
+        '200': {description: Histori perubahan}
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/groups/{group_id}/{action}:
+    parameters:
+      - $ref: '#/components/parameters/AccountID'
+      - $ref: '#/components/parameters/LineID'
+      - $ref: '#/components/parameters/GroupID'
+      - name: action
+        in: path
+        required: true
+        schema: {type: string, enum: [submit, approve, return, cancel, void]}
+    post:
+      summary: Ajukan, review, batalkan draft, atau cabut grup
+      description: Approval/return/void membutuhkan finance.review dengan reviewer independen; submit/cancel membutuhkan finance.write. Return, cancel, dan void memerlukan alasan 10–1000 karakter.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, reason]
+              properties:
+                version: {type: integer, format: int64, minimum: 1}
+                reason: {type: string, maxLength: 1000}
+      responses:
+        '200': {description: Keputusan tercatat}
+        '409': {description: Sumber atau versi berubah}
+components:
+  parameters:
+    AccountID: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    LineID: {name: line_id, in: path, required: true, schema: {type: string, format: uuid}}
+    GroupID: {name: group_id, in: path, required: true, schema: {type: string, format: uuid}}

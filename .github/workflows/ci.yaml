@@ -1,0 +1,101 @@
+name: Aluraya CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.15.0
+          cache: npm
+      - run: npm ci
+      - run: npm run web:lint
+      - run: npm run web:typecheck
+      - run: npm run web:test
+      - run: npm run web:build
+      - run: node --test deploy/backup-crypto.test.mjs
+      - run: node --test deploy/seed-t03.test.mjs
+      - run: node --test tests/t12-ops.test.mjs
+
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: aluraya_ci_bootstrap_only
+          POSTGRES_DB: aluraya_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aluraya_test"
+          --health-interval 3s
+          --health-timeout 5s
+          --health-retries 20
+      clamav:
+        image: clamav/clamav:1.5.5-debian
+        ports:
+          - 3310:3310
+        options: >-
+          --health-cmd "clamdscan --ping=1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-start-period 120s
+          --health-retries 30
+    env:
+      APP_ENV: test
+      TEST_DATABASE_URL: postgres://aluraya_runtime:aluraya_ci_runtime_only@127.0.0.1:5432/aluraya_test?sslmode=disable
+      TEST_MIGRATOR_DATABASE_URL: postgres://aluraya_migrator:aluraya_ci_migrator_only@127.0.0.1:5432/aluraya_test?sslmode=disable
+      TEST_CLAMAV_ADDR: 127.0.0.1:3310
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Create isolated runtime and migration roles
+        env:
+          PGPASSWORD: aluraya_ci_bootstrap_only
+        run: >-
+          psql --host=127.0.0.1 --username=postgres --dbname=aluraya_test
+          --set=ON_ERROR_STOP=1 --set=db_name=aluraya_test
+          --set=migrator_password=aluraya_ci_migrator_only
+          --set=runtime_password=aluraya_ci_runtime_only
+          --file=deploy/postgres/init.sql
+      - name: Apply versioned migrations
+        working-directory: backend
+        env:
+          DATABASE_URL: postgres://aluraya_migrator:aluraya_ci_migrator_only@127.0.0.1:5432/aluraya_test?sslmode=disable
+          MIGRATIONS_DIR: ../migrations
+        run: go run ./cmd/migrate
+      - name: Verify runtime privilege boundary
+        env:
+          PGPASSWORD: aluraya_ci_runtime_only
+        run: >-
+          psql --host=127.0.0.1 --username=aluraya_runtime --dbname=aluraya_test
+          --set=ON_ERROR_STOP=1 --file=deploy/postgres/check-runtime.sql
+      - run: go vet ./...
+        working-directory: backend
+      - run: go test -race ./...
+        working-directory: backend

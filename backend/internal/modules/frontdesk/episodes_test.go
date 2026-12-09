@@ -1,0 +1,448 @@
+package frontdesk
+
+import (
+	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
+	identityapi "aluraya/backend/internal/modules/identity/api"
+	"aluraya/backend/internal/modules/mpi"
+	"aluraya/backend/internal/platform/audit"
+	"context"
+	"encoding/json"
+	"errors"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestEpisodesPostgresIntegration(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("requires migrated dedicated _test database")
+	}
+	u, e := url.Parse(dsn)
+	if e != nil || !strings.HasSuffix(u.Path, "_test") {
+		t.Fatal("dedicated _test database required")
+	}
+	db, e := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if e != nil {
+		t.Fatal(e)
+	}
+	raw, e := db.DB()
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { _ = raw.Close() })
+	must := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	id := func() string { v, e := audit.NewID(); must(e); return v }
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	fac, unit, ward, class, clerk, doctorUser, secondDoctorUser, doctorStaff, secondDoctorStaff := id(), id(), id(), id(), id(), id(), id(), id(), id()
+	foreignFac, foreignActor := id(), id()
+	for _, user := range []struct{ id, role, facility string }{{clerk, "admin", fac}, {doctorUser, "clinician", fac}, {secondDoctorUser, "clinician", fac}, {foreignActor, "admin", foreignFac}} {
+		must(db.Exec("INSERT INTO iam.users(id,email,name,password_hash,role,facility_id,unit_id) VALUES(?,?,'Synthetic Episode Actor','unused',?,?,?)", user.id, user.id+"@example.test", user.role, user.facility, unit).Error)
+	}
+	patients := []string{id(), id(), id(), id(), id(), id(), id()}
+	for _, patient := range patients {
+		must(db.Exec("INSERT INTO mpi.patients(id,facility_id,mrn,name,sex,identity_status,identity_kind,verification_source,created_by,updated_by) VALUES(?,?,?,'Synthetic Unknown Episode Patient','unknown','temporary','unknown','unknown',?,?)", patient, fac, patient, clerk, clerk).Error)
+	}
+	activeDoctors := map[string]bool{doctorStaff: true, secondDoctorStaff: true}
+	mpiSvc := mpi.New(db)
+	base := New(db, Ports{MPIResolver: mpiSvc, MPIReferences: mpiSvc, MPIIdentitySnapshots: mpiSvc, MPIReferenceGroups: mpiSvc, ResolveUnit: func(ctx context.Context, tx *gorm.DB, f, u string) (UnitRef, error) {
+		if !epTx(tx) || f != fac || (u != unit && u != ward) {
+			return UnitRef{}, errors.New("invalid unit")
+		}
+		return UnitRef{ID: u, Code: "SYN_UNIT", Version: 1}, nil
+	}, ResolveDoctor: func(ctx context.Context, tx *gorm.DB, f, d, u, a string, start, end time.Time) (DoctorRef, error) {
+		if !epTx(tx) || f != fac || !activeDoctors[d] || (u != unit && u != ward) || a != "SYN_ACUTE" {
+			return DoctorRef{}, errors.New("inactive doctor or unit")
+		}
+		actor := doctorUser
+		if d == secondDoctorStaff {
+			actor = secondDoctorUser
+		}
+		return DoctorRef{ID: d, UserID: actor, Name: "Synthetic Episode Doctor", UnitID: u, ActionCode: a, Version: 1}, nil
+	}})
+	s := NewEpisodes(db, EpisodePorts{Frontdesk: base, ResolveClass: func(ctx context.Context, tx *gorm.DB, f, c string) (json.RawMessage, error) {
+		if f != fac || c != class {
+			return nil, errors.New("class mismatch")
+		}
+		return json.RawMessage(`{"code":"SYN_CLASS"}`), nil
+	}, HasActivePlacement: func(context.Context, *gorm.DB, string, string) (bool, error) { return false, nil }})
+	s.now = func() time.Time { return now }
+	proofFailure := false
+	s.ports.LookupClinicalProof = func(ctx context.Context, tx *gorm.DB, f, actor string, in frontdeskapi.EpisodeClinicalProofInput) (frontdeskapi.EpisodeClinicalReference, error) {
+		if !epTx(tx) {
+			return frontdeskapi.EpisodeClinicalReference{}, errors.New("proof caller must actualTx")
+		}
+		if proofFailure {
+			return frontdeskapi.EpisodeClinicalReference{}, errors.New("injected clinical owner failure")
+		}
+		var doc struct {
+			ID, EncounterID, AuthorID, Kind, Status, SHA256 string
+			OccurredAt                                      time.Time
+			Content                                         json.RawMessage
+		}
+		e := tx.Table("emr.documents").Where("facility_id=? AND id=?", f, in.DocumentID).Take(&doc).Error
+		if e != nil || doc.EncounterID != in.EncounterID || doc.AuthorID != actor || doc.Status != "final" {
+			return frontdeskapi.EpisodeClinicalReference{}, errors.New("clinical source mismatch")
+		}
+		var content struct {
+			Outcome struct {
+				Code        string `json:"code"`
+				Destination string `json:"destination_ref"`
+			} `json:"outcome"`
+		}
+		_ = json.Unmarshal(doc.Content, &content)
+		if in.Purpose != "triage" && content.Outcome.Code != in.Purpose {
+			return frontdeskapi.EpisodeClinicalReference{}, errors.New("outcome source mismatch")
+		}
+		return frontdeskapi.EpisodeClinicalReference{DocumentID: doc.ID, SHA256: doc.SHA256, Kind: doc.Kind, Status: doc.Status, OccurredAt: doc.OccurredAt, ProtocolDocumentID: fac, ProtocolHash: strings.Repeat("b", 64), LevelCode: "SYN_LEVEL", DestinationRef: content.Outcome.Destination}, nil
+	}
+	admin := identityapi.Principal{ID: clerk, FacilityID: fac, UnitID: unit, Role: "admin"}
+	doctor := identityapi.Principal{ID: doctorUser, FacilityID: fac, UnitID: unit, Role: "clinician"}
+	secondDoctor := identityapi.Principal{ID: secondDoctorUser, FacilityID: fac, UnitID: ward, Role: "clinician"}
+	foreign := identityapi.Principal{ID: foreignActor, FacilityID: foreignFac, UnitID: unit, Role: "admin"}
+	action := func(patient string, version int64) EpisodeAction {
+		return EpisodeAction{EpisodePatientContext: frontdeskapi.EpisodePatientContext{PatientID: patient, PatientVersion: 1, IdentityConfirmed: true}, IdempotencyKey: id(), Version: version, Reason: "Synthetic episode workflow evidence; no real medical care", EvidenceRef: "SYN_PRIVATE_EPISODE_EVIDENCE"}
+	}
+	input := func(patient, kind string) EpisodeInput {
+		return EpisodeInput{EpisodeAction: action(patient, 0), Kind: kind, UnitID: unit, DoctorStaffID: doctorStaff, ActionCode: "SYN_ACUTE", RegisteredAt: now.Add(-time.Hour)}
+	}
+	create := func(p identityapi.Principal, in EpisodeInput) (Episode, bool, error) {
+		data, replay, e := s.operation(ctx, p, "episode.create", in.EpisodeAction, in, false, func(tx *gorm.DB) error {
+			_, e := s.patient(ctx, tx, p.FacilityID, in.PatientID, in.EpisodePatientContext)
+			return e
+		}, func(tx *gorm.DB) (any, error) {
+			v, e := s.create(ctx, tx, p, in, "synthetic")
+			return map[string]any{"item": v}, e
+		})
+		var result struct {
+			Item Episode `json:"item"`
+		}
+		if e == nil {
+			e = json.Unmarshal(data, &result)
+		}
+		return result.Item, replay, e
+	}
+	get := func(episode string) Episode {
+		var v Episode
+		must(db.Where("facility_id=? AND id=?", fac, episode).Take(&v).Error)
+		return v
+	}
+	doc := func(v Episode, author, kind, outcome, destination string) string {
+		docID := id()
+		content := epJSON(map[string]any{"assessment": "Synthetic assessment", "summary": "Synthetic summary", "text": "Synthetic medical letter", "outcome": map[string]string{"code": outcome, "destination_ref": destination}})
+		must(db.Exec("INSERT INTO emr.documents(id,facility_id,encounter_id,original_patient_id,canonical_patient_id,kind,title,content,occurred_at,status,version,author_id,author_snapshot,patient_snapshot,context_snapshot,finalized_at,finalized_by,sha256,attestation,created_at,updated_at) VALUES(?,?,?,?,?,?,'Synthetic final episode evidence',?,?,'final',1,?,'{}','{}','{}',?,?,?,'{\"method\":\"authenticated_local_attestation\"}',?,?)", docID, fac, v.ID, v.OriginalPatientID, v.CanonicalPatientID, kind, content, now.Add(-time.Minute), author, now, author, strings.Repeat("a", 64), now, now).Error)
+		return docID
+	}
+	var emergency Episode
+	t.Run("temporary_MPI_fast_registration_has_real_encounter_without_fabricated_booking_and_one_retry_effect", func(t *testing.T) {
+		in := input(patients[0], "emergency")
+		var e error
+		emergency, _, e = create(admin, in)
+		must(e)
+		replay, again, e := create(admin, in)
+		must(e)
+		if !again || replay.ID != emergency.ID || emergency.Status != "active" {
+			t.Fatal("lost response duplicated episode")
+		}
+		var n int64
+		must(db.Table("frontdesk.encounters").Where("id=? AND booking_id IS NULL AND schedule_id IS NULL AND encounter_kind='emergency'", emergency.ID).Count(&n).Error)
+		if n != 1 {
+			t.Fatal("fast registration invented scheduled source")
+		}
+		must(db.Transaction(func(tx *gorm.DB) error {
+			ref, e := base.LookupEncounter(ctx, tx, fac, emergency.ID)
+			if e != nil {
+				return e
+			}
+			if ref.DoctorUserID != doctorUser || ref.ID != emergency.ID {
+				t.Fatal("current clinical reference wrong")
+			}
+			list, e := base.ListDoctorEncounters(ctx, tx, fac, doctorUser, 100, 0)
+			if e != nil {
+				return e
+			}
+			if len(list) != 1 || list[0].ID != emergency.ID {
+				t.Fatal("doctor worklist omitted acute episode")
+			}
+			return nil
+		}))
+		if _, _, e = create(foreign, in); e == nil {
+			t.Fatal("foreign actor created local episode")
+		}
+		changed := in
+		changed.Kind = "inpatient"
+		if _, _, e = create(admin, changed); e == nil {
+			t.Fatal("same key changed source accepted")
+		}
+	})
+	t.Run("admission_parent_identity_and_MPI_alias_duplicate_last_request_are_conserved", func(t *testing.T) {
+		bad := input(patients[1], "inpatient")
+		bad.ParentEncounterID = &emergency.ID
+		if _, _, e := create(admin, bad); e == nil {
+			t.Fatal("wrong patient parent accepted")
+		}
+		baseInput := input(patients[0], "inpatient")
+		baseInput.ParentEncounterID = &emergency.ID
+		var wg sync.WaitGroup
+		success := make(chan Episode, 2)
+		failure := make(chan error, 2)
+		for i := 0; i < 2; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				in := baseInput
+				in.IdempotencyKey = id()
+				v, _, e := create(admin, in)
+				if e != nil {
+					failure <- e
+				} else {
+					success <- v
+				}
+			}()
+		}
+		wg.Wait()
+		if len(success) != 1 || len(failure) != 1 {
+			t.Fatal("duplicate current inpatient admitted concurrently")
+		}
+		must(db.Exec("UPDATE mpi.patients SET status='merged',merged_into=?,version=version+1 WHERE id=?", patients[0], patients[2]).Error)
+		alias := input(patients[2], "inpatient")
+		if _, _, e := create(admin, alias); e == nil {
+			t.Fatal("alias bypassed current inpatient check")
+		}
+	})
+	t.Run("triage_attaches_only_owner_final_proof_current_assigned_doctor_and_rolls_back_failure", func(t *testing.T) {
+		document := doc(emergency, doctorUser, "assessment", "", "")
+		in := action(emergency.OriginalPatientID, emergency.Version)
+		if _, _, e := s.operation(ctx, admin, "triage.admin", in, in, true, nil, func(tx *gorm.DB) (any, error) {
+			return s.clinical(ctx, tx, admin, emergency.ID, in, document, "triage", "", time.Time{}, "test")
+		}); e == nil {
+			t.Fatal("technical admin wrote clinical triage")
+		}
+		proofFailure = true
+		if e := db.Transaction(func(tx *gorm.DB) error {
+			_, e := s.clinical(ctx, tx, doctor, emergency.ID, in, document, "triage", "", time.Time{}, "test")
+			return e
+		}); e == nil {
+			t.Fatal("clinical owner failure ignored")
+		}
+		if get(emergency.ID).Version != 1 {
+			t.Fatal("failed proof changed episode")
+		}
+		proofFailure = false
+		must(db.Transaction(func(tx *gorm.DB) error {
+			var e error
+			emergency, e = s.clinical(ctx, tx, doctor, emergency.ID, in, document, "triage", "", time.Time{}, "test")
+			return e
+		}))
+		var refs int64
+		must(db.Model(&EpisodeClinicalReceipt{}).Where("episode_id=?", emergency.ID).Count(&refs).Error)
+		if refs != 1 {
+			t.Fatal("missing triage source receipt")
+		}
+		var details string
+		must(db.Raw("SELECT coalesce(jsonb_agg(details)::text,'[]') FROM audit.events WHERE facility_id=?", fac).Scan(&details).Error)
+		if strings.Contains(details, "SYN_PRIVATE_EPISODE_EVIDENCE") || strings.Contains(details, "Synthetic assessment") {
+			t.Fatal("general audit leaked evidence/narrative")
+		}
+	})
+	t.Run("placement_and_transfer_change_current_doctor_scope_without_rewriting_registration", func(t *testing.T) {
+		v, _, e := create(admin, input(patients[3], "inpatient"))
+		must(e)
+		var initial Encounter
+		must(db.Where("id=?", v.ID).Take(&initial).Error)
+		place := frontdeskapi.EpisodeLocationInput{EpisodePatientContext: action(patients[3], v.Version).EpisodePatientContext, ExpectedVersion: v.Version, UnitID: unit, ServiceClassID: class, DoctorStaffID: doctorStaff, ActionCode: "SYN_ACUTE", EffectiveAt: now.Add(-40 * time.Minute), Reason: "Synthetic actual bed placement", EvidenceRef: "SYN_PLACEMENT"}
+		must(db.Transaction(func(tx *gorm.DB) error {
+			if e := EpisodeLockFacility(ctx, tx, fac); e != nil {
+				return e
+			}
+			_, e := s.PlaceEpisode(ctx, tx, fac, clerk, v.ID, place, "test")
+			return e
+		}))
+		v = get(v.ID)
+		transfer := place
+		transfer.ExpectedVersion = v.Version
+		transfer.UnitID = ward
+		transfer.DoctorStaffID = secondDoctorStaff
+		transfer.EffectiveAt = now.Add(-20 * time.Minute)
+		must(db.Transaction(func(tx *gorm.DB) error {
+			if e := EpisodeLockFacility(ctx, tx, fac); e != nil {
+				return e
+			}
+			_, e := s.TransferEpisode(ctx, tx, fac, clerk, v.ID, transfer, "test")
+			return e
+		}))
+		v = get(v.ID)
+		must(db.Transaction(func(tx *gorm.DB) error {
+			ref, e := base.LookupEncounter(ctx, tx, fac, v.ID)
+			if e != nil {
+				return e
+			}
+			if ref.UnitID != ward || ref.DoctorUserID != secondDoctorUser || ref.Version != 3 {
+				t.Fatal("clinical context did not follow location/doctor")
+			}
+			if s.doctor(ctx, tx, doctor, v) == nil {
+				t.Fatal("previous doctor retained current authority")
+			}
+			if e = s.doctor(ctx, tx, secondDoctor, v); e != nil {
+				return e
+			}
+			old, e := base.ListDoctorEncounters(ctx, tx, fac, doctorUser, 100, 0)
+			if e != nil {
+				return e
+			}
+			for _, row := range old {
+				if row.ID == v.ID {
+					t.Fatal("old doctor worklist retained transferred episode")
+				}
+			}
+			return nil
+		}))
+		var after Encounter
+		must(db.Where("id=?", v.ID).Take(&after).Error)
+		if string(after.ScheduleSnapshot) != string(initial.ScheduleSnapshot) || after.UnitID != initial.UnitID {
+			t.Fatal("transfer rewrote immutable registered source")
+		}
+		bad := transfer
+		bad.ExpectedVersion = v.Version
+		bad.EffectiveAt = now.Add(-30 * time.Minute)
+		if e := db.Transaction(func(tx *gorm.DB) error { _, e := s.TransferEpisode(ctx, tx, fac, clerk, v.ID, bad, "test"); return e }); e == nil {
+			t.Fatal("backdated transfer reordered existing location")
+		}
+	})
+	t.Run("outcome_physical_exit_and_administration_are_separate_without_financial_clearance", func(t *testing.T) {
+		v, _, e := create(admin, input(patients[4], "emergency"))
+		must(e)
+		a := action(patients[4], v.Version)
+		exit := frontdeskapi.EpisodeExitInput{EpisodePatientContext: a.EpisodePatientContext, ExpectedVersion: v.Version, EffectiveAt: now, Reason: a.Reason, EvidenceRef: a.EvidenceRef}
+		if e := db.Transaction(func(tx *gorm.DB) error { _, e := s.ExitEpisode(ctx, tx, fac, clerk, v.ID, exit, "test"); return e }); e == nil {
+			t.Fatal("physical exit allowed before clinical outcome")
+		}
+		document := doc(v, doctorUser, "medical_letter", "referred", "SYN_DESTINATION")
+		if e := db.Transaction(func(tx *gorm.DB) error {
+			_, e := s.clinical(ctx, tx, doctor, v.ID, a, document, "referred", "WRONG_DESTINATION", now.Add(-time.Minute), "test")
+			return e
+		}); e == nil {
+			t.Fatal("referral destination differs from clinical proof")
+		}
+		must(db.Transaction(func(tx *gorm.DB) error {
+			var e error
+			v, e = s.clinical(ctx, tx, doctor, v.ID, a, document, "referred", "SYN_DESTINATION", now.Add(-time.Minute), "test")
+			return e
+		}))
+		if v.Status != "active" || v.AdministrativeStatus != "registered" || v.PhysicalExitedAt != nil {
+			t.Fatal("clinical outcome implied physical/admin exit")
+		}
+		exit.ExpectedVersion = v.Version
+		must(db.Transaction(func(tx *gorm.DB) error { _, e := s.ExitEpisode(ctx, tx, fac, clerk, v.ID, exit, "test"); return e }))
+		v = get(v.ID)
+		if v.Status != "exited" || v.AdministrativeStatus != "registered" {
+			t.Fatal("physical exit implied completed admin")
+		}
+		must(db.Transaction(func(tx *gorm.DB) error {
+			return s.save(ctx, tx, admin, &v, map[string]any{"administrative_status": "completed"}, "administrative_completed", a.Reason, a.EvidenceRef, "test")
+		}))
+		if v.AdministrativeStatus != "completed" {
+			t.Fatal("admin completion failed")
+		}
+		if e := db.Model(&Episode{}).Where("id=?", v.ID).Updates(map[string]any{"status": "active", "version": v.Version + 1}).Error; e == nil {
+			t.Fatal("terminal episode reopened by SQL")
+		}
+	})
+	t.Run("ER_admitted_disposition_requires_linked_actual_placement_and_preserves_child_admission", func(t *testing.T) {
+		var child Episode
+		must(db.Where("facility_id=? AND parent_encounter_id=? AND kind='inpatient'", fac, emergency.ID).Take(&child).Error)
+		document := doc(emergency, doctorUser, "medical_letter", "admitted", child.ID)
+		a := action(emergency.OriginalPatientID, emergency.Version)
+		occurred := now.Add(-30 * time.Minute)
+		if e := db.Transaction(func(tx *gorm.DB) error {
+			_, e := s.clinical(ctx, tx, doctor, emergency.ID, a, document, "admitted", child.ID, occurred, "test")
+			return e
+		}); e == nil {
+			t.Fatal("admitted accepted a waiting child")
+		}
+		placement := frontdeskapi.EpisodeLocationInput{EpisodePatientContext: a.EpisodePatientContext, ExpectedVersion: child.Version, UnitID: ward, ServiceClassID: class, DoctorStaffID: secondDoctorStaff, ActionCode: "SYN_ACUTE", EffectiveAt: now.Add(-20 * time.Minute), Reason: a.Reason, EvidenceRef: a.EvidenceRef}
+		must(db.Transaction(func(tx *gorm.DB) error {
+			_, e := s.PlaceEpisode(ctx, tx, fac, clerk, child.ID, placement, "test")
+			return e
+		}))
+		if e := db.Transaction(func(tx *gorm.DB) error {
+			_, e := s.clinical(ctx, tx, doctor, emergency.ID, a, document, "admitted", child.ID, occurred, "test")
+			return e
+		}); e == nil {
+			t.Fatal("active child accepted without placement owner proof")
+		}
+		oldGuard := s.ports.HasActivePlacement
+		s.ports.HasActivePlacement = func(ctx context.Context, tx *gorm.DB, f, episode string) (bool, error) {
+			return f == fac && episode == child.ID, nil
+		}
+		defer func() { s.ports.HasActivePlacement = oldGuard }()
+		wrongDocument := doc(emergency, doctorUser, "medical_letter", "admitted", id())
+		if e := db.Transaction(func(tx *gorm.DB) error {
+			_, e := s.clinical(ctx, tx, doctor, emergency.ID, a, wrongDocument, "admitted", child.ID, occurred, "test")
+			return e
+		}); e == nil {
+			t.Fatal("admitted destination differed from final RME")
+		}
+		must(db.Transaction(func(tx *gorm.DB) error {
+			var e error
+			emergency, e = s.clinical(ctx, tx, doctor, emergency.ID, a, document, "admitted", child.ID, occurred, "test")
+			return e
+		}))
+		if emergency.ClinicalOutcome != "admitted" || emergency.Status != "active" || get(child.ID).Status != "active" {
+			t.Fatal("admitted clinical decision changed physical locations")
+		}
+		if !emergency.OutcomeAt.Before(get(child.ID).LocationEffectiveAt) {
+			t.Fatal("test must preserve decision before physical placement")
+		}
+		must(db.Transaction(func(tx *gorm.DB) error {
+			_, e := s.ExitEpisode(ctx, tx, fac, clerk, emergency.ID, frontdeskapi.EpisodeExitInput{EpisodePatientContext: a.EpisodePatientContext, ExpectedVersion: emergency.Version, EffectiveAt: now, Reason: a.Reason, EvidenceRef: a.EvidenceRef}, "test")
+			return e
+		}))
+		if get(child.ID).Status != "active" {
+			t.Fatal("ER exit closed child inpatient admission")
+		}
+	})
+	t.Run("caller_rollback_and_current_actor_replay_do_not_leave_partial_history_or_events", func(t *testing.T) {
+		in := input(patients[5], "emergency")
+		sentinel := errors.New("synthetic caller rollback")
+		_, _, e := s.operation(ctx, admin, "episode.rollback", in.EpisodeAction, in, false, nil, func(tx *gorm.DB) (any, error) {
+			if _, e := s.create(ctx, tx, admin, in, "test"); e != nil {
+				return nil, e
+			}
+			return nil, sentinel
+		})
+		if !errors.Is(e, sentinel) {
+			t.Fatal("caller failure not propagated")
+		}
+		var n int64
+		must(db.Model(&Episode{}).Where("original_patient_id=?", patients[5]).Count(&n).Error)
+		if n != 0 {
+			t.Fatal("caller rollback left episode")
+		}
+		must(db.Model(&episodeRequest{}).Where("facility_id=? AND operation='episode.rollback'", fac).Count(&n).Error)
+		if n != 0 {
+			t.Fatal("caller rollback left durable request")
+		}
+		v, _, e := create(admin, in)
+		must(e)
+		if e := db.Exec("UPDATE frontdesk.episode_history SET action='forged' WHERE episode_id=?", v.ID).Error; e == nil {
+			t.Fatal("runtime edited history")
+		}
+		must(db.Exec("UPDATE iam.users SET active=false WHERE id=?", clerk).Error)
+		if _, _, e := create(admin, in); e == nil {
+			t.Fatal("inactive actor replay accepted")
+		}
+	})
+}

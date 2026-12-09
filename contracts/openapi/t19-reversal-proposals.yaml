@@ -1,0 +1,169 @@
+openapi: 3.0.3
+info:
+  title: Aluraya Finance reversal proposals
+  version: 0.1.0
+  description: Review-only proposals; approval does not perform reversal, posting or ERP delivery.
+servers:
+  - url: /
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/finance/reversal-proposals:
+    get:
+      operationId: listReversalProposals
+      description: Requires finance.read; facility-scoped; audit fail-closed.
+      parameters:
+        - {in: query, name: status, schema: {type: string, enum: [all, draft, submitted, approved, cancelled]}}
+        - {in: query, name: entry_id, schema: {type: string, format: uuid}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+      responses:
+        '200': {description: Paginated proposals}
+        '403': {description: Forbidden}
+        '503': {description: Read or audit unavailable}
+    post:
+      operationId: createReversalProposal
+      description: Requires finance.write; replay with same idempotency key and payload returns original proposal, never executes a reversal.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entry_id, period_id, accounting_date, reason, evidence_ref, idempotency_key]
+              properties:
+                entry_id: {type: string, format: uuid}
+                period_id: {type: string, format: uuid}
+                accounting_date: {type: string, format: date}
+                reason: {type: string, minLength: 10, maxLength: 1000}
+                evidence_ref: {type: string, minLength: 3, maxLength: 500}
+                idempotency_key: {type: string, format: uuid}
+      responses:
+        '201': {description: Draft created}
+        '200': {description: Identical request replayed}
+        '403': {description: Forbidden}
+        '404': {description: Entry or period not found in facility}
+        '409': {description: Conflict or active proposal already exists}
+        '422': {description: Invalid input}
+        '503': {description: Audit or service unavailable}
+  /api/v1/finance/reversal-proposals/{id}:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getReversalProposal
+      responses:
+        '200': {description: Facility-scoped proposal}
+        '404': {description: Not found}
+        '503': {description: Audit or service unavailable}
+    patch:
+      operationId: updateReversalProposal
+      description: Requires finance.write, draft status and current version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: {type: integer, format: int64}
+                period_id: {type: string, format: uuid}
+                accounting_date: {type: string, format: date}
+                reason: {type: string, minLength: 10, maxLength: 1000}
+                evidence_ref: {type: string, minLength: 3, maxLength: 500}
+      responses:
+        '200': {description: Updated draft}
+        '409': {description: Status or version conflict}
+        '503': {description: Audit or service unavailable}
+  /api/v1/finance/reversal-proposals/{id}/history:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: listReversalProposalHistory
+      responses:
+        '200': {description: Versioned history; finance.read}
+        '404': {description: Not found}
+        '503': {description: Audit or service unavailable}
+  /api/v1/finance/reversal-proposals/{id}/execution:
+    parameters: [{in: path, name: id, required: true, schema: {type: string, format: uuid}}]
+    get:
+      operationId: getReversalProposalExecution
+      description: Requires finance.read; facility-scoped and audit fail-closed. Reports the recorded execution, if any. No execution action is exposed.
+      responses:
+        '200':
+          description: Optional execution receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    type: object
+                    nullable: true
+                    required: [proposal_id, reversal_id, executed_by, executed_at]
+                    properties:
+                      proposal_id: {type: string, format: uuid}
+                      reversal_id: {type: string, format: uuid}
+                      executed_by: {type: string, format: uuid}
+                      executed_at: {type: string, format: date-time}
+        '403': {description: Forbidden}
+        '404': {description: Proposal not found}
+        '503': {description: Read or audit unavailable}
+  /api/v1/finance/reversal-proposals/{id}/submit:
+    parameters: [{in: path, name: id, required: true, schema: {type: string, format: uuid}}]
+    post:
+      operationId: submitReversalProposal
+      description: Requires finance.write; current period and accounts are checked again.
+      requestBody: {$ref: '#/components/requestBodies/VersionAction'}
+      responses: {'200': {description: Submitted}, '409': {description: Conflict}, '503': {description: Audit or service unavailable}}
+  /api/v1/finance/reversal-proposals/{id}/approve:
+    parameters: [{in: path, name: id, required: true, schema: {type: string, format: uuid}}]
+    post:
+      operationId: approveReversalProposal
+      description: Requires finance.review and reviewer different from creator, editor and submitter; does not execute a reversal.
+      requestBody: {$ref: '#/components/requestBodies/VersionAction'}
+      responses: {'200': {description: Approved for preparation}, '403': {description: Forbidden}, '409': {description: Conflict}, '503': {description: Audit or service unavailable}}
+  /api/v1/finance/reversal-proposals/{id}/return:
+    parameters: [{in: path, name: id, required: true, schema: {type: string, format: uuid}}]
+    post:
+      operationId: returnReversalProposal
+      description: Requires finance.review and independent reviewer.
+      requestBody: {$ref: '#/components/requestBodies/ReasonAction'}
+      responses: {'200': {description: Returned to draft}, '403': {description: Forbidden}, '409': {description: Conflict}}
+  /api/v1/finance/reversal-proposals/{id}/reopen:
+    parameters: [{in: path, name: id, required: true, schema: {type: string, format: uuid}}]
+    post:
+      operationId: reopenReversalProposal
+      description: Requires finance.write; only before reversal execution, period need not remain open.
+      requestBody: {$ref: '#/components/requestBodies/ReasonAction'}
+      responses: {'200': {description: Returned to draft}, '409': {description: Conflict}}
+  /api/v1/finance/reversal-proposals/{id}/cancel:
+    parameters: [{in: path, name: id, required: true, schema: {type: string, format: uuid}}]
+    post:
+      operationId: cancelReversalProposal
+      description: Requires finance.write; only draft, period need not remain open.
+      requestBody: {$ref: '#/components/requestBodies/ReasonAction'}
+      responses: {'200': {description: Cancelled}, '409': {description: Conflict}}
+components:
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: aluraya_session}
+  requestBodies:
+    VersionAction:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version]
+            properties: {version: {type: integer, format: int64}}
+    ReasonAction:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version, reason]
+            properties:
+              version: {type: integer, format: int64}
+              reason: {type: string, minLength: 10, maxLength: 1000}

@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+// Browser test only against a disposable synthetic Finance fixture.
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
+const fixture=JSON.parse(await readFile(path.join(root,"work/t19-native-movements-ui-fixture.json"),"utf8"));
+const origin=new URL(fixture.origin);assert.equal(origin.protocol,"http:");assert.ok(["localhost","127.0.0.1"].includes(origin.hostname));
+assert.ok(process.env.PLAYWRIGHT_MODULE_URL?.startsWith("file://"));const {chromium}=await import(process.env.PLAYWRIGHT_MODULE_URL);
+function totp(secret){let bits=0,n=0;const bytes=[],alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";for(const c of secret.replace(/=+$/,"")){n=(n<<5)|alphabet.indexOf(c);bits+=5;if(bits>=8){bytes.push((n>>>(bits-8))&255);bits-=8;}}const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const d=createHmac("sha1",Buffer.from(bytes)).update(counter).digest(),offset=d.at(-1)&15;return ((d.readUInt32BE(offset)&0x7fffffff)%1000000).toString().padStart(6,"0");}
+function exactUnits(value){const [integer,fraction=""]=String(value).split(".");return BigInt(integer)*10000n+BigInt(fraction.padEnd(4,"0"));}
+function format(value){const [integer,fraction=""]=value.split(".");return `Rp ${integer.replace(/^0+(?=\d)/,"").replace(/\B(?=(\d{3})+(?!\d))/g,".")}${fraction.replace(/0+$/,"")?`,${fraction.replace(/0+$/,"")}`:""}`;}
+const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{})});
+const context=await browser.newContext({locale:"id-ID",timezoneId:"Asia/Jakarta",viewport:{width:1440,height:1000}}),page=await context.newPage();page.setDefaultTimeout(20000);let step="login",completed=false;
+try{
+  await page.goto(origin.origin+"/login");await page.getByLabel("Email staf",{exact:true}).fill(fixture.email);await page.getByLabel("Kata sandi",{exact:true}).fill(fixture.password);await page.locator('input[name="mfa_code"]').fill(totp(fixture.totp_secret));await Promise.all([page.waitForURL(/\/workspace$/),page.getByRole("button",{name:"Masuk ke Aluraya",exact:true}).click()]);
+  step="choose periods";await page.goto(origin.origin+"/revenue/accounting");const [periodResponse]=await Promise.all([page.waitForResponse(r=>r.url().includes("/finance/periods?")&&r.status()===200),page.getByRole("button",{name:"Mutasi akun",exact:true}).click()]);const periods=(await periodResponse.json()).items;const first=periods.find(x=>x.id===fixture.original_period_id),second=periods.find(x=>x.id===fixture.reversal_period_id);assert.ok(first&&second,"synthetic periods must be available in first page");
+  const choose=async period=>page.getByRole("row").filter({hasText:period.code}).getByRole("button",{name:"Pilih periode",exact:true}).click();
+  step="original period";
+  const [originalResponse]=await Promise.all([page.waitForResponse(r=>r.url().includes("/finance/native-ledger-movements?")&&r.url().includes(fixture.original_period_id)&&r.status()===200),choose(first)]);
+  let original=(await originalResponse.json()).item;assert.equal(original.period.id,fixture.original_period_id);
+  await page.getByRole("heading",{name:"Mutasi akun per periode",exact:true}).waitFor();
+  for(const code of ["SYN_MOV_001","SYN_MOV_002"]){const exact=original.accounts.find(x=>x.account_code===code);assert.ok(exact,`synthetic ${code} must appear`);assert.ok(await page.getByRole("row").filter({hasText:code}).first().getByText(format(exact.original_dr),{exact:true}).count()>0,`exact display ${code}`);}
+  let account=original.accounts.find(x=>x.account_id===fixture.account_id);
+  for(let pageIndex=0;!account&&original.has_more&&pageIndex<10;pageIndex++){
+    const panel=page.getByRole("heading",{name:"Mutasi akun per periode",exact:true}).locator("..");
+    const [next]=await Promise.all([page.waitForResponse(r=>r.url().includes("/finance/native-ledger-movements?")&&r.url().includes(fixture.original_period_id)&&r.status()===200),panel.getByRole("button",{name:"Berikutnya",exact:true}).click()]);
+    original=(await next.json()).item;account=original.accounts.find(x=>x.account_id===fixture.account_id);
+  }
+  assert.ok(account,"expected account must be found through summary pages");assert.equal(exactUnits(account.original_dr),exactUnits(fixture.expected_original_dr));
+  const accountRow=page.getByRole("row").filter({hasText:account.account_code}).first();assert.ok(await accountRow.getByText(format(account.original_dr),{exact:true}).count()>0);
+  step="account detail";const [detailResponse]=await Promise.all([page.waitForResponse(r=>r.url().includes(`/finance/native-ledger-movements/${fixture.account_id}?`)&&r.status()===200),accountRow.getByRole("button",{name:"Lihat mutasi",exact:true}).click()]);
+  let detail=(await detailResponse.json()).item;assert.equal(detail.period_id,fixture.original_period_id);await page.getByRole("heading",{name:`Rincian mutasi ${account.account_code}`,exact:true}).waitFor();
+  let movement=detail.movements.find(x=>x.kind==="entry"&&x.entry_id===fixture.entry_id);
+  for(let pageIndex=0;!movement&&detail.has_more&&pageIndex<10;pageIndex++){
+    const panel=page.getByRole("heading",{name:`Rincian mutasi ${account.account_code}`,exact:true}).locator("..");
+    const [next]=await Promise.all([page.waitForResponse(r=>r.url().includes(`/finance/native-ledger-movements/${fixture.account_id}?`)&&r.status()===200),panel.getByRole("button",{name:"Berikutnya",exact:true}).click()]);
+    detail=(await next.json()).item;movement=detail.movements.find(x=>x.kind==="entry"&&x.entry_id===fixture.entry_id);
+  }
+  assert.ok(movement,"expected entry must be found through account pages");
+  step="source entry link";const movementRow=page.getByRole("row").filter({hasText:fixture.entry_id.slice(0,8)}).first();await Promise.all([page.waitForResponse(r=>r.url().endsWith(`/finance/native-ledger/${fixture.entry_id}`)&&r.status()===200),movementRow.getByRole("button",{name:"Buka entri asal",exact:true}).click()]);await page.getByRole("heading",{name:"Rincian catatan buku besar",exact:true}).waitFor();
+  step="reversal period";await page.getByRole("button",{name:"Mutasi akun",exact:true}).click();const [reversalResponse]=await Promise.all([page.waitForResponse(r=>r.url().includes("/finance/native-ledger-movements?")&&r.url().includes(fixture.reversal_period_id)&&r.status()===200),choose(second)]);const reversal=(await reversalResponse.json()).item;const reversedAccount=reversal.accounts.find(x=>x.account_id===fixture.account_id);assert.ok(reversedAccount);assert.equal(exactUnits(reversedAccount.reversal_dr),exactUnits(fixture.expected_reversal_dr));assert.ok(reversal.counts.reversals>0);const [reverseDetailResponse]=await Promise.all([page.waitForResponse(r=>r.url().includes(`/finance/native-ledger-movements/${fixture.account_id}?`)&&r.url().includes(fixture.reversal_period_id)&&r.status()===200),page.getByRole("row").filter({hasText:reversedAccount.account_code}).first().getByRole("button",{name:"Lihat mutasi",exact:true}).click()]);const reverseDetail=(await reverseDetailResponse.json()).item;assert.ok(reverseDetail.movements.some(x=>x.kind==="reversal"&&x.entry_id===fixture.entry_id));await page.getByRole("heading",{name:`Rincian mutasi ${reversedAccount.account_code}`,exact:true}).waitFor();await page.getByText("Pembalikan",{exact:false}).last().waitFor();
+  step="stale response";let signal;const started=new Promise(resolve=>{signal=resolve;});const pattern=url=>url.pathname.endsWith("/finance/native-ledger-movements")&&url.searchParams.get("period_id")===fixture.original_period_id;await page.route(pattern,async route=>{signal();try{const response=await route.fetch();await new Promise(resolve=>setTimeout(resolve,1500));await route.fulfill({response});}catch{try{await route.abort();}catch{}}});await choose(first);await started;await Promise.all([page.waitForResponse(r=>r.url().includes("/finance/native-ledger-movements?")&&r.url().includes(fixture.reversal_period_id)&&r.status()===200),choose(second)]);await page.getByText(second.code+" · "+second.name,{exact:true}).last().waitFor();await page.waitForTimeout(1800);assert.equal(await page.getByText(first.code+" · "+first.name,{exact:true}).count(),1);await page.unroute(pattern);
+  step="malformed result";const failPattern=url=>url.pathname.endsWith("/finance/native-ledger-movements")&&url.searchParams.get("period_id")===fixture.reversal_period_id;await page.route(failPattern,route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({item:{...reversal,totals:{...reversal.totals,total_dr:"999.0000"}}})}));await page.getByRole("button",{name:"Perbarui mutasi",exact:true}).click();await page.getByText("Ringkasan mutasi tidak lengkap atau tidak dapat diverifikasi.",{exact:true}).waitFor();await page.unroute(failPattern);
+  step="failure";await page.route(failPattern,route=>route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:{message:"Gangguan uji mutasi"}})}));await page.getByRole("button",{name:"Perbarui mutasi",exact:true}).click();await page.getByText("Gangguan uji mutasi",{exact:true}).waitFor();await page.unroute(failPattern);
+  step="mobile";await page.setViewportSize({width:390,height:844});await page.getByRole("button",{name:"Perbarui mutasi",exact:true}).click();await page.getByRole("heading",{name:"Mutasi akun per periode",exact:true}).waitFor();assert.ok(await page.getByText("Pembalikan dihitung pada periodenya sendiri.",{exact:false}).isVisible());
+  console.log("PASS: period selection, exact amounts, reversal period, account drill-down, stale response, malformed data, error and mobile");completed=true;
+}catch(error){const secrets=[fixture.email,fixture.password,fixture.totp_secret];const message=secrets.reduce((v,s)=>s?v.split(s).join("[redacted]"):v,String(error?.message??error));console.error("FAILED UI step:",step,message);process.exitCode=1;}
+finally{await context.close();await browser.close();if(completed)await writeFile(path.join(root,"work/t19-native-movements-ui-done"),"done\n",{mode:0o600});}

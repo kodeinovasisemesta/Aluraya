@@ -1,0 +1,5 @@
+kind,code,name,code_system,code_version,effective_from,effective_to,mapping_json
+diagnosis,DEMO_DIAGNOSIS_001,DEMO Diagnosis Sintetis,ALURAYA-DEMO,1,2026-11-24,,{}
+procedure,DEMO_PROCEDURE_001,DEMO Tindakan Sintetis,ALURAYA-DEMO,1,2026-11-24,,{}
+examination,DEMO_EXAMINATION_001,DEMO Pemeriksaan Sintetis,ALURAYA-DEMO,1,2026-11-24,,{}
+unit,DEMO_UNIT_MEASURE_001,DEMO Satuan Sintetis,ALURAYA-DEMO,1,2026-11-24,,{}

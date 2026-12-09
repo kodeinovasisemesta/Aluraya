@@ -1,0 +1,4 @@
+source_record_key,legacy_mrn,name,birth_date,sex,identity_kind,identity_status,phone,email,address,verification_source,evidence_note,identifiers_json,related_people_json,infant_of_source_key,review_status
+DEMO_SOURCE_001,DEMO_LEGACY_001,DEMO Ibu Pasien Sintetis,1990-01-01,female,known,unverified,,,,unknown,DEMO data untuk tinjauan migrasi,[],[],,pending
+DEMO_SOURCE_002,DEMO_LEGACY_002,DEMO Identitas Belum Dikenal,,unknown,unknown,temporary,,,,unknown,DEMO identitas sementara tanpa NIK,[],[],,pending
+DEMO_SOURCE_003,DEMO_LEGACY_003,DEMO Bayi Sintetis,2026-11-24,unknown,infant,unverified,,,,unknown,DEMO bayi memiliki identitas terpisah,[],[],DEMO_SOURCE_001,pending

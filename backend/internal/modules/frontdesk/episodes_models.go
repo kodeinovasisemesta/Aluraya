@@ -1,0 +1,114 @@
+package frontdesk
+
+import (
+	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
+	"context"
+	"encoding/json"
+	"gorm.io/gorm"
+	"time"
+)
+
+type EpisodePorts struct {
+	Frontdesk           *Service
+	ResolveClass        func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)
+	LookupClinicalProof func(context.Context, *gorm.DB, string, string, frontdeskapi.EpisodeClinicalProofInput) (frontdeskapi.EpisodeClinicalReference, error)
+	HasActivePlacement  func(context.Context, *gorm.DB, string, string) (bool, error)
+}
+type EpisodeService struct {
+	db    *gorm.DB
+	core  *Service
+	ports EpisodePorts
+	now   func() time.Time
+}
+
+func NewEpisodes(db *gorm.DB, ports EpisodePorts) *EpisodeService {
+	return &EpisodeService{db: db, core: ports.Frontdesk, ports: ports, now: func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }}
+}
+func (s *EpisodeService) SetPlacementGuard(fn func(context.Context, *gorm.DB, string, string) (bool, error)) {
+	s.ports.HasActivePlacement = fn
+}
+
+type Episode struct {
+	ID                   string          `json:"id"`
+	FacilityID           string          `json:"facility_id"`
+	Kind                 string          `json:"kind"`
+	ParentEncounterID    *string         `json:"parent_encounter_id"`
+	OriginalPatientID    string          `json:"original_patient_id"`
+	CanonicalPatientID   string          `json:"canonical_patient_id"`
+	PatientSnapshot      json.RawMessage `json:"patient_snapshot" gorm:"type:jsonb"`
+	UnitID               string          `json:"unit_id"`
+	ServiceClassID       *string         `json:"service_class_id"`
+	DoctorStaffID        string          `json:"doctor_staff_id"`
+	DoctorUserID         string          `json:"doctor_user_id"`
+	ActionCode           string          `json:"action_code"`
+	DoctorSnapshot       json.RawMessage `json:"doctor_snapshot" gorm:"type:jsonb"`
+	Status               string          `json:"status"`
+	ClinicalOutcome      string          `json:"clinical_outcome"`
+	OutcomeDocumentID    *string         `json:"outcome_document_id"`
+	OutcomeAt            *time.Time      `json:"outcome_at"`
+	DestinationRef       string          `json:"destination_ref"`
+	PhysicalExitedAt     *time.Time      `json:"physical_exited_at"`
+	AdministrativeStatus string          `json:"administrative_status"`
+	LocationEffectiveAt  time.Time       `json:"location_effective_at"`
+	Version              int64           `json:"version"`
+	RegisteredAt         time.Time       `json:"registered_at"`
+	CreatedBy            string          `json:"created_by"`
+	UpdatedBy            string          `json:"updated_by"`
+	CreatedAt            time.Time       `json:"created_at"`
+	UpdatedAt            time.Time       `json:"updated_at"`
+}
+
+func (Episode) TableName() string { return "frontdesk.episodes" }
+
+type EpisodeAction struct {
+	frontdeskapi.EpisodePatientContext
+	IdempotencyKey string `json:"idempotency_key"`
+	Version        int64  `json:"version"`
+	Reason         string `json:"reason"`
+	EvidenceRef    string `json:"evidence_ref"`
+}
+
+// InpatientHandoff reveals only the linked destination needed for the ER disposition.
+type InpatientHandoff struct {
+	ID           string    `json:"id"`
+	Status       string    `json:"status"`
+	RegisteredAt time.Time `json:"registered_at"`
+	CanOpen      bool      `json:"can_open"`
+}
+
+type EpisodeInput struct {
+	EpisodeAction
+	Kind              string    `json:"kind"`
+	ParentVersion     *int64    `json:"parent_version,omitempty"`
+	ParentEncounterID *string   `json:"parent_encounter_id"`
+	UnitID            string    `json:"unit_id"`
+	DoctorStaffID     string    `json:"doctor_staff_id"`
+	ActionCode        string    `json:"action_code"`
+	RegisteredAt      time.Time `json:"registered_at"`
+}
+type EpisodeHistory struct {
+	ID          string          `json:"id"`
+	FacilityID  string          `json:"-"`
+	EpisodeID   string          `json:"episode_id"`
+	Version     int64           `json:"version"`
+	Action      string          `json:"action"`
+	Snapshot    json.RawMessage `json:"snapshot" gorm:"type:jsonb"`
+	Reason      string          `json:"reason"`
+	EvidenceRef string          `json:"evidence_ref"`
+	ActorID     string          `json:"actor_id"`
+	OccurredAt  time.Time       `json:"occurred_at"`
+}
+
+func (EpisodeHistory) TableName() string { return "frontdesk.episode_history" }
+
+type EpisodeClinicalReceipt struct {
+	ID         string                                `json:"id"`
+	FacilityID string                                `json:"-"`
+	EpisodeID  string                                `json:"episode_id"`
+	Kind       string                                `json:"kind"`
+	Reference  frontdeskapi.EpisodeClinicalReference `json:"reference" gorm:"serializer:json;type:jsonb"`
+	ActorID    string                                `json:"actor_id"`
+	CreatedAt  time.Time                             `json:"created_at"`
+}
+
+func (EpisodeClinicalReceipt) TableName() string { return "frontdesk.episode_clinical_receipts" }

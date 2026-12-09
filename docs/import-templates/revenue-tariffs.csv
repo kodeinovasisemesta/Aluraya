@@ -1,0 +1,7 @@
+code,name,service_kind,service_code,service_class_code,contract_code,contract_revision,currency,price,effective_from,effective_until,review_status
+DEMO_TARIFF_PROCEDURE,DEMO Tarif Tindakan Umum,procedure,DEMO_PROCEDURE_001,,,,IDR,"125000.5000",2026-11-24,,pending
+DEMO_TARIFF_PROCEDURE_CORP,DEMO Tarif Tindakan Kontrak Kelas,procedure,DEMO_PROCEDURE_001,DEMO_CLASS,DEMO_CONTRACT_001,1,IDR,"95000.1250",2026-11-24,,pending
+DEMO_TARIFF_EXAMINATION,DEMO Tarif Pemeriksaan,examination,DEMO_EXAMINATION_001,,,,IDR,"40000.2500",2026-11-24,,pending
+DEMO_TARIFF_FORMULARY,DEMO Tarif Item Sintetis Bukan Obat,drug,DEMO_FORMULARY_001,,,,IDR,"100.0000",2026-11-24,,pending
+DEMO_TARIFF_ROOM,DEMO Tarif Kamar Sintetis,room,DEMO_ROOM,DEMO_CLASS,,,IDR,"250000.0000",2026-11-24,,pending
+DEMO_TARIFF_SUPPORT,DEMO Tarif Pendukung Sintetis,support,DEMO_PROCEDURE_001,,,,IDR,"20000.0000",2026-11-24,,pending

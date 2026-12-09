@@ -1,0 +1,132 @@
+openapi: 3.0.3
+info:
+  title: Cash & Bank - pengaitan penerimaan tunai dan digital
+  version: 0.1.0
+  description: Pencocokan dan pengaitan administratif receipt invoice atau deposit tunai ke kas serta digital terkonfirmasi ke bank. Kaitan tidak membuktikan dana masuk rekening, saldo, posting, atau rekonsiliasi bank.
+paths:
+  /api/v1/finance/cash-bank-accounts/{id}/receipts:
+    get:
+      summary: Kandidat penerimaan dengan kode COA snapshot yang cocok
+      parameters:
+        - $ref: '#/components/parameters/Account'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Kandidat bruto, ikatan aktif, jurnal dan indikasi refund; tanpa kesimpulan saldo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Candidate'
+                  limit: {type: integer}
+                  offset: {type: integer}
+        '401': {description: Autentikasi diperlukan}
+        '403': {description: Akses Finance ditolak}
+        '404': {description: Master tidak ditemukan}
+  /api/v1/finance/cash-bank-accounts/{id}/bindings:
+    get:
+      summary: Riwayat ikatan aktif dan yang dibatalkan
+      parameters:
+        - $ref: '#/components/parameters/Account'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Riwayat terurut
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Binding'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+  /api/v1/finance/cash-bank-accounts/{id}/receipts/{settlement_id}/bind:
+    post:
+      summary: Kaitkan penerimaan tunai atau digital secara eksplisit
+      parameters:
+        - $ref: '#/components/parameters/Account'
+        - {name: settlement_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_key, evidence_ref]
+              properties:
+                request_key: {type: string, format: uuid}
+                evidence_ref: {type: string, minLength: 10, maxLength: 1000}
+      responses:
+        '201': {description: Ikatan dibuat, content: {application/json: {schema: {type: object, properties: {item: {$ref: '#/components/schemas/Binding'}}}}}}
+        '200': {description: Replay permintaan yang sama}
+        '409': {description: Sumber atau master berubah, atau telah memiliki ikatan aktif}
+        '422': {description: Input tidak valid}
+  /api/v1/finance/cash-bank-accounts/{id}/bindings/{binding_id}/cancel:
+    post:
+      summary: Reviewer berbeda membatalkan ikatan dengan alasan
+      parameters:
+        - $ref: '#/components/parameters/Account'
+        - {name: binding_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, reason]
+              properties:
+                version: {type: integer, format: int64}
+                reason: {type: string, minLength: 10, maxLength: 1000}
+      responses:
+        '200': {description: Ikatan dibatalkan dan histori dipertahankan}
+        '403': {description: Reviewer harus berbeda dari pembuat ikatan}
+        '409': {description: Versi atau status telah berubah}
+components:
+  parameters:
+    Account: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    Offset: {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+  schemas:
+    Candidate:
+      type: object
+      properties:
+        settlement_id: {type: string, format: uuid}
+        payment_id: {type: string, format: uuid}
+        receipt_id: {type: string, format: uuid}
+        invoice_id: {type: string, format: uuid, nullable: true}
+        payment_kind: {type: string, enum: [invoice, deposit]}
+        kind: {type: string, enum: [cash_receipt, digital_receipt, deposit_receipt]}
+        amount: {type: string}
+        occurred_at: {type: string, format: date-time}
+        journal_id: {type: string, format: uuid, nullable: true}
+        journal_status: {type: string, nullable: true}
+        binding_id: {type: string, format: uuid, nullable: true}
+        binding_status: {type: string, nullable: true}
+        binding_account_id: {type: string, format: uuid, nullable: true}
+        binding_version: {type: integer, nullable: true}
+        binding_created_by: {type: string, format: uuid, nullable: true}
+        refund_exists: {type: boolean}
+    Binding:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        facility_id: {type: string, format: uuid}
+        account_id: {type: string, format: uuid}
+        settlement_id: {type: string, format: uuid}
+        status: {type: string, enum: [active, cancelled]}
+        version: {type: integer}
+        evidence_ref: {type: string}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        cancelled_by: {type: string, format: uuid, nullable: true}
+        cancelled_at: {type: string, format: date-time, nullable: true}
+        cancel_reason: {type: string}

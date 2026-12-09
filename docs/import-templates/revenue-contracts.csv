@@ -1,0 +1,3 @@
+code,name,guarantor_code,currency,coverage_percent,coverage_cap,discount_percent,discount_cap,effective_from,effective_until,review_status
+DEMO_CONTRACT_001,DEMO Kontrak Korporat Sintetis,DEMO_GUARANTOR_CORPORATE,IDR,"80.0000","1000000.0000","10.0000","50000.0000",2026-11-24,,pending
+DEMO_CONTRACT_002,DEMO Kontrak Asuransi Sintetis Tanpa Cap,DEMO_GUARANTOR_INSURANCE,IDR,"70.0000",,"0.0000",,2026-11-24,,pending

@@ -1,0 +1,2242 @@
+openapi: 3.1.0
+info:
+  title: Aluraya T08 Supply Inventory
+  version: 0.1.0
+  description: "Development increment: one Supply ledger for quantities in
+    explicit item base units. Admin session/MFA and facility permissions
+    required. This is not clinical acceptance, dispensing/PO/GL or external
+    delivery. Mutations are facility-serialized and commit
+    domain/history/receipts/audit/outbox together; all responses
+    private,no-store."
+servers:
+  - url: /api/v1/supply
+paths:
+  /references:
+    get:
+      operationId: get__references
+      summary: Owner references active for this facility
+      description: Drug/formulary references come from Pharmacy; warehouses from
+        Master. Each lookup uses actual transaction.
+      security:
+        - session: []
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema:
+            type: string
+            enum:
+              - drug
+              - warehouse
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+      responses:
+        "200":
+          description: Authorized no-store response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnerReferenceList"
+        "401":
+          &a1
+          description: Session absent/revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          &a2
+          description: Permission, active actor or independent reviewer required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          &a3
+          description: Object absent in session facility
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          &a4
+          description: Stale version, source conflict, blocked stock, insufficient
+            quantity or changed count snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          &a5
+          description: JSON required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          &a6
+          description: Invalid input or exact decimal transport
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          &a7
+          description: Persistence unavailable; transaction rolled back
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /items:
+    get:
+      operationId: get__items
+      summary: List items
+      description: Bounded facility-scoped list.
+      security:
+        - session: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            description: Pencarian kode/nama maksimal100 karakter.
+            maxLength: 100
+      responses:
+        "200":
+          description: Authorized no-store response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemList"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+    post:
+      operationId: post__items
+      summary: Create items
+      security:
+        - session: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemResult"
+        "201":
+          description: Committed mutation; new result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemResult"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemInput"
+  /locations:
+    get:
+      operationId: get__locations
+      summary: List locations
+      description: Bounded facility-scoped list.
+      security:
+        - session: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+      responses:
+        "200":
+          description: Authorized no-store response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocationList"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+    post:
+      operationId: post__locations
+      summary: Create locations
+      security:
+        - session: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocationResult"
+        "201":
+          description: Committed mutation; new result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocationResult"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LocationInput"
+  /batches:
+    get:
+      operationId: get__batches
+      summary: List batches
+      description: Bounded facility-scoped list.
+      security:
+        - session: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+        - name: item_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Authorized no-store response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchList"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+    post:
+      operationId: post__batches
+      summary: Create batches
+      security:
+        - session: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchResult"
+        "201":
+          description: Committed mutation; new result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchResult"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BatchInput"
+  /reservations:
+    get:
+      operationId: get__reservations
+      summary: List reservations
+      description: Bounded facility-scoped list.
+      security:
+        - session: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+        - name: batch_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: location_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Authorized no-store response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationList"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+    post:
+      operationId: post__reservations
+      summary: Create reservations
+      security:
+        - session: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResult"
+        "201":
+          description: Committed mutation; new result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResult"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReservationInput"
+  /counts:
+    get:
+      operationId: get__counts
+      summary: List counts
+      description: Bounded facility-scoped list.
+      security:
+        - session: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+        - name: batch_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: location_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Authorized no-store response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountList"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+    post:
+      operationId: post__counts
+      summary: Create counts
+      security:
+        - session: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountResult"
+        "201":
+          description: Committed mutation; new result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountResult"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CountInput"
+  "/items/{id}":
+    patch:
+      operationId: patch__items__id_
+      summary: Update items name/active with expected version
+      description: Source identity and units are immutable.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemResult"
+        "201":
+          description: Committed mutation; new result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemResult"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MasterPatch"
+  "/locations/{id}":
+    patch:
+      operationId: patch__locations__id_
+      summary: Update locations name/active with expected version
+      description: Source identity and units are immutable.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocationResult"
+        "201":
+          description: Committed mutation; new result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocationResult"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MasterPatch"
+  "/batches/{id}":
+    get:
+      operationId: get__batches__id_
+      summary: Read batch and immutable history
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Authorized no-store response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchDetail"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+  "/batches/{id}/status":
+    post:
+      operationId: post__batches__id__status
+      summary: Quarantine, recall or independently inspect/release batch
+      description: All batch status transitions require supply.review. Release
+        additionally requires actor different from quarantine actor, current
+        version, reason/evidence. Recall cannot be released.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchResult"
+        "201":
+          description: Committed mutation; new result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchResult"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BatchStatusInput"
+  /balances:
+    get:
+      operationId: get__balances
+      summary: Read physical, reserved and eligible available stock
+      description: Available is on_hand-reserved only if item/location/current
+        warehouse active and batch released/not expired. Blocked stock exposes
+        available0 while retaining existing reserved.
+      security:
+        - session: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+        - name: item_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: batch_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: location_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Authorized no-store response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalanceViewList"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+  /movements:
+    get:
+      operationId: get__movements
+      summary: Read immutable signed inventory ledger
+      description: No patient identity or clinical regimen is stored in generic
+        inventory ledger.
+      security:
+        - session: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+        - name: item_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: batch_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: location_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Authorized no-store response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovementList"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+  /reconciliation:
+    get:
+      operationId: get__reconciliation
+      summary: Compare ledger and active reservations with materialized balances
+      description: Consistency covers the bounded returned page; consume all pages for
+        facility reconciliation.
+      security:
+        - session: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+        - name: item_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: batch_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: location_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Authorized no-store response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reconciliation"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+  /receipts:
+    post:
+      operationId: post__receipts
+      summary: Receive physical stock or explicit pilot opening
+      description: Opening requires occurred_at<=cutoff_at<=now, one opening and no
+        prior movement/balance for batch/location. Later receipts cannot
+        backdate to/before opening cutoff. No PO/payment effect.
+      security:
+        - session: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptResult"
+        "201":
+          description: Committed mutation; new result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptResult"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceiptInput"
+  /transfers:
+    post:
+      operationId: post__transfers
+      summary: Record evidenced immediate physical transfer atomically
+      description: Distinct active locations and unreserved eligible stock required;
+        balanced outgoing/incoming legs commit with both balances/audit/outbox.
+      security:
+        - session: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferResult"
+        "201":
+          description: Committed mutation; new result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferResult"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransferInput"
+  "/reservations/{id}/release":
+    post:
+      operationId: post__reservations__id__release
+      summary: Release active reservation without moving physical stock
+      description: Blocked existing reservations may be released. No public HTTP
+        consume/issue route.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResult"
+        "201":
+          description: Committed mutation; new result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResult"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseInput"
+  "/counts/{id}/approve":
+    post:
+      operationId: post__counts__id__approve
+      summary: Approve stock count and apply exact adjustment
+      description: supply.review and reviewer different from maker. Current balance
+        version must equal count snapshot, counted>=active reserved, serial
+        bounds retained. A stale count needs a new count.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountResult"
+        "201":
+          description: Committed mutation; new result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountResult"
+        "401": *a1
+        "403": *a2
+        "404": *a3
+        "409": *a4
+        "415": *a5
+        "422": *a6
+        "503": *a7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveInput"
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: aluraya_session
+      description: Opaque authenticated staff session; admin MFA required by
+        deployment policy. Mutation additionally requires Origin/CSRF header.
+  schemas:
+    Quantity:
+      type: string
+      description: Kuantitas finite numeric(20,4) dalam satuan dasar item; transport
+        string, maksimum empat pecahan. Operasi
+        masuk/reserve/transfer/issue/return memerlukan >0; count mengizinkan0.
+        Tidak ada konversi/pembulatan otomatis.
+      pattern: ^[0-9]+(?:\.[0-9]{1,4})?$
+      maxLength: 21
+    SignedQuantity:
+      type: string
+      description: Signed delta ledger finite numeric(20,4), transport string.
+      pattern: ^-?[0-9]+(?:\.[0-9]{1,4})?$
+      maxLength: 22
+    ConversionFactor:
+      type: string
+      description: Faktor positif finite numeric(20,6), dipertahankan enam pecahan;
+        metadata, bukan instruksi dosis.
+      pattern: ^[0-9]+(?:\.[0-9]{1,6})?$
+    IdempotencyKey:
+      type: string
+      description: Key stabil per aksi/payload; scope fasilitas, actor dan operasi.
+        Payload berbeda pada key sama409.
+      minLength: 8
+      maxLength: 128
+    OwnerReference:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        base_unit:
+          type: string
+        dispense_unit:
+          type: string
+        conversion_factor:
+          $ref: "#/components/schemas/ConversionFactor"
+      required:
+        - id
+        - code
+        - name
+      additionalProperties: true
+    Item:
+      type: object
+      properties:
+        id:
+          &a8
+          type: string
+          format: uuid
+        facility_id:
+          &a9
+          type: string
+          format: uuid
+        version:
+          &a10
+          type: integer
+          minimum: 1
+        created_by:
+          &a11
+          type: string
+          format: uuid
+        created_at:
+          &a12
+          type: string
+          format: date-time
+        updated_at:
+          &a13
+          type: string
+          format: date-time
+        code:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+            - drug
+            - consumable
+        base_unit:
+          type: string
+        dispense_unit:
+          type: string
+        conversion_factor:
+          $ref: "#/components/schemas/ConversionFactor"
+        serial_tracked:
+          type: boolean
+        expiry_required:
+          type: boolean
+        source_snapshot:
+          type: object
+          additionalProperties: true
+        active:
+          type: boolean
+      required:
+        - id
+        - facility_id
+        - version
+        - created_by
+        - created_at
+        - updated_at
+        - code
+        - name
+        - kind
+        - base_unit
+        - dispense_unit
+        - conversion_factor
+        - serial_tracked
+        - expiry_required
+        - source_snapshot
+        - active
+      additionalProperties: false
+    ItemInput:
+      type: object
+      properties:
+        idempotency_key:
+          $ref: "#/components/schemas/IdempotencyKey"
+        code:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+            - drug
+            - consumable
+        drug_code:
+          type: string
+          description: Wajib untuk drug; units/conversion ditentukan owner Pharmacy aktif.
+        base_unit:
+          type: string
+          description: Wajib untuk consumable.
+        dispense_unit:
+          type: string
+          description: Wajib untuk consumable.
+        conversion_factor:
+          $ref: "#/components/schemas/ConversionFactor"
+        serial_tracked:
+          type: boolean
+        expiry_required:
+          type: boolean
+      required:
+        - idempotency_key
+        - code
+        - name
+        - kind
+        - serial_tracked
+        - expiry_required
+      additionalProperties: false
+    MasterPatch:
+      type: object
+      properties:
+        idempotency_key:
+          $ref: "#/components/schemas/IdempotencyKey"
+        version:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        active:
+          type: boolean
+      required:
+        - idempotency_key
+        - version
+        - name
+        - active
+      additionalProperties: false
+    Location:
+      type: object
+      properties:
+        id: *a8
+        facility_id: *a9
+        version: *a10
+        created_by: *a11
+        created_at: *a12
+        updated_at: *a13
+        warehouse_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        warehouse_snapshot:
+          type: object
+          additionalProperties: true
+        active:
+          type: boolean
+      required:
+        - id
+        - facility_id
+        - version
+        - created_by
+        - created_at
+        - updated_at
+        - warehouse_id
+        - code
+        - name
+        - warehouse_snapshot
+        - active
+      additionalProperties: false
+    LocationInput:
+      type: object
+      properties:
+        idempotency_key:
+          $ref: "#/components/schemas/IdempotencyKey"
+        warehouse_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+      required:
+        - idempotency_key
+        - warehouse_id
+        - code
+        - name
+      additionalProperties: false
+    Batch:
+      type: object
+      properties:
+        id: *a8
+        facility_id: *a9
+        version: *a10
+        created_by: *a11
+        created_at: *a12
+        updated_at: *a13
+        item_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        serial_number:
+          type: string
+        expires_on:
+          anyOf:
+            - type: string
+              description: Tanggal sebelum hari Jakarta saat ini menghalangi pemakaian.
+              format: date
+            - type: "null"
+        status:
+          type: string
+          enum:
+            - released
+            - quarantine
+            - recalled
+        status_by:
+          type: string
+          format: uuid
+      required:
+        - id
+        - facility_id
+        - version
+        - created_by
+        - created_at
+        - updated_at
+        - item_id
+        - code
+        - serial_number
+        - expires_on
+        - status
+        - status_by
+      additionalProperties: false
+    BatchInput:
+      type: object
+      properties:
+        idempotency_key:
+          $ref: "#/components/schemas/IdempotencyKey"
+        item_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        serial_number:
+          type: string
+          description: Wajib/unik untuk item serial; satu serial mewakili satu unit utuh.
+        expires_on:
+          anyOf:
+            - type: string
+              description: Wajib bila expiry_required.
+              format: date
+            - type: "null"
+        status:
+          type: string
+          enum:
+            - released
+            - quarantine
+        evidence_ref:
+          type: string
+          description: Referensi bukti lokal yang ditelaah petugas; bukan validasi
+            keaslian eksternal.
+          minLength: 3
+          maxLength: 500
+        reason:
+          type: string
+          description: Alasan 10–1000 karakter sesuai kejadian yang diverifikasi.
+          minLength: 10
+          maxLength: 1000
+      required:
+        - idempotency_key
+        - item_id
+        - code
+        - status
+        - evidence_ref
+        - reason
+      additionalProperties: false
+    BatchStatusInput:
+      type: object
+      properties:
+        idempotency_key:
+          $ref: "#/components/schemas/IdempotencyKey"
+        version:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum:
+            - released
+            - quarantine
+            - recalled
+        reason:
+          type: string
+          description: Alasan 10–1000 karakter sesuai kejadian yang diverifikasi.
+          minLength: 10
+          maxLength: 1000
+        evidence_ref:
+          type: string
+          description: Referensi bukti lokal yang ditelaah petugas; bukan validasi
+            keaslian eksternal.
+          minLength: 3
+          maxLength: 500
+      required:
+        - idempotency_key
+        - version
+        - status
+        - reason
+        - evidence_ref
+      additionalProperties: false
+    History:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        object_type:
+          type: string
+        object_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        action:
+          type: string
+        snapshot:
+          type: object
+          additionalProperties: true
+        actor_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        evidence_ref:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - facility_id
+        - object_type
+        - object_id
+        - version
+        - action
+        - snapshot
+        - actor_id
+        - reason
+        - evidence_ref
+        - occurred_at
+      additionalProperties: false
+    Balance:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        item_id:
+          type: string
+          format: uuid
+        batch_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+        on_hand:
+          $ref: "#/components/schemas/Quantity"
+        reserved:
+          $ref: "#/components/schemas/Quantity"
+        version:
+          type: integer
+          minimum: 1
+        updated_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - facility_id
+        - item_id
+        - batch_id
+        - location_id
+        - on_hand
+        - reserved
+        - version
+        - updated_at
+      additionalProperties: false
+    BalanceView:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        item_id:
+          type: string
+          format: uuid
+        batch_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+        on_hand:
+          $ref: "#/components/schemas/Quantity"
+        reserved:
+          $ref: "#/components/schemas/Quantity"
+        version:
+          type: integer
+          minimum: 1
+        updated_at:
+          type: string
+          format: date-time
+        available:
+          $ref: "#/components/schemas/Quantity"
+        blocked:
+          type: boolean
+        batch_code:
+          type: string
+        item_code:
+          type: string
+        item_name:
+          type: string
+        location_code:
+          type: string
+        base_unit:
+          type: string
+        batch_status:
+          type: string
+          enum:
+            - released
+            - quarantine
+            - recalled
+        expires_on:
+          anyOf:
+            - type: string
+              format: date
+            - type: "null"
+      required:
+        - id
+        - facility_id
+        - item_id
+        - batch_id
+        - location_id
+        - on_hand
+        - reserved
+        - version
+        - updated_at
+        - available
+        - blocked
+        - batch_code
+        - item_code
+        - item_name
+        - location_code
+        - base_unit
+        - batch_status
+        - expires_on
+      additionalProperties: false
+    Movement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        item_id:
+          type: string
+          format: uuid
+        batch_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        delta:
+          $ref: "#/components/schemas/SignedQuantity"
+        group_id:
+          type: string
+          format: uuid
+        source_domain:
+          type: string
+        source_key:
+          type: string
+        source_revision:
+          type: integer
+          minimum: 1
+        leg:
+          type: string
+        issue_movement_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        evidence_ref:
+          type: string
+        reason:
+          type: string
+        cutoff_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        occurred_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - facility_id
+        - item_id
+        - batch_id
+        - location_id
+        - kind
+        - delta
+        - group_id
+        - source_domain
+        - source_key
+        - source_revision
+        - leg
+        - issue_movement_id
+        - evidence_ref
+        - reason
+        - cutoff_at
+        - occurred_at
+        - created_by
+        - created_at
+      additionalProperties: false
+    ReceiptInput:
+      type: object
+      properties:
+        idempotency_key:
+          $ref: "#/components/schemas/IdempotencyKey"
+        batch_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+        base_quantity:
+          $ref: "#/components/schemas/Quantity"
+        kind:
+          type: string
+          enum:
+            - opening
+            - receipt
+        source_key:
+          type: string
+          description: Stabil/unik untuk identitas sumber penerimaan.
+          minLength: 1
+          maxLength: 128
+        evidence_ref:
+          type: string
+          description: Referensi bukti lokal yang ditelaah petugas; bukan validasi
+            keaslian eksternal.
+          minLength: 3
+          maxLength: 500
+        occurred_at:
+          type: string
+          format: date-time
+        cutoff_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        reason:
+          type: string
+          description: Alasan 10–1000 karakter sesuai kejadian yang diverifikasi.
+          minLength: 10
+          maxLength: 1000
+      required:
+        - idempotency_key
+        - batch_id
+        - location_id
+        - base_quantity
+        - kind
+        - source_key
+        - evidence_ref
+        - occurred_at
+        - reason
+      additionalProperties: false
+    ReceiptResult:
+      type: object
+      properties:
+        movement:
+          $ref: "#/components/schemas/Movement"
+        balance:
+          $ref: "#/components/schemas/Balance"
+      required:
+        - movement
+        - balance
+      additionalProperties: false
+    TransferInput:
+      type: object
+      properties:
+        idempotency_key:
+          $ref: "#/components/schemas/IdempotencyKey"
+        batch_id:
+          type: string
+          format: uuid
+        from_location_id:
+          type: string
+          format: uuid
+        to_location_id:
+          type: string
+          format: uuid
+        base_quantity:
+          $ref: "#/components/schemas/Quantity"
+        source_key:
+          type: string
+        evidence_ref:
+          type: string
+          description: Referensi bukti lokal yang ditelaah petugas; bukan validasi
+            keaslian eksternal.
+          minLength: 3
+          maxLength: 500
+        reason:
+          type: string
+          description: Alasan 10–1000 karakter sesuai kejadian yang diverifikasi.
+          minLength: 10
+          maxLength: 1000
+      required:
+        - idempotency_key
+        - batch_id
+        - from_location_id
+        - to_location_id
+        - base_quantity
+        - source_key
+        - evidence_ref
+        - reason
+      additionalProperties: false
+    TransferResult:
+      type: object
+      properties:
+        movements:
+          type: array
+          items:
+            $ref: "#/components/schemas/Movement"
+        balances:
+          type: array
+          items:
+            $ref: "#/components/schemas/Balance"
+      required:
+        - movements
+        - balances
+      additionalProperties: false
+    Reservation:
+      type: object
+      properties:
+        id: *a8
+        facility_id: *a9
+        version: *a10
+        created_by: *a11
+        created_at: *a12
+        updated_at: *a13
+        batch_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+        base_quantity:
+          $ref: "#/components/schemas/Quantity"
+        status:
+          type: string
+          enum:
+            - active
+            - released
+            - consumed
+        source_domain:
+          type: string
+        source_key:
+          type: string
+        source_revision:
+          type: integer
+          minimum: 1
+      required:
+        - id
+        - facility_id
+        - version
+        - created_by
+        - created_at
+        - updated_at
+        - batch_id
+        - location_id
+        - base_quantity
+        - status
+        - source_domain
+        - source_key
+        - source_revision
+      additionalProperties: false
+    ReservationInput:
+      type: object
+      properties:
+        idempotency_key:
+          $ref: "#/components/schemas/IdempotencyKey"
+        batch_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+        base_quantity:
+          $ref: "#/components/schemas/Quantity"
+        source_key:
+          type: string
+        reason:
+          type: string
+          description: Alasan 10–1000 karakter sesuai kejadian yang diverifikasi.
+          minLength: 10
+          maxLength: 1000
+      required:
+        - idempotency_key
+        - batch_id
+        - location_id
+        - base_quantity
+        - source_key
+        - reason
+      additionalProperties: false
+    ReleaseInput:
+      type: object
+      properties:
+        idempotency_key:
+          $ref: "#/components/schemas/IdempotencyKey"
+        version:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          description: Alasan 10–1000 karakter sesuai kejadian yang diverifikasi.
+          minLength: 10
+          maxLength: 1000
+      required:
+        - idempotency_key
+        - version
+        - reason
+      additionalProperties: false
+    Count:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        batch_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+        balance_version:
+          type: integer
+          minimum: 1
+        expected_quantity:
+          $ref: "#/components/schemas/Quantity"
+        counted_quantity:
+          $ref: "#/components/schemas/Quantity"
+        status:
+          type: string
+          enum:
+            - pending
+            - approved
+        version:
+          type: integer
+          minimum: 1
+        created_by:
+          type: string
+          format: uuid
+        approved_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        created_at:
+          type: string
+          format: date-time
+        counted_at:
+          type: string
+          format: date-time
+        approved_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        reason:
+          type: string
+        evidence_ref:
+          type: string
+      required:
+        - id
+        - facility_id
+        - batch_id
+        - location_id
+        - balance_version
+        - expected_quantity
+        - counted_quantity
+        - status
+        - version
+        - created_by
+        - approved_by
+        - created_at
+        - counted_at
+        - approved_at
+        - reason
+        - evidence_ref
+      additionalProperties: false
+    CountInput:
+      type: object
+      properties:
+        idempotency_key:
+          $ref: "#/components/schemas/IdempotencyKey"
+        batch_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+        balance_version:
+          type: integer
+          minimum: 1
+        counted_quantity:
+          $ref: "#/components/schemas/Quantity"
+        counted_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          description: Alasan 10–1000 karakter sesuai kejadian yang diverifikasi.
+          minLength: 10
+          maxLength: 1000
+        evidence_ref:
+          type: string
+          description: Referensi bukti lokal yang ditelaah petugas; bukan validasi
+            keaslian eksternal.
+          minLength: 3
+          maxLength: 500
+      required:
+        - idempotency_key
+        - batch_id
+        - location_id
+        - balance_version
+        - counted_quantity
+        - counted_at
+        - reason
+        - evidence_ref
+      additionalProperties: false
+    ApproveInput:
+      type: object
+      properties:
+        idempotency_key:
+          $ref: "#/components/schemas/IdempotencyKey"
+        version:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          description: Alasan 10–1000 karakter sesuai kejadian yang diverifikasi.
+          minLength: 10
+          maxLength: 1000
+        evidence_ref:
+          type: string
+          description: Referensi bukti lokal yang ditelaah petugas; bukan validasi
+            keaslian eksternal.
+          minLength: 3
+          maxLength: 500
+      required:
+        - idempotency_key
+        - version
+        - reason
+        - evidence_ref
+      additionalProperties: false
+    ReconciliationRow:
+      type: object
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+        on_hand:
+          $ref: "#/components/schemas/Quantity"
+        ledger_quantity:
+          $ref: "#/components/schemas/SignedQuantity"
+        reserved:
+          $ref: "#/components/schemas/Quantity"
+        reservation_quantity:
+          $ref: "#/components/schemas/Quantity"
+        consistent:
+          type: boolean
+      required:
+        - batch_id
+        - location_id
+        - on_hand
+        - ledger_quantity
+        - reserved
+        - reservation_quantity
+        - consistent
+      additionalProperties: false
+    Reconciliation:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReconciliationRow"
+        consistent:
+          type: boolean
+        limit:
+          type: integer
+          minimum: 1
+        offset:
+          type: integer
+          minimum: 0
+      required:
+        - items
+        - consistent
+        - limit
+        - offset
+      additionalProperties: false
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+          required:
+            - code
+            - message
+          additionalProperties: false
+      required:
+        - error
+      additionalProperties: false
+    ItemResult:
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/Item"
+      required:
+        - item
+      additionalProperties: false
+    LocationResult:
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/Location"
+      required:
+        - item
+      additionalProperties: false
+    BatchResult:
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/Batch"
+      required:
+        - item
+      additionalProperties: false
+    ReservationResult:
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/Reservation"
+      required:
+        - item
+      additionalProperties: false
+    CountResult:
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/Count"
+      required:
+        - item
+      additionalProperties: false
+    BatchDetail:
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/Batch"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/History"
+      required:
+        - item
+        - history
+      additionalProperties: false
+    OwnerReferenceList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnerReference"
+        limit:
+          type: integer
+          minimum: 1
+        offset:
+          type: integer
+          minimum: 0
+      required:
+        - items
+        - limit
+        - offset
+      additionalProperties: false
+    ItemList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Item"
+        limit:
+          type: integer
+          minimum: 1
+        offset:
+          type: integer
+          minimum: 0
+      required:
+        - items
+        - limit
+        - offset
+      additionalProperties: false
+    LocationList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Location"
+        limit:
+          type: integer
+          minimum: 1
+        offset:
+          type: integer
+          minimum: 0
+      required:
+        - items
+        - limit
+        - offset
+      additionalProperties: false
+    BatchList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Batch"
+        limit:
+          type: integer
+          minimum: 1
+        offset:
+          type: integer
+          minimum: 0
+      required:
+        - items
+        - limit
+        - offset
+      additionalProperties: false
+    BalanceViewList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BalanceView"
+        limit:
+          type: integer
+          minimum: 1
+        offset:
+          type: integer
+          minimum: 0
+      required:
+        - items
+        - limit
+        - offset
+      additionalProperties: false
+    MovementList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Movement"
+        limit:
+          type: integer
+          minimum: 1
+        offset:
+          type: integer
+          minimum: 0
+      required:
+        - items
+        - limit
+        - offset
+      additionalProperties: false
+    ReservationList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reservation"
+        limit:
+          type: integer
+          minimum: 1
+        offset:
+          type: integer
+          minimum: 0
+      required:
+        - items
+        - limit
+        - offset
+      additionalProperties: false
+    CountList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Count"
+        limit:
+          type: integer
+          minimum: 1
+        offset:
+          type: integer
+          minimum: 0
+      required:
+        - items
+        - limit
+        - offset
+      additionalProperties: false
+x-internal-contract:
+  interface: supply/api.Recorder
+  methods:
+    - Reserve
+    - Release
+    - Issue
+    - Return
+  signature: (context.Context, *gorm.DB, facilityID, actorID string, api.Command,
+    requestID string) (api.Result, error)
+  requirements:
+    - Actual caller-owned SQL transaction; active same-facility actor
+    - Only trusted source domains pharmacy.dispensing or care.consumption;
+      caller separately authorizes source operation
+    - Stable source domain/key binds same inventory object across revisions;
+      same operation/revision payload conflict rejected
+    - Issue consumes exact full active reservation, never negative or blocked
+      stock
+    - Return links actual issue and cumulative quantity cannot exceed issued;
+      returned stock becomes batch-wide quarantine
+    - No public HTTP issue/return fulfillment endpoint; no simulated
+      dispensing/charge

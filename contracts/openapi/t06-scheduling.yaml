@@ -1,0 +1,219 @@
+openapi: 3.1.0
+info:
+  title: Aluraya T06 schedules and doctor leave
+  version: 0.1.0
+  description: Administrative pooled-capacity doctor sessions. One-off dated sessions; no per-minute appointment or recurring roster engine. All access is staff-session/facility scoped with admin MFA. No clinical attendance, treatment or external notification is asserted.
+servers:
+  - url: /api/v1
+security:
+  - staffSession: []
+paths:
+  /frontdesk/schedules:
+    get:
+      summary: List scoped schedules
+      description: frontdesk.read; overlapping from/until interval, current status and reference filters. Capacity shown by quota is not a reservation guarantee.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+        - {in: query, name: q, schema: {type: string, maxLength: 100}}
+        - {in: query, name: status, schema: {type: string, enum: [draft, published, suspended, cancelled]}}
+        - {in: query, name: unit_id, schema: {type: string, format: uuid}}
+        - {in: query, name: doctor_staff_id, schema: {type: string, format: uuid}}
+        - {in: query, name: from, schema: {type: string, format: date-time}}
+        - {in: query, name: until, schema: {type: string, format: date-time}}
+      responses:
+        '200': {description: Scoped page, content: {application/json: {schema: {$ref: '#/components/schemas/ScheduleList'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Create a draft schedule
+      description: frontdesk.schedule.write; future positive interval no longer than24hours. Active unit and qualified doctor over the full session required.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ScheduleInput'}}}}
+      responses:
+        '201': {$ref: '#/components/responses/Schedule'}
+        default: {$ref: '#/components/responses/Error'}
+  /frontdesk/schedules/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Read a schedule and reference snapshots
+      responses:
+        '200': {$ref: '#/components/responses/Schedule'}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      summary: Edit a schedule with optimistic version
+      description: Full input required; code immutable. Published/suspended edits require a reason of at least10 characters. Changing doctor/unit/action/interval suspends a published session and marks existing pre-check-in bookings for rescheduling, preserving original booking snapshots. Quota cannot fall below reserved count.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ScheduleInput'}}}}
+      responses:
+        '200': {$ref: '#/components/responses/Schedule'}
+        default: {$ref: '#/components/responses/Error'}
+  /frontdesk/schedules/{id}/publish:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      summary: Publish draft or suspended schedule
+      description: Revalidates current unit/doctor qualifications, full interval, leave and overlap. Serializes facility mutations. Rejected if already begun or another published session for the doctor overlaps. Does not silently confirm affected bookings.
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses:
+        '200': {$ref: '#/components/responses/Schedule'}
+        default: {$ref: '#/components/responses/Error'}
+  /frontdesk/schedules/{id}/suspend:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      summary: Suspend published schedule and flag affected bookings
+      requestBody: {$ref: '#/components/requestBodies/ReasonAction'}
+      responses:
+        '200': {$ref: '#/components/responses/Schedule'}
+        default: {$ref: '#/components/responses/Error'}
+  /frontdesk/schedules/{id}/cancel:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      summary: Cancel schedule and flag affected bookings
+      description: Cancelled is terminal. Existing patient, encounter and booking history remains traceable; no automatic clinical cancellation or refund.
+      requestBody: {$ref: '#/components/requestBodies/ReasonAction'}
+      responses:
+        '200': {$ref: '#/components/responses/Schedule'}
+        default: {$ref: '#/components/responses/Error'}
+  /frontdesk/schedules/{id}/affected-bookings:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: List affected bookings requiring follow-up
+      description: Uses booking response contract in t06-workflows.yaml. Includes private patient identity only for authorized staff; never expose this response on a public display.
+      parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}]
+      responses:
+        '200': {description: Scoped affected booking page; see workflow contract}
+        default: {$ref: '#/components/responses/Error'}
+  /frontdesk/leaves:
+    get:
+      summary: List doctor leave
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+        - {in: query, name: doctor_staff_id, schema: {type: string, format: uuid}}
+        - {in: query, name: status, schema: {type: string, enum: [active, revoked]}}
+      responses:
+        '200': {description: Scoped page, content: {application/json: {schema: {$ref: '#/components/schemas/LeaveList'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Record doctor unavailability and impacted sessions
+      description: frontdesk.schedule.write. Interval <=366days and end in future; active doctor in facility required. Overlapping active leave rejected. Published overlapping sessions are suspended in the same transaction and affected bookings flagged. Reasons are generic scheduling evidence, excluding sensitive medical or HR details.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/LeaveInput'}}}}
+      responses:
+        '201': {$ref: '#/components/responses/Leave'}
+        default: {$ref: '#/components/responses/Error'}
+  /frontdesk/leaves/{id}/revoke:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      summary: Revoke leave without automatic republication
+      requestBody: {$ref: '#/components/requestBodies/ReasonAction'}
+      responses:
+        '200': {$ref: '#/components/responses/Leave'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    staffSession: {type: apiKey, in: cookie, name: aluraya_session, description: Existing opaque staff session plus admin MFA. Mutations require matching CSRF header and trusted Origin; see platform contract.}
+  parameters:
+    ID: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    Limit: {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    Offset: {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+  requestBodies:
+    Action: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Action'}}}}
+    ReasonAction: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReasonAction'}}}}
+  responses:
+    Error:
+      description: 401 unauthenticated;403permission/MFA;404outside facility;409stale/state/overlap/quota;415JSON;422invaliddata;503unavailable. Payloads never expose SQL details.
+      content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: object, required: [code, message], properties: {code: {type: string}, message: {type: string}}}}}}}
+    Schedule: {description: Schedule with optimistic version and snapshots, content: {application/json: {schema: {type: object, required: [item], properties: {item: {$ref: '#/components/schemas/Schedule'}}}}}}
+    Leave: {description: Leave state, content: {application/json: {schema: {type: object, required: [item], properties: {item: {$ref: '#/components/schemas/Leave'}}}}}}
+  schemas:
+    Action:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {type: integer, minimum: 1}
+        reason: {type: string, maxLength: 1000}
+    ReasonAction:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version: {type: integer, minimum: 1}
+        reason: {type: string, minLength: 10, maxLength: 1000}
+    ScheduleInput:
+      type: object
+      additionalProperties: false
+      required: [code, name, unit_id, doctor_staff_id, action_code, starts_at, ends_at, quota]
+      properties:
+        version: {type: integer, minimum: 1, description: Required forPATCH}
+        code: {type: string, minLength: 1, maxLength: 64}
+        name: {type: string, minLength: 2, maxLength: 200}
+        unit_id: {type: string, format: uuid}
+        doctor_staff_id: {type: string, format: uuid}
+        action_code: {type: string, minLength: 1, maxLength: 64}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time}
+        quota: {type: integer, minimum: 1, maximum: 500}
+        reason: {type: string, maxLength: 1000}
+    Schedule:
+      type: object
+      required: [id, facility_id, code, name, unit_id, doctor_staff_id, action_code, starts_at, ends_at, quota, status, version, unit_snapshot, doctor_snapshot]
+      properties:
+        id: {type: string, format: uuid}
+        facility_id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        unit_id: {type: string, format: uuid}
+        doctor_staff_id: {type: string, format: uuid}
+        action_code: {type: string}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time}
+        quota: {type: integer}
+        status: {type: string, enum: [draft, published, suspended, cancelled]}
+        version: {type: integer}
+        unit_snapshot: {type: object, description: Owner-approved reference snapshot}
+        doctor_snapshot: {type: object, description: Qualified doctor reference snapshot}
+        change_reason: {type: string}
+        published_at: {type: [string, 'null'], format: date-time}
+        created_by: {type: string, format: uuid}
+        updated_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ScheduleList:
+      type: object
+      required: [items, limit, offset]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Schedule'}}
+        limit: {type: integer}
+        offset: {type: integer}
+    LeaveInput:
+      type: object
+      additionalProperties: false
+      required: [doctor_staff_id, starts_at, ends_at, reason]
+      properties:
+        doctor_staff_id: {type: string, format: uuid}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time}
+        reason: {type: string, minLength: 10, maxLength: 1000}
+    Leave:
+      type: object
+      required: [id, facility_id, doctor_staff_id, starts_at, ends_at, reason, status, version]
+      properties:
+        id: {type: string, format: uuid}
+        facility_id: {type: string, format: uuid}
+        doctor_staff_id: {type: string, format: uuid}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time}
+        reason: {type: string}
+        status: {type: string, enum: [active, revoked]}
+        version: {type: integer}
+        created_by: {type: string, format: uuid}
+        revoked_by: {type: [string, 'null'], format: uuid}
+        revoked_at: {type: [string, 'null'], format: date-time}
+        revoke_reason: {type: [string, 'null']}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    LeaveList:
+      type: object
+      required: [items, limit, offset]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Leave'}}
+        limit: {type: integer}
+        offset: {type: integer}

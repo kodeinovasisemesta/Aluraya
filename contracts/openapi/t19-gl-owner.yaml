@@ -1,0 +1,192 @@
+openapi: 3.1.0
+info:
+  title: Aluraya Finance GL owner decision
+  version: 0.1.0
+  description: >-
+    One facility-scoped decision. Approval records a decision; it does not enable
+    GL posting, ERP delivery, integration, or validate accounting policies.
+    Reopening an approval is blocked when an owner binding exists. Future
+    trusted posting/outbox writers must create the binding and real effect in
+    the same transaction; a binding is not evidence of posting or delivery.
+servers:
+  - url: http://localhost:8080
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/finance/gl-owner:
+    get:
+      description: Requires finance.read; audited. Null means no decision recorded. Decision and guard are read from one snapshot; the guard is a point-in-time observation.
+      responses:
+        '200':
+          description: Current decision or null
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item, guard]
+                properties:
+                  item:
+                    oneOf: [{ $ref: '#/components/schemas/Decision' }, { type: 'null' }]
+                  guard:
+                    type: object
+                    required: [locked, binding_count, checked_at]
+                    properties:
+                      locked: { type: boolean }
+                      binding_count: { type: integer, minimum: 0 }
+                      checked_at: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      description: Requires finance.write and CSRF. Creates a single draft for the facility; conflicts if one already exists.
+      requestBody: { $ref: '#/components/requestBodies/Create' }
+      responses:
+        '201': { $ref: '#/components/responses/Decision' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      description: Requires finance.write and CSRF. Only the current draft may be changed, with its current version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              anyOf: [{ required: [mode] }, { required: [reason] }, { required: [evidence_ref] }]
+              properties:
+                version: { type: integer, minimum: 1 }
+                mode: { $ref: '#/components/schemas/Mode' }
+                reason: { type: string, minLength: 10, maxLength: 1000 }
+                evidence_ref: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200': { $ref: '#/components/responses/Decision' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/gl-owner/history:
+    get:
+      description: Requires finance.read; audited. Pages the decision history for the facility, newest first.
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        '200':
+          description: History page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/History' } }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/gl-owner/submit:
+    post:
+      description: Requires finance.write and CSRF; submits a draft using its current version. Reason is omitted or empty.
+      requestBody: { $ref: '#/components/requestBodies/Action' }
+      responses:
+        '200': { $ref: '#/components/responses/Decision' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/gl-owner/approve:
+    post:
+      description: Requires finance.review and CSRF; reviewer differs from creator, last editor and submitter. Reason is omitted or empty.
+      requestBody: { $ref: '#/components/requestBodies/Action' }
+      responses:
+        '200': { $ref: '#/components/responses/Decision' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/gl-owner/return:
+    post:
+      description: Requires finance.review and CSRF; independent reviewer returns a submitted decision with a 10–1000 character reason.
+      requestBody: { $ref: '#/components/requestBodies/ReasonedAction' }
+      responses:
+        '200': { $ref: '#/components/responses/Decision' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/gl-owner/reopen:
+    post:
+      description: Requires finance.review and CSRF; an actor other than the previous approver returns the decision to draft with a 10–1000 character reason, preserving history. Reopening is rejected when an owner binding exists. Full migration/reconciliation workflows remain future work.
+      requestBody: { $ref: '#/components/requestBodies/ReasonedAction' }
+      responses:
+        '200': { $ref: '#/components/responses/Decision' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: aluraya_session }
+  schemas:
+    Mode: { type: string, enum: [native, erp] }
+    Decision:
+      type: object
+      required: [id, facility_id, mode, reason, evidence_ref, status, version, created_by, last_edited_by, submitted_by, reviewed_by, reviewed_at, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        facility_id: { type: string, format: uuid }
+        mode: { $ref: '#/components/schemas/Mode' }
+        reason: { type: string }
+        evidence_ref: { type: string }
+        status: { type: string, enum: [draft, submitted, approved] }
+        version: { type: integer }
+        created_by: { type: string, format: uuid }
+        last_edited_by: { type: string, format: uuid }
+        submitted_by: { type: [string, 'null'], format: uuid }
+        reviewed_by: { type: [string, 'null'], format: uuid }
+        reviewed_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    History:
+      type: object
+      required: [id, owner_id, facility_id, version, action, actor_id, reason, snapshot, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        owner_id: { type: string, format: uuid }
+        facility_id: { type: string, format: uuid }
+        version: { type: integer }
+        action: { type: string, enum: [created, updated, submit, return, approve, reopen] }
+        actor_id: { type: string, format: uuid }
+        reason: { type: string }
+        snapshot: { $ref: '#/components/schemas/Decision' }
+        created_at: { type: string, format: date-time }
+  requestBodies:
+    Create:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [mode, reason, evidence_ref]
+            properties:
+              mode: { $ref: '#/components/schemas/Mode' }
+              reason: { type: string, minLength: 10, maxLength: 1000 }
+              evidence_ref: { type: string, minLength: 1, maxLength: 200 }
+    Action:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version]
+            properties:
+              version: { type: integer, minimum: 1 }
+              reason: { type: string, maxLength: 0 }
+    ReasonedAction:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version, reason]
+            properties:
+              version: { type: integer, minimum: 1 }
+              reason: { type: string, minLength: 10, maxLength: 1000 }
+  responses:
+    Decision:
+      description: Decision after mutation
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item]
+            properties:
+              item: { $ref: '#/components/schemas/Decision' }
+    Error:
+      description: Invalid, unauthorized, conflicting, or unavailable; no mutation on error.

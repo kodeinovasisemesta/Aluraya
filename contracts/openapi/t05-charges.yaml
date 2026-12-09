@@ -1,0 +1,1133 @@
+openapi: 3.1.0
+info:
+  title: Aluraya T05 charges and Finance pending intents
+  version: 0.5.0
+  description: Exact finite IDR numeric(20,4) strings and whole-IDR final
+    allocation, immutable ledger evidence and native_pending accounting intent
+    baseline. Public HTTP charge creation is synthetic development/test only.
+    Real performed/dispensed/occupied/completed consumers use the Revenue API in
+    their actual SQL transaction after proving execution and authority. No
+    clinical encounter, invoice, payment, claim submission, complete GL or
+    external delivery is implemented. Account/policy acceptance remains with the
+    hospital's process owner.
+servers:
+  - url: http://localhost:8080
+    description: Go API; Next replaces /api/v1/ with /api/backend/.
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/revenue/charges:
+    get:
+      summary: Read immutable charge and reversal ledger
+      description: Scope derives from authenticated facility. patient_id optionally
+        matches original OR captured canonical patient. kind filters
+        charge/reversal. All patient-snapshot reads are audited.
+      x-required-permission: revenue.read
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+        - name: patient_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: kind
+          in: query
+          required: false
+          schema:
+            enum:
+              - charge
+              - reversal
+      responses:
+        "200":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Charge"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                  - limit
+                  - offset
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+  "/api/v1/revenue/charges/{id}":
+    get:
+      summary: Read charge, linked reversal and active projection
+      description: active is a derived state. Immutable ledger rows do not have an
+        editable status. Patient snapshot contains minimum billing identity,
+        excluding NIK, contacts and family/evidence data.
+      x-required-permission: revenue.read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Charge"
+                  reversal:
+                    anyOf:
+                      - $ref: "#/components/schemas/Charge"
+                      - type: "null"
+                  active:
+                    type: boolean
+                required:
+                  - item
+                  - reversal
+                  - active
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+  /api/v1/revenue/charges/test:
+    post:
+      summary: Capture an explicitly synthetic development event
+      description: Enabled only in development/test. source_domain must be
+        development.manual and synthetic true. No money is accepted from the
+        client; immutable server quote must be unexpired on first capture. Event
+        kind must match quoted service kind. Ordered/medication-administration
+        events are rejected. Same stable source/revision+same payload returns
+        HTTP200 and the original charge, even after expiry/reversal; changed
+        payload conflicts. One active charge per facility/source domain/source
+        key/event kind/component across all revisions. No real clinical
+        execution is asserted.
+      x-required-permission: revenue.charge.test
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact source-payload replay; no new charge, reference-use or
+            posting intent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Charge"
+                  replayed:
+                    type: boolean
+                required:
+                  - item
+                  - replayed
+                additionalProperties: false
+        "201":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Charge"
+                  replayed:
+                    type: boolean
+                required:
+                  - item
+                  - replayed
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaptureInput"
+  "/api/v1/revenue/charges/{id}/reverse":
+    post:
+      summary: Create full immutable reversal
+      description: One authorized administrator confirms impact and reason; this is
+        not a separate review proposal. Reversal is exactly negative original
+        quantity and amounts, with original tariff/payer/patient snapshots and
+        Finance account mapping. No repricing, delete, stock return, refund or
+        clinical cancellation. Same reversal key/reason replays HTTP200; changed
+        payload or second reversal conflicts. Rebill requires a higher
+        source_revision after full reversal.
+      x-required-permission: revenue.charge.reverse
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exact reversal replay.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Charge"
+                  replayed:
+                    type: boolean
+                required:
+                  - item
+                  - replayed
+                additionalProperties: false
+        "201":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Charge"
+                  replayed:
+                    type: boolean
+                required:
+                  - item
+                  - replayed
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReverseInput"
+  /api/v1/finance/mappings:
+    get:
+      summary: List versioned account mappings
+      description: q searches code/name within facility; mappings are account-code
+        configuration, not an approved full chart of accounts.
+      x-required-permission: finance.read
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Mapping"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                  - limit
+                  - offset
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Create draft pending-intent account mapping
+      description: Three account codes must be distinct. effective_at defaults to now.
+        Existing code uses revisions rather than overwrite.
+      x-required-permission: finance.write
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Mapping"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MappingInput"
+  "/api/v1/finance/mappings/{id}":
+    get:
+      summary: Read scoped account mapping
+      description: ""
+      x-required-permission: finance.read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Mapping"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      summary: Edit draft account mapping
+      description: Code/lineage/revision are immutable. Only draft with matching version.
+      x-required-permission: finance.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Mapping"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MappingPatch"
+  "/api/v1/finance/mappings/{id}/submit":
+    post:
+      summary: submit account mapping
+      description: draft→submitted→active. Reviewer differs from
+        creator/editor/submitter. Future-effective approval is rejected.
+        Activating a mapping retires the previous current-facility mapping
+        atomically. Revision creates a new draft while preserving historical
+        mapping snapshots.
+      x-required-permission: finance.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Mapping"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/api/v1/finance/mappings/{id}/approve":
+    post:
+      summary: approve account mapping
+      description: draft→submitted→active. Reviewer differs from
+        creator/editor/submitter. Future-effective approval is rejected.
+        Activating a mapping retires the previous current-facility mapping
+        atomically. Revision creates a new draft while preserving historical
+        mapping snapshots.
+      x-required-permission: finance.review
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Mapping"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/api/v1/finance/mappings/{id}/revisions":
+    post:
+      summary: revisions account mapping
+      description: draft→submitted→active. Reviewer differs from
+        creator/editor/submitter. Future-effective approval is rejected.
+        Activating a mapping retires the previous current-facility mapping
+        atomically. Revision creates a new draft while preserving historical
+        mapping snapshots.
+      x-required-permission: finance.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Mapping"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  /api/v1/finance/intents:
+    get:
+      summary: List balanced native-pending intents
+      description: No GL posting, confirmed revenue recognition, ERP dispatch,
+        settlement or payment occurs.
+      x-required-permission: finance.read
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+      responses:
+        "200":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Intent"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                  - limit
+                  - offset
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+  "/api/v1/finance/intents/{id}":
+    get:
+      summary: Read immutable balanced intent
+      description: For a charge, debit patient AR plus payer AR and credit unbilled
+        revenue. Reversal swaps DR/CR using original account mapping. Three
+        exact finite decimal-string lines must match balanced totals at the
+        persistence boundary.
+      x-required-permission: finance.read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Scoped private no-store response.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Intent"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: aluraya_session
+  schemas:
+    PriceSnapshot:
+      type: object
+      properties:
+        currency:
+          const: IDR
+        scale:
+          const: 4
+        policy:
+          type: string
+        quantity:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        unit_price:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        gross_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        discount_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        unrounded_net_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        rounding_adjustment:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        net_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        unrounded_payer_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        patient_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        payer_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        service_kind:
+          enum:
+            - procedure
+            - examination
+            - drug
+            - room
+            - support
+            - package
+        service_code:
+          type: string
+        tariff_snapshot:
+          type: object
+        contract_snapshot:
+          type: object
+        payer_snapshot:
+          type: object
+        package_snapshot:
+          type: object
+      required:
+        - currency
+        - scale
+        - quantity
+        - unit_price
+        - net_amount
+        - patient_amount
+        - payer_amount
+      additionalProperties: true
+    Charge:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        kind:
+          enum:
+            - charge
+            - reversal
+        quote_id:
+          type: string
+          format: uuid
+        source_domain:
+          type: string
+        source_key:
+          type: string
+        source_revision:
+          type: integer
+          minimum: 1
+        component_key:
+          type: string
+        event_kind:
+          enum:
+            - performed_procedure
+            - performed_examination
+            - dispensed_drug
+            - occupied_room
+            - completed_support
+            - completed_package
+        synthetic:
+          type: boolean
+        original_patient_id:
+          type: string
+          format: uuid
+        canonical_patient_id:
+          type: string
+          format: uuid
+        patient_snapshot:
+          type: object
+          properties:
+            original:
+              type: object
+            canonical:
+              type: object
+            resolution:
+              type: object
+          required:
+            - original
+            - canonical
+            - resolution
+          additionalProperties: true
+        price_snapshot:
+          $ref: "#/components/schemas/PriceSnapshot"
+        currency:
+          const: IDR
+        quantity:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        net_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        patient_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        payer_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        finance_intent_id:
+          type: string
+          format: uuid
+        reversal_of_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        reason:
+          type: string
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - kind
+        - quote_id
+        - source_domain
+        - source_key
+        - source_revision
+        - component_key
+        - event_kind
+        - synthetic
+        - original_patient_id
+        - canonical_patient_id
+        - patient_snapshot
+        - price_snapshot
+        - currency
+        - quantity
+        - net_amount
+        - patient_amount
+        - payer_amount
+        - finance_intent_id
+        - created_at
+      additionalProperties: true
+    CaptureInput:
+      type: object
+      properties:
+        quote_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        source_domain:
+          const: development.manual
+        source_key:
+          type: string
+          minLength: 8
+          maxLength: 128
+        source_revision:
+          type: integer
+          minimum: 1
+        component_key:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,63}$
+        event_kind:
+          enum:
+            - performed_procedure
+            - performed_examination
+            - dispensed_drug
+            - occupied_room
+            - completed_support
+            - completed_package
+        synthetic:
+          const: true
+      required:
+        - quote_id
+        - patient_id
+        - source_domain
+        - source_key
+        - source_revision
+        - component_key
+        - event_kind
+        - synthetic
+      additionalProperties: false
+    ReverseInput:
+      type: object
+      properties:
+        idempotency_key:
+          type: string
+          minLength: 8
+          maxLength: 128
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 2000
+      required:
+        - idempotency_key
+        - reason
+      additionalProperties: false
+    Mapping:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        lineage_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        patient_ar_account:
+          type: string
+        payer_ar_account:
+          type: string
+        unbilled_revenue_account:
+          type: string
+        effective_at:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          minimum: 1
+        version:
+          type: integer
+          minimum: 1
+        status:
+          enum:
+            - draft
+            - submitted
+            - active
+            - retired
+        created_by:
+          type: string
+          format: uuid
+        last_edited_by:
+          type: string
+          format: uuid
+        submitted_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        reviewed_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        reviewed_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - facility_id
+        - code
+        - name
+        - patient_ar_account
+        - payer_ar_account
+        - unbilled_revenue_account
+        - effective_at
+        - revision
+        - version
+        - status
+      additionalProperties: true
+    MappingInput:
+      type: object
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Za-z0-9_.-]{1,64}$
+        name:
+          type: string
+          minLength: 2
+          maxLength: 200
+        patient_ar_account:
+          type: string
+        payer_ar_account:
+          type: string
+        unbilled_revenue_account:
+          type: string
+        effective_at:
+          type: string
+          format: date-time
+      required:
+        - code
+        - name
+        - patient_ar_account
+        - payer_ar_account
+        - unbilled_revenue_account
+      additionalProperties: false
+    MappingPatch:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        patient_ar_account:
+          type: string
+        payer_ar_account:
+          type: string
+        unbilled_revenue_account:
+          type: string
+        effective_at:
+          type: string
+          format: date-time
+      required:
+        - version
+      additionalProperties: false
+    Version:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+      required:
+        - version
+      additionalProperties: false
+    Line:
+      type: object
+      properties:
+        account_code:
+          type: string
+        dimension:
+          enum:
+            - patient_ar
+            - payer_ar
+            - unbilled_revenue
+        dr:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        cr:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+      required:
+        - account_code
+        - dimension
+        - dr
+        - cr
+      additionalProperties: false
+    Intent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        source_key:
+          type: string
+        source_type:
+          enum:
+            - charge
+            - reversal
+        source_id:
+          type: string
+          format: uuid
+        currency:
+          const: IDR
+        status:
+          const: native_pending
+        patient_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        payer_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        net_amount:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        total_dr:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        total_cr:
+          type: string
+          pattern: ^-?[0-9]+\.[0-9]{4}$
+        mapping_id:
+          type: string
+          format: uuid
+        mapping_snapshot:
+          $ref: "#/components/schemas/Mapping"
+        money_snapshot:
+          $ref: "#/components/schemas/PriceSnapshot"
+        lines:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/Line"
+        reversal_of_intent_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        created_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - source_key
+        - source_type
+        - source_id
+        - status
+        - total_dr
+        - total_cr
+        - mapping_id
+        - mapping_snapshot
+        - money_snapshot
+        - lines
+        - created_at
+      additionalProperties: true
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+          required:
+            - message
+          additionalProperties: true
+      required:
+        - error
+      additionalProperties: false
+  responses:
+    Error:
+      description: 401 no session; 403 permission/MFA/CSRF/origin/environment; 404
+        scoped resource unavailable; 409 source/payload/state conflict, expired
+        quote or missing active mapping; 422 malformed strings, event or policy
+        input; 503 unavailable dependency/audit. No sensitive SQL or snapshots
+        in errors.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+x-internal-contract:
+  revenue: revenue/api.Recorder.Capture(ctx, actualTx, facilityID, CaptureInput,
+    actorID, requestID)
+  finance: finance/api.Recorder.RecordIntent(ctx, actualTx, Input)
+  requirements:
+    - Propagate every error to roll back caller data, MPI reference-use, source
+      projection, charge, intent and audit together.
+    - Use stable source key, component identity and monotonic execution revision
+      from the trusted source domain; do not invent new keys/components to
+      bypass active-source guards.
+    - MPI reference-use locks precede canonical resolution and minimum identity
+      snapshot; original/canonical IDs and historical snapshot remain immutable.
+    - Fixed package completion records one package charge and never generates
+      component charges automatically. Future care-package consumers must
+      reconcile fulfillment membership and suppress included-component billing;
+      T05 has no package-instance reconciliation.
+    - Native pending is balanced evidence only. Full chart, period control,
+      posting/revenue recognition and ERP delivery belong to T19.
+    - All raw SQL numeric amounts/quantity are checked finite; JSON DR/CR
+      strings are validated and summed to totals. No float/exponent/NaN monetary
+      parser input.

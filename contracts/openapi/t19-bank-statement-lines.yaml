@@ -1,0 +1,131 @@
+openapi: 3.0.3
+info:
+  title: Cash & Bank - bukti rekening koran manual
+  version: 0.1.0
+  description: >-
+    Baris rekening koran dicatat manual dan ditinjau; sumber belum diverifikasi oleh bank.
+    Pencocokan opsional satu banding satu ke kaitan digital aktif hanya pada rekening,
+    arah dan nominal yang sama. Tidak menghasilkan posting, transfer atau saldo resmi.
+paths:
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines:
+    parameters: [{$ref: '#/components/parameters/Account'}]
+    get:
+      summary: Daftar bukti rekening koran manual
+      parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}]
+      responses:
+        '200':
+          description: Baris termasuk draft, disetujui dan dicabut
+          content: {application/json: {schema: {type: object, required: [items, limit, offset], properties: {items: {type: array, items: {$ref: '#/components/schemas/Line'}}, limit: {type: integer}, offset: {type: integer}}}}}
+    post:
+      summary: Buat draft dengan kunci idempotensi
+      requestBody: {$ref: '#/components/requestBodies/Create'}
+      responses:
+        '201': {$ref: '#/components/responses/Line'}
+        '200': {$ref: '#/components/responses/Line'}
+        '409': {description: Referensi aktif atau sumber telah terpakai / tidak cocok}
+        '422': {description: Input tidak valid}
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}:
+    parameters: [{$ref: '#/components/parameters/Account'}, {$ref: '#/components/parameters/LineID'}]
+    get:
+      summary: Rincian bukti rekening koran
+      responses: {'200': {$ref: '#/components/responses/Line'}, '404': {description: Tidak ditemukan}}
+    patch:
+      summary: Ubah draft, referensi tetap
+      requestBody: {$ref: '#/components/requestBodies/Edit'}
+      responses: {'200': {$ref: '#/components/responses/Line'}, '409': {description: Versi atau sumber berubah}}
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/history:
+    parameters: [{$ref: '#/components/parameters/Account'}, {$ref: '#/components/parameters/LineID'}]
+    get:
+      summary: Histori baris dengan snapshot
+      parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}]
+      responses: {'200': {description: Histori per versi}}
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/submit:
+    parameters: [{$ref: '#/components/parameters/Account'}, {$ref: '#/components/parameters/LineID'}]
+    post:
+      summary: Ajukan draft
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses: {'200': {$ref: '#/components/responses/Line'}, '409': {description: Versi atau sumber berubah}}
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/approve:
+    parameters: [{$ref: '#/components/parameters/Account'}, {$ref: '#/components/parameters/LineID'}]
+    post:
+      summary: Reviewer independen menyetujui
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses: {'200': {$ref: '#/components/responses/Line'}, '403': {description: Reviewer tidak independen}, '409': {description: Versi atau sumber berubah}}
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/return:
+    parameters: [{$ref: '#/components/parameters/Account'}, {$ref: '#/components/parameters/LineID'}]
+    post:
+      summary: Reviewer mengembalikan dengan alasan
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses: {'200': {$ref: '#/components/responses/Line'}, '403': {description: Reviewer tidak independen}}
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/cancel:
+    parameters: [{$ref: '#/components/parameters/Account'}, {$ref: '#/components/parameters/LineID'}]
+    post:
+      summary: Petugas membatalkan draft dengan alasan
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses: {'200': {$ref: '#/components/responses/Line'}}
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/void:
+    parameters: [{$ref: '#/components/parameters/Account'}, {$ref: '#/components/parameters/LineID'}]
+    post:
+      summary: Reviewer independen berbeda dari penyetuju mencabut dengan alasan
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses: {'200': {$ref: '#/components/responses/Line'}, '403': {description: Reviewer tidak independen}}
+components:
+  parameters:
+    Account: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    LineID: {name: line_id, in: path, required: true, schema: {type: string, format: uuid}}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+    Offset: {name: offset, in: query, schema: {type: integer, minimum: 0}}
+  schemas:
+    Input:
+      type: object
+      required: [reference, booked_date, direction, amount, evidence_ref, binding_kind, binding_id]
+      properties:
+        reference: {type: string, pattern: '^[A-Za-z0-9_.-]{1,64}$'}
+        booked_date: {type: string, format: date}
+        direction: {type: string, enum: [in, out]}
+        amount: {type: string, pattern: '^(0|[1-9][0-9]{0,15})(\.[0-9]{1,4})?$'}
+        evidence_ref: {type: string, minLength: 10, maxLength: 1000}
+        binding_kind: {type: string, enum: [none, receipt, refund]}
+        binding_id: {type: string, description: UUID kaitan atau string kosong bila none}
+    Line:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        account_id: {type: string, format: uuid}
+        reference: {type: string}
+        booked_date: {type: string, format: date}
+        direction: {type: string, enum: [in, out]}
+        amount: {type: string}
+        evidence_ref: {type: string}
+        binding_kind: {type: string, enum: [none, receipt, refund]}
+        binding_id: {type: string, format: uuid, nullable: true}
+        status: {type: string, enum: [draft, submitted, approved, cancelled, voided]}
+        version: {type: integer, format: int64}
+        created_by: {type: string, format: uuid}
+        last_edited_by: {type: string, format: uuid}
+        submitted_by: {type: string, format: uuid, nullable: true}
+        reviewed_by: {type: string, format: uuid, nullable: true}
+        reviewed_at: {type: string, format: date-time, nullable: true}
+        voided_by: {type: string, format: uuid, nullable: true}
+        voided_at: {type: string, format: date-time, nullable: true}
+        decision_reason: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    Action:
+      type: object
+      required: [version, reason]
+      properties: {version: {type: integer, format: int64}, reason: {type: string, maxLength: 1000}}
+  requestBodies:
+    Create:
+      required: true
+      content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Input'}, {type: object, required: [request_key], properties: {request_key: {type: string, format: uuid}}}]}}}
+    Edit:
+      required: true
+      content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Input'}, {type: object, required: [version], properties: {version: {type: integer, format: int64}}}]}}}
+    Action:
+      required: true
+      content: {application/json: {schema: {$ref: '#/components/schemas/Action'}}}
+  responses:
+    Line:
+      description: Baris bukti manual
+      content: {application/json: {schema: {type: object, properties: {item: {$ref: '#/components/schemas/Line'}}}}}

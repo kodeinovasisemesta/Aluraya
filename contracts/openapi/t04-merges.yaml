@@ -1,0 +1,872 @@
+openapi: 3.1.0
+info:
+  title: Aluraya T04 MPI merge and recovery
+  version: 0.4.0
+  description: Administrator-only explicit MPI merge/recovery with configured MFA,
+    session cookie, trusted Origin and CSRF. Facility always derives from the
+    session. Before/after identity evidence is sensitive and access-controlled.
+    Proposals have no edit route, so maker evidence cannot be changed before
+    independent review. No encounter, portal grant or external verification is
+    implemented. Approved merge history stays approved after recovery; recovery
+    is a separate immutable decision.
+servers:
+  - url: http://localhost:8080
+    description: Go API. Next proxy maps /api/v1/ to /api/backend/.
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/mpi/merges:
+    get:
+      summary: List merges
+      description: patient_id selects source OR target within the authenticated
+        facility. History remains explicit and bounded.
+      x-required-permission: mpi.merge
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+          required: false
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+          required: false
+        - name: patient_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+          required: false
+        - name: status
+          in: query
+          schema:
+            enum:
+              - proposed
+              - approved
+              - rejected
+          required: false
+      responses:
+        "200":
+          description: Scoped success; private, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MergeProposal"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                  - limit
+                  - offset
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Propose explicit source to target identity merge
+      description: Both UUIDs must be distinct active patients in the same session
+        facility with matching versions. Known mother/infant pairs are rejected.
+        Name/NIK similarity never creates a merge automatically. Before
+        snapshots and hashes are frozen. Extending aliases beyond resolver's
+        32-patient bound is rejected.
+      x-required-permission: mpi.merge
+      parameters:
+        - name: Origin
+          in: header
+          schema:
+            type: string
+          required: true
+        - name: X-CSRF-Token
+          in: header
+          schema:
+            type: string
+          required: true
+      responses:
+        "201":
+          description: Scoped success; private, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/MergeProposal"
+                  impact:
+                    $ref: "#/components/schemas/Impact"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MergeInput"
+  "/api/v1/mpi/merges/{id}":
+    get:
+      summary: Read immutable merges evidence
+      description: Sensitive snapshots are authorized and read-audited. No PHI appears
+        in audit details or URLs beyond opaque IDs.
+      x-required-permission: mpi.merge
+      parameters:
+        - name: id
+          in: path
+          schema:
+            type: string
+            format: uuid
+          required: true
+      responses:
+        "200":
+          description: Scoped success; private, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/MergeProposal"
+                  impact:
+                    $ref: "#/components/schemas/Impact"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+  "/api/v1/mpi/merges/{id}/approve":
+    post:
+      summary: approve merges proposal
+      description: Reviewer must differ from proposer. Version must match and state
+        must be proposed. Reject requires a decision_note of at least 10
+        characters. Ordered patient locks precede proposal locks.
+        Approved/rejected evidence is immutable; no PATCH or delete route
+        exists.
+      x-required-permission: mpi.merge
+      parameters:
+        - name: id
+          in: path
+          schema:
+            type: string
+            format: uuid
+          required: true
+        - name: Origin
+          in: header
+          schema:
+            type: string
+          required: true
+        - name: X-CSRF-Token
+          in: header
+          schema:
+            type: string
+          required: true
+      responses:
+        "200":
+          description: Scoped success; private, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/MergeProposal"
+                  impact:
+                    $ref: "#/components/schemas/Impact"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Decision"
+  "/api/v1/mpi/merges/{id}/reject":
+    post:
+      summary: reject merges proposal
+      description: Reviewer must differ from proposer. Version must match and state
+        must be proposed. Reject requires a decision_note of at least 10
+        characters. Ordered patient locks precede proposal locks.
+        Approved/rejected evidence is immutable; no PATCH or delete route
+        exists.
+      x-required-permission: mpi.merge
+      parameters:
+        - name: id
+          in: path
+          schema:
+            type: string
+            format: uuid
+          required: true
+        - name: Origin
+          in: header
+          schema:
+            type: string
+          required: true
+        - name: X-CSRF-Token
+          in: header
+          schema:
+            type: string
+          required: true
+      responses:
+        "200":
+          description: Scoped success; private, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/MergeProposal"
+                  impact:
+                    $ref: "#/components/schemas/Impact"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Decision"
+  /api/v1/mpi/recoveries:
+    get:
+      summary: List recoveries
+      description: patient_id selects source OR target within the authenticated
+        facility. History remains explicit and bounded.
+      x-required-permission: mpi.recover
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+          required: false
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+          required: false
+        - name: patient_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+          required: false
+        - name: status
+          in: query
+          schema:
+            enum:
+              - proposed
+              - approved
+              - rejected
+          required: false
+      responses:
+        "200":
+          description: Scoped success; private, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RecoveryProposal"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                  - limit
+                  - offset
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+  "/api/v1/mpi/recoveries/{id}":
+    get:
+      summary: Read immutable recoveries evidence
+      description: Sensitive snapshots are authorized and read-audited. No PHI appears
+        in audit details or URLs beyond opaque IDs.
+      x-required-permission: mpi.recover
+      parameters:
+        - name: id
+          in: path
+          schema:
+            type: string
+            format: uuid
+          required: true
+      responses:
+        "200":
+          description: Scoped success; private, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/RecoveryProposal"
+                  impact:
+                    $ref: "#/components/schemas/Impact"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+  "/api/v1/mpi/recoveries/{id}/approve":
+    post:
+      summary: approve recoveries proposal
+      description: Reviewer must differ from proposer. Version must match and state
+        must be proposed. Reject requires a decision_note of at least 10
+        characters. Ordered patient locks precede proposal locks.
+        Approved/rejected evidence is immutable; no PATCH or delete route
+        exists.
+      x-required-permission: mpi.recover
+      parameters:
+        - name: id
+          in: path
+          schema:
+            type: string
+            format: uuid
+          required: true
+        - name: Origin
+          in: header
+          schema:
+            type: string
+          required: true
+        - name: X-CSRF-Token
+          in: header
+          schema:
+            type: string
+          required: true
+      responses:
+        "200":
+          description: Scoped success; private, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/RecoveryProposal"
+                  impact:
+                    $ref: "#/components/schemas/Impact"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Decision"
+  "/api/v1/mpi/recoveries/{id}/reject":
+    post:
+      summary: reject recoveries proposal
+      description: Reviewer must differ from proposer. Version must match and state
+        must be proposed. Reject requires a decision_note of at least 10
+        characters. Ordered patient locks precede proposal locks.
+        Approved/rejected evidence is immutable; no PATCH or delete route
+        exists.
+      x-required-permission: mpi.recover
+      parameters:
+        - name: id
+          in: path
+          schema:
+            type: string
+            format: uuid
+          required: true
+        - name: Origin
+          in: header
+          schema:
+            type: string
+          required: true
+        - name: X-CSRF-Token
+          in: header
+          schema:
+            type: string
+          required: true
+      responses:
+        "200":
+          description: Scoped success; private, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/RecoveryProposal"
+                  impact:
+                    $ref: "#/components/schemas/Impact"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Decision"
+  "/api/v1/mpi/merges/{id}/recoveries":
+    post:
+      summary: Request controlled recovery of an approved merge
+      description: Requires unchanged exact post-merge versions, matching hydrated
+        fingerprints, source still pointing directly to active target, no later
+        dependent merge and no downstream reference-use at/after the merge's
+        recorded patient versions. Gates repeat at approval. Refusal requires
+        manual records-management review; no force flag exists. Source and
+        target versions advance without rewriting demographics, identifier
+        ownership or clinical rows.
+      x-required-permission: mpi.recover
+      parameters:
+        - name: id
+          in: path
+          schema:
+            type: string
+            format: uuid
+          required: true
+        - name: Origin
+          in: header
+          schema:
+            type: string
+          required: true
+        - name: X-CSRF-Token
+          in: header
+          schema:
+            type: string
+          required: true
+      responses:
+        "201":
+          description: Scoped success; private, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/RecoveryProposal"
+                  impact:
+                    $ref: "#/components/schemas/Impact"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecoveryInput"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: aluraya_session
+  schemas:
+    PatientSnapshot:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        mrn:
+          type: string
+        name:
+          type: string
+        status:
+          enum:
+            - active
+            - merged
+        merged_into:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        version:
+          type: integer
+          minimum: 1
+        identifiers:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        related_people:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+      required:
+        - id
+        - facility_id
+        - mrn
+        - name
+        - status
+        - version
+      additionalProperties: true
+    MergeProposal:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+          format: uuid
+        source_version:
+          type: integer
+          minimum: 1
+        target_version:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 2000
+        evidence:
+          type: string
+          minLength: 10
+          maxLength: 4000
+        status:
+          enum:
+            - proposed
+            - approved
+            - rejected
+        proposed_by:
+          type: string
+          format: uuid
+        reviewed_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        reviewed_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        decision_note:
+          type: string
+        source_before:
+          $ref: "#/components/schemas/PatientSnapshot"
+        target_before:
+          $ref: "#/components/schemas/PatientSnapshot"
+        source_hash:
+          type: string
+        target_hash:
+          type: string
+        source_after:
+          anyOf:
+            - $ref: "#/components/schemas/PatientSnapshot"
+            - type: "null"
+        target_after:
+          anyOf:
+            - $ref: "#/components/schemas/PatientSnapshot"
+            - type: "null"
+        post_source_version:
+          anyOf:
+            - type: integer
+              minimum: 1
+            - type: "null"
+        post_target_version:
+          anyOf:
+            - type: integer
+              minimum: 1
+            - type: "null"
+        post_source_hash:
+          type: string
+        post_target_hash:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - facility_id
+        - source_id
+        - target_id
+        - source_version
+        - target_version
+        - reason
+        - evidence
+        - status
+        - proposed_by
+        - source_before
+        - target_before
+        - version
+        - created_at
+      additionalProperties: true
+    RecoveryProposal:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+          format: uuid
+        source_version:
+          type: integer
+          minimum: 1
+        target_version:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 2000
+        evidence:
+          type: string
+          minLength: 10
+          maxLength: 4000
+        status:
+          enum:
+            - proposed
+            - approved
+            - rejected
+        proposed_by:
+          type: string
+          format: uuid
+        reviewed_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        reviewed_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        decision_note:
+          type: string
+        source_before:
+          $ref: "#/components/schemas/PatientSnapshot"
+        target_before:
+          $ref: "#/components/schemas/PatientSnapshot"
+        source_hash:
+          type: string
+        target_hash:
+          type: string
+        source_after:
+          anyOf:
+            - $ref: "#/components/schemas/PatientSnapshot"
+            - type: "null"
+        target_after:
+          anyOf:
+            - $ref: "#/components/schemas/PatientSnapshot"
+            - type: "null"
+        post_source_version:
+          anyOf:
+            - type: integer
+              minimum: 1
+            - type: "null"
+        post_target_version:
+          anyOf:
+            - type: integer
+              minimum: 1
+            - type: "null"
+        post_source_hash:
+          type: string
+        post_target_hash:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        merge_id:
+          type: string
+          format: uuid
+      required:
+        - id
+        - merge_id
+        - source_id
+        - target_id
+        - source_version
+        - target_version
+        - status
+        - version
+      additionalProperties: true
+    MergeInput:
+      type: object
+      properties:
+        source_id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+          format: uuid
+        source_version:
+          type: integer
+          minimum: 1
+        target_version:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 2000
+        evidence:
+          type: string
+          minLength: 10
+          maxLength: 4000
+      required:
+        - source_id
+        - target_id
+        - source_version
+        - target_version
+        - reason
+        - evidence
+      additionalProperties: false
+    RecoveryInput:
+      type: object
+      properties:
+        source_version:
+          type: integer
+          minimum: 1
+        target_version:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 2000
+        evidence:
+          type: string
+          minLength: 10
+          maxLength: 4000
+      required:
+        - source_version
+        - target_version
+        - reason
+        - evidence
+      additionalProperties: false
+    Decision:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        decision_note:
+          type: string
+          maxLength: 2000
+          description: Required for rejection; at least 10 non-blank characters.
+      required:
+        - version
+      additionalProperties: false
+    Impact:
+      type: object
+      properties:
+        preserves_source_uuid:
+          const: true
+        preserves_source_mrn:
+          const: true
+        moves_identifiers:
+          const: false
+        rewrites_clinical_rows:
+          const: false
+        clinical_rows_present:
+          const: false
+      required:
+        - preserves_source_uuid
+        - preserves_source_mrn
+        - moves_identifiers
+        - rewrites_clinical_rows
+        - clinical_rows_present
+      additionalProperties: false
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+          required:
+            - code
+            - message
+          additionalProperties: false
+      required:
+        - error
+      additionalProperties: false
+  responses:
+    Error:
+      description: 401 missing/revoked session; 403 role/MFA/CSRF/origin/self-review;
+        404 object outside facility; 409 stale state, conflicting/duplicate
+        proposal, cycle/depth/unsafe recovery; 422 malformed or insufficient
+        evidence/mother-infant guard; 503 dependency/audit unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+x-internal-reference-contract:
+  interface: mpi/api.ReferenceRecorder
+  method: RecordReferenceUse(context.Context, *gorm.DB, facilityID,
+    originalPatientID, domain, objectKey string) error
+  requirements:
+    - Actual caller-owned SQL transaction is mandatory; hook and consuming
+      domain write must commit together.
+    - Resolve canonical, lock original/canonical by UUID order, re-resolve and
+      retry the whole transaction if the chain changed.
+    - Append original/canonical UUIDs and versions; retain original ID and
+      immutable identity snapshot in the consuming domain.
+    - objectKey identifies an immutable domain-object version. Retrying a key
+      is idempotent only for the same canonical/original identity versions;
+      after an MPI transition a new object-version key with a mutation/revision
+      identifier is required. Every hook error must abort the entire caller
+      transaction, including preceding domain and audit writes.
+    - Recovery is blocked by a group reference at or after merge postversions.
+      Version fencing avoids clock-skew or transaction-start timestamp bypass.
+    - Existing history is not rewritten; relationship evidence does not
+      establish consent, patient-care relationship or portal authorization.
+    - T04 has no clinical domain consumer; future consumers must use this hook.
+      Unregistered external references cannot be inferred by MPI and require
+      manual reconciliation.

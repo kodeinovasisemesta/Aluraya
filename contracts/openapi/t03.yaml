@@ -1,0 +1,2902 @@
+openapi: 3.1.0
+info:
+  title: Aluraya T03 API
+  version: 0.3.0
+  description: Implemented T03 operational master, people, catalogs/formulary,
+    governance and minimum Quality intake. Uses the platform cookie session,
+    exact trusted Origin, session CSRF token and mandatory configured admin MFA.
+    Every scope derives from session facility; clients cannot select another
+    facility. Mutation/audit writes are atomic. No MPI, clinical encounter,
+    prescription dispensing, stock movement, credential external verification,
+    BPJS or SATUSEHAT delivery is implemented here. Reference catalogs/fixtures
+    are synthetic and not licensed terminology distributions.
+servers:
+  - url: http://localhost:8080
+    description: Go API. Next proxy replaces /api/v1/ with /api/backend/.
+security:
+  - sessionCookie: []
+paths:
+  "/api/v1/master/organization/{kind}":
+    get:
+      summary: List Organization in authenticated facility
+      description: ""
+      x-required-permission: master.read
+      parameters:
+        - $ref: "#/components/parameters/Kind"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Query"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Organization"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Create Organization
+      description: "Create facility at authenticated facility ID. Non-facility
+        requires active parent in the same facility: unit/service
+        class→facility, room→unit, bed→room, warehouse→facility/unit. Optional
+        id is accepted only for the facility or the administrator's own
+        pre-existing IAM unit."
+      x-required-permission: master.write
+      parameters:
+        - $ref: "#/components/parameters/Kind"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Organization"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationCreate"
+  "/api/v1/master/organization/{kind}/{id}":
+    patch:
+      summary: Update Organization with optimistic version
+      description: Cannot deactivate a parent with active children. Kind, code and
+        parent are immutable.
+      x-required-permission: master.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Kind"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Organization"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationPatch"
+  /api/v1/master/catalogs:
+    get:
+      summary: List Catalog in authenticated facility
+      description: ""
+      x-required-permission: catalog.read
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Query"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Catalog"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Create Catalog
+      description: ""
+      x-required-permission: catalog.write
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Catalog"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogCreate"
+  "/api/v1/master/catalogs/{id}":
+    patch:
+      summary: Update Catalog with optimistic version
+      description: ""
+      x-required-permission: catalog.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Catalog"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogUpdate"
+  /api/v1/pharmacy/formulary:
+    get:
+      summary: List Formulary in authenticated facility
+      description: ""
+      x-required-permission: pharmacy.read
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Query"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Formulary"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Create Formulary
+      description: ""
+      x-required-permission: pharmacy.write
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Formulary"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FormularyCreate"
+  "/api/v1/pharmacy/formulary/{id}":
+    patch:
+      summary: Update Formulary with optimistic version
+      description: ""
+      x-required-permission: pharmacy.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Formulary"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FormularyUpdate"
+  "/api/v1/master/catalogs/{id}/submit":
+    post:
+      summary: submit Catalog revision
+      description: draft → review.
+      x-required-permission: catalog.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Catalog"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/api/v1/master/catalogs/{id}/approve":
+    post:
+      summary: approve Catalog revision
+      description: review → active. Reviewer differs from creator/editor. Previous
+        active version is retired atomically. Effective dates remain applicable
+        to downstream checks; active status alone does not establish current
+        validity.
+      x-required-permission: catalog.review
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Catalog"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/api/v1/master/catalogs/{id}/revise":
+    post:
+      summary: revise Catalog revision
+      description: Create new draft revision from active content without changing
+        original. Only one pending revision per lineage.
+      x-required-permission: catalog.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Catalog"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/api/v1/pharmacy/formulary/{id}/submit":
+    post:
+      summary: submit Formulary revision
+      description: draft → review.
+      x-required-permission: pharmacy.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Formulary"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/api/v1/pharmacy/formulary/{id}/approve":
+    post:
+      summary: approve Formulary revision
+      description: review → active. Reviewer differs from creator/editor. Previous
+        active version is retired atomically. Effective dates remain applicable
+        to downstream checks; active status alone does not establish current
+        validity.
+      x-required-permission: pharmacy.review
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Formulary"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/api/v1/pharmacy/formulary/{id}/revise":
+    post:
+      summary: revise Formulary revision
+      description: Create new draft revision from active content without changing
+        original. Only one pending revision per lineage.
+      x-required-permission: pharmacy.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Formulary"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  /api/v1/people/staff:
+    get:
+      summary: List Staff in authenticated facility
+      description: ""
+      x-required-permission: people.read
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Query"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Staff"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Create Staff
+      description: ""
+      x-required-permission: people.write
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Staff"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffCreate"
+  "/api/v1/people/staff/{id}":
+    patch:
+      summary: Update Staff with optimistic version
+      description: ""
+      x-required-permission: people.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Staff"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffPatch"
+  /api/v1/people/assignments:
+    get:
+      summary: List Assignment in authenticated facility
+      description: ""
+      x-required-permission: people.read
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Query"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Assignment"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Create Assignment
+      description: ""
+      x-required-permission: people.write
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Assignment"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignmentCreate"
+  "/api/v1/people/assignments/{id}":
+    patch:
+      summary: Update Assignment with optimistic version
+      description: ""
+      x-required-permission: people.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Assignment"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignmentPatch"
+  /api/v1/people/credentials:
+    get:
+      summary: List Credential in authenticated facility
+      description: ""
+      x-required-permission: people.read
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Query"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Credential"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Create Credential
+      description: ""
+      x-required-permission: people.write
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Credential"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CredentialCreate"
+  "/api/v1/people/credentials/{id}":
+    patch:
+      summary: Update Credential with optimistic version
+      description: ""
+      x-required-permission: people.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Credential"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CredentialPatch"
+  "/api/v1/people/credentials/{id}/submit":
+    post:
+      summary: submit Credential
+      description: Optimistic version required. Lifecycle
+        draft→submitted→approved/revoked. Reviewer differs from creator,
+        preparer and submitter. Revocation reason requires at least 10
+        characters. Privilege approval also validates currently valid approved
+        credential, interval coverage, active assignment, unit and clinical
+        action.
+      x-required-permission: people.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Credential"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewAction"
+  "/api/v1/people/credentials/{id}/approve":
+    post:
+      summary: approve Credential
+      description: Optimistic version required. Lifecycle
+        draft→submitted→approved/revoked. Reviewer differs from creator,
+        preparer and submitter. Revocation reason requires at least 10
+        characters. Privilege approval also validates currently valid approved
+        credential, interval coverage, active assignment, unit and clinical
+        action.
+      x-required-permission: people.review
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Credential"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewAction"
+  "/api/v1/people/credentials/{id}/revoke":
+    post:
+      summary: revoke Credential
+      description: Optimistic version required. Lifecycle
+        draft→submitted→approved/revoked. Reviewer differs from creator,
+        preparer and submitter. Revocation reason requires at least 10
+        characters. Privilege approval also validates currently valid approved
+        credential, interval coverage, active assignment, unit and clinical
+        action.
+      x-required-permission: people.review
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Credential"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewAction"
+  /api/v1/people/privileges:
+    get:
+      summary: List Privilege in authenticated facility
+      description: ""
+      x-required-permission: people.read
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Query"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Privilege"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Create Privilege
+      description: ""
+      x-required-permission: people.write
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Privilege"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrivilegeCreate"
+  "/api/v1/people/privileges/{id}":
+    patch:
+      summary: Update Privilege with optimistic version
+      description: ""
+      x-required-permission: people.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Privilege"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrivilegePatch"
+  "/api/v1/people/privileges/{id}/submit":
+    post:
+      summary: submit Privilege
+      description: Optimistic version required. Lifecycle
+        draft→submitted→approved/revoked. Reviewer differs from creator,
+        preparer and submitter. Revocation reason requires at least 10
+        characters. Privilege approval also validates currently valid approved
+        credential, interval coverage, active assignment, unit and clinical
+        action.
+      x-required-permission: people.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Privilege"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewAction"
+  "/api/v1/people/privileges/{id}/approve":
+    post:
+      summary: approve Privilege
+      description: Optimistic version required. Lifecycle
+        draft→submitted→approved/revoked. Reviewer differs from creator,
+        preparer and submitter. Revocation reason requires at least 10
+        characters. Privilege approval also validates currently valid approved
+        credential, interval coverage, active assignment, unit and clinical
+        action.
+      x-required-permission: people.review
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Privilege"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewAction"
+  "/api/v1/people/privileges/{id}/revoke":
+    post:
+      summary: revoke Privilege
+      description: Optimistic version required. Lifecycle
+        draft→submitted→approved/revoked. Reviewer differs from creator,
+        preparer and submitter. Revocation reason requires at least 10
+        characters. Privilege approval also validates currently valid approved
+        credential, interval coverage, active assignment, unit and clinical
+        action.
+      x-required-permission: people.review
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Privilege"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewAction"
+  /api/v1/people/privilege-check:
+    get:
+      summary: Check the authenticated user's currently valid clinical privilege
+      description: Checks linked active staff, assignment, approved and valid
+        credential, approved and valid privilege, active unit/action. This is
+        not patient-care relationship authorization;
+        patient_relationship_verified is always false.
+      x-required-permission: clinical.privilege.check
+      parameters:
+        - name: unit_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: action_code
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivilegeCheck"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/v1/governance/documents:
+    get:
+      summary: List Document in authenticated facility
+      description: ""
+      x-required-permission: governance.read
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Query"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Document"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Create Document
+      description: ""
+      x-required-permission: governance.write
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Document"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentCreate"
+  "/api/v1/governance/documents/{id}":
+    patch:
+      summary: Update Document with optimistic version
+      description: ""
+      x-required-permission: governance.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Document"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentPatch"
+    get:
+      summary: Read a scoped document version
+      description: Non-administrator readers see published versions only; unpublished
+        or foreign-facility IDs return 404.
+      x-required-permission: governance.read
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Document"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+  "/api/v1/governance/documents/{id}/submit":
+    post:
+      summary: submit document version
+      description: draft→submitted→approved→active→retired. Approved content is
+        immutable. Reviewer differs from creator, last editor and submitter.
+        Publish rejects future effective_at (422); no scheduler or false future
+        activation. Replacing an active version retires the predecessor in the
+        same transaction.
+      x-required-permission: governance.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Document"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/api/v1/governance/documents/{id}/approve":
+    post:
+      summary: approve document version
+      description: draft→submitted→approved→active→retired. Approved content is
+        immutable. Reviewer differs from creator, last editor and submitter.
+        Publish rejects future effective_at (422); no scheduler or false future
+        activation. Replacing an active version retires the predecessor in the
+        same transaction.
+      x-required-permission: governance.review
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Document"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/api/v1/governance/documents/{id}/publish":
+    post:
+      summary: publish document version
+      description: draft→submitted→approved→active→retired. Approved content is
+        immutable. Reviewer differs from creator, last editor and submitter.
+        Publish rejects future effective_at (422); no scheduler or false future
+        activation. Replacing an active version retires the predecessor in the
+        same transaction.
+      x-required-permission: governance.review
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Document"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/api/v1/governance/documents/{id}/retire":
+    post:
+      summary: retire document version
+      description: draft→submitted→approved→active→retired. Approved content is
+        immutable. Reviewer differs from creator, last editor and submitter.
+        Publish rejects future effective_at (422); no scheduler or false future
+        activation. Replacing an active version retires the predecessor in the
+        same transaction.
+      x-required-permission: governance.review
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Document"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/api/v1/governance/documents/{id}/revisions":
+    post:
+      summary: Create next draft without overwriting a published version
+      description: Source must be active/retired and version must match. One pending
+        draft/submitted/approved version per stream. Type/code remain unchanged.
+      x-required-permission: governance.write
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Document"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentRevision"
+  "/api/v1/governance/documents/{id}/snapshot":
+    get:
+      summary: Get immutable published content and its SHA256
+      description: Only published versions. Hash is verified on each read. Projection
+        excludes mutable lifecycle metadata. Evidence identifies document
+        content; it is not a signed clinical record or TTE.
+      x-required-permission: governance.read
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snapshot"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/v1/quality/cases:
+    get:
+      summary: List Quality intake cases
+      description: Administrators see current-facility cases. Clinicians see their own
+        reports only. q searches title.
+      x-required-permission: quality.read
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Query"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Case"
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                required:
+                  - items
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Report an incident or complaint
+      description: Active unit in current facility is required. occurred_at cannot
+        exceed current time by more than five minutes. No patient ID field or
+        full investigation/CAPA workflow in T03.
+      x-required-permission: quality.report
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Case"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseCreate"
+  "/api/v1/quality/cases/{id}/assign":
+    post:
+      summary: Assign active current-facility IAM user as PIC
+      description: Closed cases cannot be assigned. Admin authority, valid active IAM
+        user and matching version are required.
+      x-required-permission: quality.manage
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Case"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseAssign"
+  "/api/v1/quality/cases/{id}":
+    patch:
+      summary: Open or close a Quality intake case
+      description: Intake administrative state only; does not certify investigation,
+        clinical review or resolution.
+      x-required-permission: quality.manage
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: "Successful scoped response. Cache-Control: private, no-store."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/Case"
+                required:
+                  - item
+                additionalProperties: false
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CasePatch"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: aluraya_session
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Kind:
+      name: kind
+      in: path
+      required: true
+      schema:
+        enum:
+          - facilities
+          - units
+          - rooms
+          - beds
+          - warehouses
+          - service-classes
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 100000
+        default: 0
+    Query:
+      name: q
+      in: query
+      schema:
+        type: string
+        maxLength: 100
+      description: Case-insensitive title/name or code search, scoped to the
+        authenticated facility.
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Exact configured trusted origin.
+    CSRF:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Session-bound token returned by auth/login or auth/me.
+  schemas:
+    OrganizationCreate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        parent_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        attributes:
+          type: object
+          additionalProperties: true
+      required:
+        - code
+        - name
+      additionalProperties: false
+    OrganizationPatch:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        active:
+          type: boolean
+        attributes:
+          type: object
+          additionalProperties: true
+      required:
+        - version
+      additionalProperties: false
+    CatalogCreate:
+      type: object
+      properties:
+        kind:
+          enum:
+            - diagnosis
+            - procedure
+            - examination
+            - unit
+        code:
+          type: string
+        name:
+          type: string
+        code_system:
+          type: string
+        code_version:
+          type: string
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          anyOf:
+            - type: string
+              format: date
+            - type: "null"
+        mapping:
+          type: object
+          additionalProperties: true
+      required:
+        - kind
+        - code
+        - name
+        - code_system
+        - code_version
+        - effective_from
+      additionalProperties: false
+    FormularyCreate:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        code_system:
+          type: string
+        code_version:
+          type: string
+        dosage_form:
+          type: string
+        strength:
+          type: string
+        base_unit:
+          type: string
+        dispense_unit:
+          type: string
+        conversion_factor:
+          type: string
+          pattern: ^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,6})?$
+          description: Positive exact decimal. Zero is rejected; no float conversion.
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          anyOf:
+            - type: string
+              format: date
+            - type: "null"
+        mapping:
+          type: object
+          additionalProperties: true
+      required:
+        - code
+        - name
+        - code_system
+        - code_version
+        - dosage_form
+        - strength
+        - base_unit
+        - dispense_unit
+        - conversion_factor
+        - effective_from
+      additionalProperties: false
+    StaffCreate:
+      type: object
+      properties:
+        employee_code:
+          type: string
+        name:
+          type: string
+        profession:
+          enum:
+            - doctor
+            - nurse
+            - midwife
+            - pharmacist
+            - allied_health
+            - administrative
+        user_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        active:
+          type: boolean
+          default: true
+      required:
+        - employee_code
+        - name
+        - profession
+      additionalProperties: false
+    AssignmentCreate:
+      type: object
+      properties:
+        staff_id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        effective_from:
+          type: string
+          format: date-time
+        effective_until:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        active:
+          type: boolean
+          default: true
+      required:
+        - staff_id
+        - unit_id
+        - effective_from
+      additionalProperties: false
+    CredentialCreate:
+      type: object
+      properties:
+        staff_id:
+          type: string
+          format: uuid
+        document_type:
+          type: string
+        number:
+          type: string
+        issuer:
+          type: string
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+        supersedes_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+      required:
+        - staff_id
+        - document_type
+        - number
+        - issuer
+        - valid_from
+        - valid_until
+      additionalProperties: false
+    PrivilegeCreate:
+      type: object
+      properties:
+        staff_id:
+          type: string
+          format: uuid
+        credential_id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        action_code:
+          type: string
+        effective_from:
+          type: string
+          format: date-time
+        effective_until:
+          type: string
+          format: date-time
+        supersedes_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+      required:
+        - staff_id
+        - credential_id
+        - unit_id
+        - action_code
+        - effective_from
+        - effective_until
+      additionalProperties: false
+    DocumentCreate:
+      type: object
+      properties:
+        type:
+          enum:
+            - clinical_template
+            - configuration
+            - sop
+        code:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$
+        title:
+          type: string
+          minLength: 2
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 32768
+          description: Plain text, or serialized valid JSON according to content_type.
+        content_type:
+          enum:
+            - text/plain
+            - application/json
+          default: text/plain
+        effective_at:
+          type: string
+          format: date-time
+      required:
+        - type
+        - code
+        - title
+        - body
+      additionalProperties: false
+    CaseCreate:
+      type: object
+      properties:
+        type:
+          enum:
+            - incident
+            - complaint
+        title:
+          type: string
+          minLength: 3
+          maxLength: 200
+        description:
+          type: string
+          minLength: 5
+          maxLength: 10000
+        unit_id:
+          type: string
+          format: uuid
+        occurred_at:
+          type: string
+          format: date-time
+        priority:
+          enum:
+            - low
+            - normal
+            - high
+      required:
+        - type
+        - title
+        - description
+        - unit_id
+        - occurred_at
+        - priority
+      additionalProperties: false
+    Version:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+      required:
+        - version
+      additionalProperties: false
+    ReviewAction:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+      required:
+        - version
+      additionalProperties: false
+    CatalogUpdate:
+      type: object
+      properties:
+        kind:
+          enum:
+            - diagnosis
+            - procedure
+            - examination
+            - unit
+        code:
+          type: string
+        name:
+          type: string
+        code_system:
+          type: string
+        code_version:
+          type: string
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          anyOf:
+            - type: string
+              format: date
+            - type: "null"
+        mapping:
+          type: object
+          additionalProperties: true
+        version:
+          type: integer
+          minimum: 1
+      required:
+        - kind
+        - code
+        - name
+        - code_system
+        - code_version
+        - effective_from
+        - version
+      additionalProperties: false
+    FormularyUpdate:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        code_system:
+          type: string
+        code_version:
+          type: string
+        dosage_form:
+          type: string
+        strength:
+          type: string
+        base_unit:
+          type: string
+        dispense_unit:
+          type: string
+        conversion_factor:
+          type: string
+          pattern: ^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,6})?$
+          description: Positive exact decimal. Zero is rejected; no float conversion.
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          anyOf:
+            - type: string
+              format: date
+            - type: "null"
+        mapping:
+          type: object
+          additionalProperties: true
+        version:
+          type: integer
+          minimum: 1
+      required:
+        - code
+        - name
+        - code_system
+        - code_version
+        - dosage_form
+        - strength
+        - base_unit
+        - dispense_unit
+        - conversion_factor
+        - effective_from
+        - version
+      additionalProperties: false
+    StaffPatch:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        profession:
+          enum:
+            - doctor
+            - nurse
+            - midwife
+            - pharmacist
+            - allied_health
+            - administrative
+        user_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        active:
+          type: boolean
+      required:
+        - version
+      additionalProperties: false
+    AssignmentPatch:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        effective_from:
+          type: string
+          format: date-time
+        effective_until:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        active:
+          type: boolean
+      required:
+        - version
+      additionalProperties: false
+    CredentialPatch:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        document_type:
+          type: string
+        number:
+          type: string
+        issuer:
+          type: string
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+      required:
+        - version
+      additionalProperties: false
+    PrivilegePatch:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        credential_id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        action_code:
+          type: string
+        effective_from:
+          type: string
+          format: date-time
+        effective_until:
+          type: string
+          format: date-time
+      required:
+        - version
+      additionalProperties: false
+    DocumentPatch:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          minLength: 2
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 32768
+          description: Plain text, or serialized valid JSON according to content_type.
+        content_type:
+          enum:
+            - text/plain
+            - application/json
+          default: text/plain
+        effective_at:
+          type: string
+          format: date-time
+      required:
+        - version
+      additionalProperties: false
+    DocumentRevision:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          minLength: 2
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 32768
+          description: Plain text, or serialized valid JSON according to content_type.
+      required:
+        - version
+      additionalProperties: false
+    CaseAssign:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        assigned_to:
+          type: string
+          format: uuid
+      required:
+        - version
+        - assigned_to
+      additionalProperties: false
+    CasePatch:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        status:
+          enum:
+            - open
+            - closed
+      required:
+        - version
+        - status
+      additionalProperties: false
+    Organization:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        parent_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        attributes:
+          type: object
+          additionalProperties: true
+        kind:
+          enum:
+            - facility
+            - unit
+            - room
+            - bed
+            - warehouse
+            - service_class
+        active:
+          type: boolean
+      required:
+        - id
+        - facility_id
+        - kind
+        - code
+        - name
+        - active
+        - version
+      additionalProperties: true
+    Catalog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+        kind:
+          enum:
+            - diagnosis
+            - procedure
+            - examination
+            - unit
+        code:
+          type: string
+        name:
+          type: string
+        code_system:
+          type: string
+        code_version:
+          type: string
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          anyOf:
+            - type: string
+              format: date
+            - type: "null"
+        mapping:
+          type: object
+          additionalProperties: true
+        lineage_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        status:
+          enum:
+            - draft
+            - review
+            - active
+            - retired
+        reviewed_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        updated_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+      required:
+        - id
+        - facility_id
+        - code
+        - name
+        - status
+        - revision
+        - version
+      additionalProperties: true
+    Formulary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        code_system:
+          type: string
+        code_version:
+          type: string
+        dosage_form:
+          type: string
+        strength:
+          type: string
+        base_unit:
+          type: string
+        dispense_unit:
+          type: string
+        conversion_factor:
+          type: string
+          pattern: ^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,6})?$
+          description: Positive exact decimal. Zero is rejected; no float conversion.
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          anyOf:
+            - type: string
+              format: date
+            - type: "null"
+        mapping:
+          type: object
+          additionalProperties: true
+        lineage_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        status:
+          enum:
+            - draft
+            - review
+            - active
+            - retired
+        reviewed_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        updated_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+      required:
+        - id
+        - facility_id
+        - code
+        - name
+        - status
+        - revision
+        - version
+      additionalProperties: true
+    Staff:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+        employee_code:
+          type: string
+        name:
+          type: string
+        profession:
+          enum:
+            - doctor
+            - nurse
+            - midwife
+            - pharmacist
+            - allied_health
+            - administrative
+        user_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        active:
+          type: boolean
+          default: true
+        updated_by:
+          type: string
+          format: uuid
+      required:
+        - id
+        - facility_id
+        - employee_code
+        - name
+        - profession
+        - active
+        - version
+      additionalProperties: true
+    Assignment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+        staff_id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        effective_from:
+          type: string
+          format: date-time
+        effective_until:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        active:
+          type: boolean
+          default: true
+        updated_by:
+          type: string
+          format: uuid
+      required:
+        - id
+        - facility_id
+        - staff_id
+        - unit_id
+        - effective_from
+        - active
+        - version
+      additionalProperties: true
+    Credential:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+        status:
+          enum:
+            - draft
+            - submitted
+            - approved
+            - revoked
+        supersedes_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        prepared_by:
+          type: string
+          format: uuid
+        submitted_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        reviewed_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        reviewed_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        revoked_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        revoked_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        review_note:
+          type: string
+        staff_id:
+          type: string
+          format: uuid
+        document_type:
+          type: string
+        number:
+          type: string
+        issuer:
+          type: string
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+      required:
+        - id
+        - staff_id
+        - status
+        - version
+        - valid_from
+        - valid_until
+      additionalProperties: true
+    Privilege:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+        status:
+          enum:
+            - draft
+            - submitted
+            - approved
+            - revoked
+        supersedes_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        prepared_by:
+          type: string
+          format: uuid
+        submitted_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        reviewed_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        reviewed_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        revoked_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        revoked_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        review_note:
+          type: string
+        staff_id:
+          type: string
+          format: uuid
+        credential_id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        action_code:
+          type: string
+        effective_from:
+          type: string
+          format: date-time
+        effective_until:
+          type: string
+          format: date-time
+      required:
+        - id
+        - staff_id
+        - credential_id
+        - unit_id
+        - action_code
+        - status
+        - version
+      additionalProperties: true
+    Document:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+        type:
+          enum:
+            - clinical_template
+            - configuration
+            - sop
+        code:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$
+        title:
+          type: string
+          minLength: 2
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 32768
+          description: Plain text, or serialized valid JSON according to content_type.
+        content_type:
+          enum:
+            - text/plain
+            - application/json
+          default: text/plain
+        effective_at:
+          type: string
+          format: date-time
+        stream_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        status:
+          enum:
+            - draft
+            - submitted
+            - approved
+            - active
+            - retired
+        last_edited_by:
+          type: string
+          format: uuid
+        submitted_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        reviewed_by:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        reviewed_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        published_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        retired_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        content_hash:
+          type: string
+      required:
+        - id
+        - stream_id
+        - facility_id
+        - type
+        - code
+        - title
+        - body
+        - content_type
+        - revision
+        - version
+        - status
+        - effective_at
+        - created_by
+        - last_edited_by
+      additionalProperties: true
+    Snapshot:
+      type: object
+      properties:
+        item:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            stream_id:
+              type: string
+              format: uuid
+            type:
+              enum:
+                - clinical_template
+                - configuration
+                - sop
+            code:
+              type: string
+            title:
+              type: string
+            body:
+              type: string
+            content_type:
+              enum:
+                - text/plain
+                - application/json
+              default: text/plain
+            revision:
+              type: integer
+              minimum: 1
+            effective_at:
+              type: string
+              format: date-time
+            content_hash:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+          required:
+            - id
+            - stream_id
+            - type
+            - code
+            - title
+            - body
+            - content_type
+            - revision
+            - effective_at
+            - content_hash
+          additionalProperties: false
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        immutable:
+          const: true
+      required:
+        - item
+        - sha256
+        - immutable
+      additionalProperties: false
+    Case:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+        type:
+          enum:
+            - incident
+            - complaint
+        title:
+          type: string
+          minLength: 3
+          maxLength: 200
+        description:
+          type: string
+          minLength: 5
+          maxLength: 10000
+        unit_id:
+          type: string
+          format: uuid
+        occurred_at:
+          type: string
+          format: date-time
+        priority:
+          enum:
+            - low
+            - normal
+            - high
+        reported_by:
+          type: string
+          format: uuid
+        assigned_to:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        status:
+          enum:
+            - open
+            - assigned
+            - closed
+      required:
+        - id
+        - facility_id
+        - unit_id
+        - type
+        - title
+        - description
+        - priority
+        - occurred_at
+        - reported_by
+        - status
+        - version
+      additionalProperties: true
+    PrivilegeCheck:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        reasons:
+          type: array
+          items:
+            type: string
+        clinical_privilege_verified:
+          type: boolean
+        patient_relationship_verified:
+          const: false
+        staff_id:
+          type: string
+          format: uuid
+        checked_at:
+          type: string
+          format: date-time
+      required:
+        - allowed
+        - reasons
+        - clinical_privilege_verified
+        - patient_relationship_verified
+        - checked_at
+      additionalProperties: true
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+          required:
+            - message
+          additionalProperties: true
+      required:
+        - error
+      additionalProperties: true
+  responses:
+    Error:
+      description: "401 missing/revoked session; 403
+        permission/MFA/CSRF/origin/maker-checker; 404 unavailable scoped object;
+        409 stale version/lifecycle/duplicate/dependency; 422 invalid
+        input/reference; 503 unavailable dependency/integrity failure. Response
+        has Cache-Control: private, no-store."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"

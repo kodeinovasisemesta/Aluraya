@@ -1,0 +1,16 @@
+{
+  "name": "aluraya",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["apps/web"],
+  "engines": { "node": ">=24 <25" },
+  "packageManager": "npm@11.12.1",
+  "scripts": {
+    "web:dev": "npm run dev --workspace @aluraya/web",
+    "web:build": "npm run build --workspace @aluraya/web",
+    "web:start": "npm run start --workspace @aluraya/web",
+    "web:lint": "npm run lint --workspace @aluraya/web",
+    "web:typecheck": "npm run typecheck --workspace @aluraya/web",
+    "web:test": "npm run test --workspace @aluraya/web"
+  }
+}

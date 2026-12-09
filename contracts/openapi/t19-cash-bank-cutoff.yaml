@@ -1,0 +1,156 @@
+openapi: 3.0.3
+info:
+  title: Cash & Bank - cutoff saldo awal kas dan bank
+  version: 0.1.0
+  description: Persetujuan cutoff eksplisit kas atau bank tanpa saldo, posting atau asumsi bahwa transaksi sebelumnya sudah tercakup saldo awal. Waktu kejadian digital bersumber dari provider dan tidak membuktikan dana masuk rekening koran.
+paths:
+  /api/v1/finance/cash-bank-accounts/{id}/cutoff:
+    parameters:
+      - $ref: '#/components/parameters/Account'
+    get:
+      summary: Cutoff dalam proses atau disetujui; null bila tidak ada
+      responses:
+        '200':
+          description: Cutoff saat ini
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item: {allOf: [{$ref: '#/components/schemas/Cutoff'}], nullable: true}
+    post:
+      summary: Buat draft cutoff pada master kas atau bank aktif
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cutoff_at, evidence_ref, request_key]
+              additionalProperties: false
+              properties:
+                cutoff_at: {type: string, format: date-time, description: 'RFC3339 dengan zona, maksimum presisi mikrodetik. Tanggal WIB harus sama dengan opening_date.'}
+                evidence_ref: {type: string, minLength: 10, maxLength: 1000}
+                request_key: {type: string, format: uuid}
+      responses:
+        '201': {description: Draft dibuat}
+        '200': {description: Replay permintaan yang sama}
+        '409': {description: Konflik status atau idempotensi}
+        '422': {description: Input tidak valid}
+    patch:
+      summary: Ubah draft dengan versi terakhir
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, cutoff_at, evidence_ref]
+              additionalProperties: false
+              properties:
+                version: {type: integer, format: int64}
+                cutoff_at: {type: string, format: date-time}
+                evidence_ref: {type: string, minLength: 10, maxLength: 1000}
+      responses:
+        '200': {description: Draft diperbarui}
+        '409': {description: Status atau versi berubah}
+        '422': {description: Input tidak valid}
+  /api/v1/finance/cash-bank-accounts/{id}/cutoff/history:
+    get:
+      summary: Histori semua usulan termasuk pembatalan
+      parameters:
+        - $ref: '#/components/parameters/Account'
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: offset, in: query, schema: {type: integer}}
+      responses:
+        '200': {description: Histori berhalaman}
+  /api/v1/finance/cash-bank-accounts/{id}/cutoff/submit:
+    post:
+      summary: Ajukan draft untuk review independen
+      parameters: [{$ref: '#/components/parameters/Account'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses: {'200': {description: Diajukan}, '409': {description: Status atau versi berubah}}
+  /api/v1/finance/cash-bank-accounts/{id}/cutoff/approve:
+    post:
+      summary: Setujui oleh reviewer berbeda
+      parameters: [{$ref: '#/components/parameters/Account'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses: {'200': {description: Disetujui}, '403': {description: Reviewer tidak independen}, '409': {description: Status atau versi berubah}}
+  /api/v1/finance/cash-bank-accounts/{id}/cutoff/return:
+    post:
+      summary: Kembalikan untuk perbaikan dengan alasan
+      parameters: [{$ref: '#/components/parameters/Account'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses: {'200': {description: Dikembalikan}, '403': {description: Reviewer tidak independen}}
+  /api/v1/finance/cash-bank-accounts/{id}/cutoff/cancel:
+    post:
+      summary: Batalkan draft dengan alasan
+      parameters: [{$ref: '#/components/parameters/Account'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses: {'200': {description: Dibatalkan}, '409': {description: Status atau versi berubah}}
+  /api/v1/finance/cash-bank-accounts/{id}/activity:
+    get:
+      summary: Aktivitas tertaut parsial dengan klasifikasi terhadap cutoff disetujui
+      parameters:
+        - $ref: '#/components/parameters/Account'
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: offset, in: query, schema: {type: integer}}
+      responses:
+        '200':
+          description: Satu snapshot berisi cutoff dan aktivitas; klasifikasi null bila belum disetujui. Waktu tepat cutoff termasuk at_or_after.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, cutoff, limit, offset]
+                properties:
+                  cutoff:
+                    type: object
+                    nullable: true
+                    properties:
+                      id: {type: string, format: uuid}
+                      cutoff_at: {type: string, format: date-time}
+                      version: {type: integer, format: int64}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        cutoff_relation: {type: string, nullable: true, enum: [before, at_or_after]}
+                  limit: {type: integer}
+                  offset: {type: integer}
+components:
+  parameters:
+    Account: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  requestBodies:
+    Decision:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version]
+            additionalProperties: false
+            properties:
+              version: {type: integer, format: int64}
+              reason: {type: string, description: Wajib 10–1000 karakter untuk return dan cancel; kosong untuk submit dan approve}
+  schemas:
+    Cutoff:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        facility_id: {type: string, format: uuid}
+        account_id: {type: string, format: uuid}
+        cutoff_at: {type: string, format: date-time}
+        evidence_ref: {type: string}
+        status: {type: string, enum: [draft, submitted, approved, cancelled]}
+        version: {type: integer, format: int64}
+        created_by: {type: string, format: uuid}
+        last_edited_by: {type: string, format: uuid}
+        submitted_by: {type: string, format: uuid, nullable: true}
+        reviewed_by: {type: string, format: uuid, nullable: true}
+        reviewed_at: {type: string, format: date-time, nullable: true}
+        cancel_reason: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}

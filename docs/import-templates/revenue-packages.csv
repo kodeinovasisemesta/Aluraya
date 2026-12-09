@@ -1,0 +1,3 @@
+code,name,currency,price,effective_from,effective_until,components_json,review_status
+DEMO_PACKAGE_001,DEMO Paket Tindakan dengan Pengecualian,IDR,"150000.0000",2026-11-24,,"[{""service_kind"":""procedure"",""service_code"":""DEMO_PROCEDURE_001"",""quantity"":""1.0000"",""included"":true},{""service_kind"":""examination"",""service_code"":""DEMO_EXAMINATION_001"",""quantity"":""1.0000"",""included"":false}]",pending
+DEMO_PACKAGE_002,DEMO Paket Item Sintetis Bukan Obat,IDR,"200.0000",2026-11-24,,"[{""service_kind"":""drug"",""service_code"":""DEMO_FORMULARY_001"",""quantity"":""2.0000"",""included"":true}]",pending

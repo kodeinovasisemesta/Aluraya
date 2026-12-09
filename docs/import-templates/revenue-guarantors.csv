@@ -1,0 +1,5 @@
+code,name,kind,active,review_status
+DEMO_GUARANTOR_SELF,DEMO Penjamin Umum Sintetis,self_pay,true,pending
+DEMO_GUARANTOR_CORPORATE,DEMO Penjamin Korporat Sintetis,corporate,true,pending
+DEMO_GUARANTOR_INSURANCE,DEMO Penjamin Asuransi Sintetis,insurance,true,pending
+DEMO_GUARANTOR_BPJS,DEMO Penjamin BPJS Bukan Kontrak Resmi,bpjs,true,pending
