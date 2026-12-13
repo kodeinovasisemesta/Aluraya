@@ -1,0 +1,133 @@
+services:
+  db:
+    image: postgres:18.7-bookworm
+    entrypoint: ["/bin/sh", "/opt/aluraya/postgres-tls-entrypoint.sh"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?POSTGRES_BOOTSTRAP_PASSWORD is required}
+      POSTGRES_MIGRATOR_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?POSTGRES_MIGRATOR_PASSWORD is required}
+      POSTGRES_RUNTIME_PASSWORD: ${POSTGRES_RUNTIME_PASSWORD:?POSTGRES_RUNTIME_PASSWORD is required}
+      POSTGRES_INITDB_ARGS: --auth-local=peer --auth-host=scram-sha-256
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./postgres/production-entrypoint.sh:/opt/aluraya/postgres-tls-entrypoint.sh:ro
+      - ./postgres/init.sh:/run/aluraya-bootstrap-source/init.sh:ro
+      - ./postgres/init.sql:/run/aluraya-bootstrap-source/init.sql:ro
+      - ./postgres/production-pg_hba.conf:/run/aluraya-bootstrap-source/pg_hba.conf:ro
+      - ${ALURAYA_TLS_DIR:?ALURAYA_TLS_DIR is required}/ca.crt:/run/aluraya-tls-source/ca.crt:ro
+      - ${ALURAYA_TLS_DIR:?ALURAYA_TLS_DIR is required}/server.crt:/run/aluraya-tls-source/server.crt:ro
+      - ${ALURAYA_TLS_DIR:?ALURAYA_TLS_DIR is required}/server.key:/run/aluraya-tls-source/server.key:ro
+    tmpfs:
+      - /run/pg_tls:mode=0700
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 15s
+    restart: unless-stopped
+
+  migrate:
+    image: aluraya-backend:production
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    command: ["/app/migrate"]
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: info
+      DATABASE_URL: postgres://aluraya_migrator:${POSTGRES_MIGRATOR_PASSWORD:?POSTGRES_MIGRATOR_PASSWORD is required}@db:5432/${POSTGRES_DB:?POSTGRES_DB is required}?sslmode=verify-full&sslrootcert=/run/aluraya-ca/ca.crt
+      MIGRATIONS_DIR: /app/migrations
+    volumes:
+      - ${ALURAYA_TLS_DIR:?ALURAYA_TLS_DIR is required}/ca.crt:/run/aluraya-ca/ca.crt:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: aluraya-backend:production
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    init: true
+    command: ["/app/api"]
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: info
+      HTTP_ADDR: :8080
+      DATABASE_URL: postgres://aluraya_runtime:${POSTGRES_RUNTIME_PASSWORD:?POSTGRES_RUNTIME_PASSWORD is required}@db:5432/${POSTGRES_DB:?POSTGRES_DB is required}?sslmode=verify-full&sslrootcert=/run/aluraya-ca/ca.crt
+      IDENTITY_ENCRYPTION_KEY: ${IDENTITY_ENCRYPTION_KEY:?IDENTITY_ENCRYPTION_KEY is required}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:?TRUSTED_ORIGINS is required}
+      REQUIRE_ADMIN_MFA: "true"
+      FILE_STORAGE_DIR: /app/data/files
+      CLAMAV_ADDR: clamav:3310
+      PAYMENT_GATEWAY_DRIVER: disabled
+      SATUSEHAT_MODE: disabled
+    volumes:
+      - private_files:/app/data/files
+      - ${ALURAYA_TLS_DIR:?ALURAYA_TLS_DIR is required}/ca.crt:/run/aluraya-ca/ca.crt:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    image: aluraya-backend:production
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    init: true
+    command: ["/app/worker"]
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: info
+      DATABASE_URL: postgres://aluraya_runtime:${POSTGRES_RUNTIME_PASSWORD:?POSTGRES_RUNTIME_PASSWORD is required}@db:5432/${POSTGRES_DB:?POSTGRES_DB is required}?sslmode=verify-full&sslrootcert=/run/aluraya-ca/ca.crt
+    volumes:
+      - ${ALURAYA_TLS_DIR:?ALURAYA_TLS_DIR is required}/ca.crt:/run/aluraya-ca/ca.crt:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    image: aluraya-web:production
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+      INTERNAL_API_URL: http://api:8080
+    ports:
+      - "127.0.0.1:${WEB_PORT:-13100}:3000"
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    init: true
+    restart: unless-stopped
+
+  clamav:
+    image: clamav/clamav:1.5.5-debian
+    volumes:
+      - clamav_signatures:/var/lib/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping=1 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  private_files:
+  clamav_signatures:

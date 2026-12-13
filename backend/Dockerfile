@@ -12,7 +12,7 @@ RUN mkdir -p /out/files/quarantine /out/files/ready && chmod 700 /out/files /out
 FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /app
 COPY --from=build /out/api /out/worker /out/migrate /out/bootstrap /app/
-COPY migrations/ /app/migrations/
+COPY --chown=nonroot:nonroot migrations/ /app/migrations/
 COPY --from=build --chown=nonroot:nonroot /out/files /app/data/files
 ENV MIGRATIONS_DIR=/app/migrations
 USER nonroot:nonroot

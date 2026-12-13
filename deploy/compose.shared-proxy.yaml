@@ -1,0 +1,14 @@
+# Attach only the web frontend to the existing shared reverse-proxy network.
+# API, worker and database remain on the project-private default network.
+services:
+  web:
+    networks:
+      default: {}
+      shared_proxy:
+        aliases:
+          - aluraya-web
+
+networks:
+  shared_proxy:
+    external: true
+    name: current_proxy_net
