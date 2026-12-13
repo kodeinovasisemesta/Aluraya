@@ -20,7 +20,7 @@ export function ProcedurePerformance({ context, order, task, changed, dirty }: {
   let tariffTime = "";
   try { tariffTime = utcInput(at); } catch { /* A valid time is needed before loading tariffs. */ }
   const tariffs = useDeskRead<{items: Tariff[]}>(open && tariffTime ? `emr/orders/${order.id}/procedure-tariffs?occurred_at=${encodeURIComponent(tariffTime)}` : null);
-  if (context.encounter.encounter_kind !== "outpatient" || order.kind !== "procedure" || order.status !== "submitted" || task.status !== "pending" || !session.permissions.includes("emr.order")) return null;
+  if (!["outpatient", "emergency", "inpatient"].includes(context.encounter.encounter_kind) || order.kind !== "procedure" || order.status !== "submitted" || task.status !== "pending" || !session.permissions.includes("emr.order")) return null;
   function close() { if (!busy) { setOpen(false); setError(""); dirty(false); } }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (busy) return;

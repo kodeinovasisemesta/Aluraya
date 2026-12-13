@@ -142,12 +142,35 @@ func (s *Service) revokeConsentHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 func (s *Service) requireOrderConsent(ctx context.Context, tx *gorm.DB, facility, encID, actionCode, consentID string) error {
+	if consentID == "" && !s.procedureNeedsConsent(ctx, tx, facility, actionCode) {
+		// Routine procedure: covered by the general consent given at admission.
+		return nil
+	}
 	if !emrUUID.MatchString(consentID) {
-		return emrInvalid("Consent klinis yang sesuai wajib dipilih untuk order ini.")
+		return emrInvalid("Tindakan ini wajib persetujuan khusus: pilih consent tindakan yang sesuai.")
 	}
 	var item Consent
 	if e := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}).Where("facility_id=? AND encounter_id=? AND id=? AND lower(action_code)=lower(?) AND status='granted'", facility, encID, consentID, actionCode).Take(&item).Error; e != nil {
 		return emrConflict("Consent tidak tersedia, tidak sesuai tindakan atau telah ditolak/dicabut.")
 	}
 	return nil
+}
+
+// procedureNeedsConsent reads the catalog flag mapping.consent_required (default
+// true). Any lookup problem keeps the safe default: a specific consent is required.
+func (s *Service) procedureNeedsConsent(ctx context.Context, tx *gorm.DB, facility, actionCode string) bool {
+	if s.ports.ResolveCatalog == nil {
+		return true
+	}
+	raw, e := s.ports.ResolveCatalog(ctx, tx, facility, "procedure", actionCode, s.now())
+	if e != nil {
+		return true
+	}
+	var v struct {
+		ConsentRequired *bool `json:"consent_required"`
+	}
+	if json.Unmarshal(raw, &v) != nil || v.ConsentRequired == nil {
+		return true
+	}
+	return *v.ConsentRequired
 }

@@ -19,7 +19,7 @@ export function triageProtocols(rows: Reference[]): TriageProtocol[] {
     try {
       const body: { purpose?: string; levels?: { code?: string; label?: string }[] } = JSON.parse(source.body);
       if (body.purpose !== "emergency_triage" || !Array.isArray(body.levels) || !body.levels.length || body.levels.some(level => !level.code || !level.label)) return [];
-      return [{ id: row.id, title: row.title ?? source.title ?? row.name ?? "Protokol triase", content_hash: row.content_hash ?? source.content_hash ?? "", levels: body.levels as { code: string; label: string }[] }];
+      return [{ id: row.id, title: row.title ?? source.title ?? row.name ?? "Protokol triase", content_hash: row.content_hash ?? source.content_hash ?? "", levels: body.levels.map(level => ({ code: level.code as string, label: level.label as string, max_wait_minutes: typeof (level as { max_wait_minutes?: unknown }).max_wait_minutes === "number" ? (level as { max_wait_minutes: number }).max_wait_minutes : null })) }];
     } catch { return []; }
   });
 }

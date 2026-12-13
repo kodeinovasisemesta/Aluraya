@@ -31,7 +31,7 @@ func clinicalQuery(ctx context.Context, tx *gorm.DB, facility, kind string, at t
 		loc = time.FixedZone("Asia/Jakarta", 7*60*60)
 	}
 	date := at.In(loc).Format("2006-01-02")
-	snapshot := "jsonb_build_object('id',id,'kind',kind,'code',code,'name',name,'code_system',code_system,'code_version',code_version,'revision',revision,'version',version,'effective_from',effective_from,'effective_to',effective_to)"
+	snapshot := "jsonb_build_object('id',id,'kind',kind,'code',code,'name',name,'code_system',code_system,'code_version',code_version,'revision',revision,'version',version,'effective_from',effective_from,'effective_to',effective_to,'consent_required',COALESCE(mapping->>'consent_required','true')<>'false')"
 	if kind == "diagnosis" {
 		// Freeze just the approved terminology pair with the clinical document.
 		// Other catalog mapping data can contain unrelated integration metadata.

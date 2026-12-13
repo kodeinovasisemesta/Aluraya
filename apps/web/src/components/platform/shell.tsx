@@ -1,10 +1,10 @@
 "use client";
 
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Box, Button, Flex, HStack, Text, VStack } from "@chakra-ui/react";
-import { Activity, ArrowUpRight, Boxes, CircleHelp, FileLock2, Fingerprint, LayoutDashboard, LogOut, ShieldCheck, UsersRound, Workflow, Building2, ClipboardList, BookOpen, UserCheck, ContactRound, ReceiptText, CalendarDays } from "lucide-react";
+import { Box, Button, chakra, Flex, HStack, Text, VStack } from "@chakra-ui/react";
+import { Activity, BedDouble, BookOpen, Boxes, Building2, CalendarDays, ChevronDown, ChevronRight, ClipboardList, ContactRound, FileCheck2, FileLock2, Fingerprint, FlaskConical, HeartPulse, Landmark, LayoutDashboard, LogOut, Pill, ReceiptText, ScanLine, Search, ShieldCheck, Siren, UserCheck, UsersRound, Wallet, Workflow } from "lucide-react";
 import { ApiError, type Session } from "@/lib/api/types";
 import { apiRequest } from "@/lib/api/client";
 import { isBillingRole, isFinanceRole, roleLabel } from "@/lib/role-navigation";
@@ -16,46 +16,106 @@ export function useSession() {
   return session;
 }
 
-const items = [
-  { href: "/workspace", label: "Ringkasan", icon: LayoutDashboard },
-  { href: "/patients", label: "Identitas pasien / MPI", icon: ContactRound },
-  { href: "/frontdesk", label: "Loket hari ini", icon: CalendarDays },
-  { href: "/acute", label: "IGD & rawat inap", icon: ClipboardList },
-  { href: "/beds", label: "Bed & ADT", icon: Building2 },
-  { href: "/emr", label: "Rekam medis / RME", icon: BookOpen },
-  { href: "/care", label: "Keperawatan & eMAR", icon: UserCheck },
-  { href: "/supply", label: "Stok & persediaan", icon: Boxes },
-  { href: "/diagnostics?kind=lab", label: "Laboratorium", icon: ClipboardList, permission: "diagnostics.read" },
-  { href: "/diagnostics?kind=radiology", label: "Radiologi", icon: ClipboardList, permission: "diagnostics.read" },
-  { href: "/dispensing", label: "Pelayanan farmasi", icon: Boxes },
-  { href: "/revenue", label: "Tarif & Revenue", icon: ReceiptText },
-  { href: "/revenue/accounting", label: "Finance & akuntansi", icon: ReceiptText, permission: "finance.read" },
-  { href: "/revenue/cash-bank", label: "Cash & Bank", icon: ReceiptText, permission: "finance.read" },
-  { href: "/billing", label: "Billing & kasir", icon: ReceiptText },
-  { href: "/claims", label: "Klaim & casemix", icon: ClipboardList },
-  { href: "/pilot", label: "Kesiapan pilot", icon: ShieldCheck },
-  { href: "/masters", label: "Master & formularium", icon: Building2 },
-  { href: "/people", label: "Staf & privilege", icon: UserCheck },
-  { href: "/governance", label: "SOP & template", icon: BookOpen },
-  { href: "/quality", label: "Laporan mutu", icon: ClipboardList },
-  { href: "/access", label: "Pengguna & akses", icon: UsersRound },
-  { href: "/audit", label: "Jejak audit", icon: Fingerprint },
-  { href: "/files", label: "Berkas privat", icon: FileLock2 },
-  { href: "/outbox", label: "Antrean integrasi", icon: Workflow },
-  { href: "/security", label: "Keamanan akun", icon: ShieldCheck },
-  { href: "/modules", label: "Peta modul", icon: Boxes }
+type NavItem = { href: string; label: string; icon: typeof Activity; permission?: string | string[]; keywords?: string };
+type NavSection = { key: string; title: string; items: NavItem[] };
+
+// Menu dikelompokkan per area kerja RS. Izin hanya menentukan tampilan;
+// server tetap memeriksa setiap akses.
+const sections: NavSection[] = [
+  { key: "pelayanan", title: "Pelayanan pasien", items: [
+    { href: "/workspace", label: "Ringkasan", icon: LayoutDashboard, keywords: "beranda dashboard home" },
+    { href: "/patients", label: "Data pasien (MPI)", icon: ContactRound, permission: "mpi.read", keywords: "identitas rm mrn cari pasien" },
+    { href: "/frontdesk", label: "Pendaftaran & antrean", icon: CalendarDays, permission: "frontdesk.read", keywords: "loket rawat jalan booking jadwal" },
+    { href: "/acute", label: "IGD & rawat inap", icon: Siren, permission: "episodes.read", keywords: "gawat darurat triase admisi" },
+    { href: "/beds", label: "Bed & kamar", icon: BedDouble, permission: "adt.read", keywords: "adt transfer bed board" },
+  ] },
+  { key: "klinis", title: "Klinis", items: [
+    { href: "/emr", label: "Rekam medis (RME)", icon: BookOpen, permission: "emr.read", keywords: "soap resep order diagnosis" },
+    { href: "/care", label: "Keperawatan & eMAR", icon: HeartPulse, permission: "care.read", keywords: "asuhan perawat pemberian obat handover" },
+  ] },
+  { key: "penunjang", title: "Penunjang", items: [
+    { href: "/diagnostics?kind=lab", label: "Laboratorium", icon: FlaskConical, permission: ["diagnostics.read", "lab.read"], keywords: "lab spesimen hasil" },
+    { href: "/diagnostics?kind=radiology", label: "Radiologi", icon: ScanLine, permission: ["diagnostics.read", "radiology.read"], keywords: "rontgen ct usg" },
+    { href: "/dispensing", label: "Farmasi", icon: Pill, permission: "pharmacy.dispensing.read", keywords: "apotek resep dispensing obat" },
+    { href: "/supply", label: "Stok & gudang", icon: Boxes, permission: "supply.read", keywords: "persediaan batch logistik" },
+  ] },
+  { key: "keuangan", title: "Keuangan", items: [
+    { href: "/billing", label: "Billing & kasir", icon: Wallet, permission: "billing.read", keywords: "tagihan invoice bayar kwitansi" },
+    { href: "/claims", label: "Klaim & casemix", icon: FileCheck2, permission: "claims.read", keywords: "bpjs inacbg" },
+    { href: "/revenue", label: "Tarif & penjamin", icon: ReceiptText, permission: "revenue.read", keywords: "harga paket kontrak" },
+    { href: "/revenue/accounting", label: "Akuntansi", icon: Landmark, permission: "finance.read", keywords: "jurnal coa buku besar" },
+    { href: "/revenue/cash-bank", label: "Kas & bank", icon: Landmark, permission: "finance.read", keywords: "rekonsiliasi" },
+  ] },
+  { key: "mutu", title: "Mutu & regulasi", items: [
+    { href: "/quality", label: "Laporan mutu & insiden", icon: ClipboardList, permission: "quality.read", keywords: "keselamatan pasien ikp" },
+    { href: "/governance", label: "SOP & template", icon: BookOpen, permission: "governance.read", keywords: "protokol dokumen kebijakan" },
+  ] },
+  { key: "admin", title: "Administrasi sistem", items: [
+    { href: "/masters", label: "Master & formularium", icon: Building2, permission: "master.write", keywords: "unit kamar katalog obat" },
+    { href: "/people", label: "Staf & kewenangan", icon: UserCheck, permission: "people.read", keywords: "sip str privilege pegawai" },
+    { href: "/access", label: "Pengguna & role", icon: UsersRound, permission: "identity.users.read", keywords: "akun user login" },
+    { href: "/audit", label: "Jejak audit", icon: Fingerprint, permission: "audit.read", keywords: "log" },
+    { href: "/files", label: "Berkas privat", icon: FileLock2, permission: "files.read", keywords: "dokumen upload" },
+    { href: "/outbox", label: "Antrean integrasi", icon: Workflow, permission: "integrations.read", keywords: "satusehat bpjs outbox" },
+    { href: "/pilot", label: "Kesiapan pilot", icon: ShieldCheck, permission: "pilot.read", keywords: "uat go live" },
+    { href: "/modules", label: "Peta modul", icon: Boxes, permission: "identity.users.read", keywords: "roadmap" },
+  ] },
+  { key: "akun", title: "Akun saya", items: [
+    { href: "/security", label: "Keamanan akun", icon: ShieldCheck, keywords: "password mfa" },
+  ] },
 ];
+
+function NavClock() {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => { setNow(new Date()); const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
+  if (!now) return null;
+  const date = now.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long" });
+  const time = now.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" });
+  return <Box textAlign="right" display={{ base: "none", md: "block" }}><Text fontSize="18px" fontWeight="600" lineHeight="1.1">{time} <Text as="span" fontSize="11px" color="#849081">WIB</Text></Text><Text fontSize="11px" color="#849081">{date}</Text></Box>;
+}
+
+function QuickMenu({ items, onGo }: { items: (NavItem & { section: string })[]; onGo: (href: string) => void }) {
+  const [query, setQuery] = useState(""), [open, setOpen] = useState(false), [index, setIndex] = useState(0), input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function key(event: KeyboardEvent) { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); input.current?.focus(); setOpen(true); } }
+    window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
+  }, []);
+  const q = query.trim().toLowerCase();
+  const results = q ? items.filter(item => `${item.label} ${item.section} ${item.keywords ?? ""}`.toLowerCase().includes(q)).slice(0, 8) : items.slice(0, 8);
+  function go(href: string) { setQuery(""); setOpen(false); input.current?.blur(); onGo(href); }
+  return <Box position="relative" w={{ base: "100%", md: "340px" }}>
+    <HStack gap="2" px="3" h="40px" border="1px solid #d9e1d6" borderRadius="lg" bg="white" _focusWithin={{ borderColor: "brand.500", boxShadow: "0 0 0 3px #e3efe0" }}>
+      <Search size={16} color="#849081" />
+      <input ref={input} value={query} placeholder="Cari menu… (Ctrl+K)" aria-label="Cari menu" style={{ border: 0, outline: "none", flex: 1, fontSize: "13px", background: "transparent" }}
+        onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onChange={event => { setQuery(event.target.value); setIndex(0); setOpen(true); }}
+        onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setIndex(i => Math.min(i + 1, results.length - 1)); } else if (event.key === "ArrowUp") { event.preventDefault(); setIndex(i => Math.max(i - 1, 0)); } else if (event.key === "Enter" && results[index]) { event.preventDefault(); go(results[index].href); } else if (event.key === "Escape") { setOpen(false); input.current?.blur(); } }} />
+    </HStack>
+    {open && <Box position="absolute" top="44px" left="0" right="0" bg="white" border="1px solid #d9e1d6" borderRadius="lg" boxShadow="0 12px 32px rgba(30,50,30,.12)" zIndex="20" py="1" maxH="360px" overflowY="auto">
+      {results.length === 0 && <Text px="4" py="3" fontSize="12px" color="#849081">Menu tidak ditemukan.</Text>}
+      {results.map((item, i) => { const Icon = item.icon; return <chakra.button key={item.href} type="button" w="100%" display="flex" alignItems="center" gap="3" px="4" py="2.5" textAlign="left" bg={i === index ? "#eef5eb" : "transparent"} onMouseEnter={() => setIndex(i)} onMouseDown={(event: React.MouseEvent) => { event.preventDefault(); go(item.href); }}><Icon size={16} strokeWidth={1.7} /><Box><Text fontSize="13px" fontWeight="500">{item.label}</Text><Text fontSize="10px" color="#849081">{item.section}</Text></Box></chakra.button>; })}
+    </Box>}
+  </Box>;
+}
+
+export function navigationFor(session: Session) {
+  const allowed = (item: NavItem) => {
+    if (session.mfa_setup_required) return item.href === "/security";
+    if (isFinanceRole(session.user.role) && !["/revenue/accounting", "/revenue/cash-bank", "/security"].includes(item.href)) return false;
+    if (isBillingRole(session.user.role) && !["/billing", "/security"].includes(item.href)) return false;
+    return !item.permission || [item.permission].flat().some(code => session.permissions.includes(code));
+  };
+  return sections.map(section => ({ ...section, items: section.items.filter(allowed) })).filter(section => section.items.length > 0);
+}
 
 export function Shell({ session, children }: { session: Session; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter(), query = useSearchParams();
-  const scoped = isBillingRole(session.user.role) || isFinanceRole(session.user.role);
-  const navigation = items.filter(item => {
-    if (session.mfa_setup_required) return item.href === "/security";
-    if (isFinanceRole(session.user.role) && !["/revenue/accounting", "/revenue/cash-bank", "/security"].includes(item.href)) return false;
-    if (isBillingRole(session.user.role) && !["/billing", "/security"].includes(item.href)) return false;
-    return !item.permission || session.permissions.includes(item.permission);
-  });
+  const visibleSections = navigationFor(session);
+  const navigation = visibleSections.flatMap(section => section.items.map(item => ({ ...item, section: section.title })));
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  useEffect(() => { try { const saved = window.localStorage.getItem("aluraya.nav.collapsed"); if (saved) setCollapsed(JSON.parse(saved)); } catch { /* preferensi tampilan opsional */ } }, []);
+  function toggleSection(key: string) { setCollapsed(current => { const next = { ...current, [key]: !current[key] }; try { window.localStorage.setItem("aluraya.nav.collapsed", JSON.stringify(next)); } catch { /* abaikan */ } return next; }); }
   function activeLink(href: string) {
     if (href === "/revenue" && (pathname === "/revenue/accounting" || pathname.startsWith("/revenue/accounting/") || pathname === "/revenue/cash-bank" || pathname.startsWith("/revenue/cash-bank/"))) return false;
     if (href.startsWith("/diagnostics?")) {
@@ -84,28 +144,32 @@ export function Shell({ session, children }: { session: Session; children: React
           <Box p="2" borderRadius="xl" bg="brand.700" color="white"><Activity size={22} strokeWidth={1.7} /></Box>
           <Text fontSize="27px" fontWeight="600" letterSpacing="-1.2px">aluraya<Text as="span" color="brand.500">.</Text></Text>
         </HStack>
-        <Text px="7" mb="3" color="#869287" fontSize="10px" fontWeight="700" letterSpacing="1.8px">RUANG KERJA</Text>
-        <VStack as="nav" aria-label="Navigasi utama" gap="1" align="stretch" px="4" maxH="calc(100vh - 360px)" overflowY="auto">
-          {navigation.map(({ href, label, icon: Icon }) => {
-            const active = activeLink(href);
-            return <Box asChild key={href} display="flex" alignItems="center" gap="3" py="3" px="4" borderRadius="lg" fontSize="13px" fontWeight={active ? "600" : "400"} bg={active ? "#eaf2e9" : "transparent"} color={active ? "brand.700" : "#647167"} _hover={{ bg: "#eff4ec", color: "brand.700" }}>
-              <Link href={href} aria-current={active ? "page" : undefined}><Icon size={17} strokeWidth={1.7} />{label}</Link>
+        <VStack as="nav" aria-label="Navigasi utama" gap="1" align="stretch" px="3" pb="28" h="calc(100vh - 96px)" overflowY="auto">
+          {visibleSections.map(section => {
+            const hasActive = section.items.some(item => activeLink(item.href)), closed = collapsed[section.key] && !hasActive;
+            return <Box key={section.key} mb="1">
+              {visibleSections.length > 1 && <chakra.button type="button" w="100%" display="flex" alignItems="center" justifyContent="space-between" px="4" pt="3" pb="1.5" color="#869287" fontSize="10px" fontWeight="700" letterSpacing="1.4px" textTransform="uppercase" onClick={() => toggleSection(section.key)} aria-expanded={!closed}>{section.title}<Box as="span" transform={closed ? "rotate(-90deg)" : "none"} transition="transform .15s"><ChevronDown size={13} /></Box></chakra.button>}
+              {!closed && section.items.map(({ href, label, icon: Icon }) => {
+                const active = activeLink(href);
+                return <Box asChild key={href} display="flex" alignItems="center" gap="3" py="2.5" px="4" borderRadius="lg" fontSize="14px" fontWeight={active ? "600" : "400"} bg={active ? "#e3efe0" : "transparent"} color={active ? "brand.700" : "#4f5c52"} borderLeft="3px solid" borderLeftColor={active ? "brand.600" : "transparent"} _hover={{ bg: "#eff4ec", color: "brand.700" }}>
+                  <Link href={href} aria-current={active ? "page" : undefined}><Icon size={18} strokeWidth={1.8} />{label}</Link>
+                </Box>;
+              })}
             </Box>;
           })}
         </VStack>
-        {!scoped && !session.mfa_setup_required && <Box position="absolute" bottom="6" left="5" right="5" p="4" border="1px solid #e1e7df" borderRadius="xl" bg="#f5f7f1">
-          <HStack mb="2" gap="2"><CircleHelp size={15} /><Text fontSize="12px" fontWeight="600">Mulai dari fondasi</Text></HStack>
-          <Text fontSize="11px" color="#758170" lineHeight="1.8" mb="3">Kontrol akses dan alur data menjadi dasar setiap layanan.</Text>
-          <Box asChild fontSize="11px" color="brand.700" fontWeight="600" display="flex" justifyContent="space-between"><Link href="/modules">Lihat peta pengembangan<ArrowUpRight size={14} /></Link></Box>
-        </Box>}
+        <Box position="absolute" bottom="0" left="0" right="0" p="4" borderTop="1px solid #e1e7df" bg="#fcfdfb">
+          <HStack gap="3"><Box w="34px" h="34px" borderRadius="full" bg="brand.700" color="white" display="flex" alignItems="center" justifyContent="center" fontSize="13px" fontWeight="600" flexShrink="0">{(session.user.name || session.user.email).replace(/^(DEMO|dr\.|Ns\.|apt\.)\s*/gi, "").slice(0, 1).toUpperCase()}</Box><Box minW="0" flex="1"><Text fontSize="12px" fontWeight="600" truncate>{session.user.name || session.user.email}</Text><Text fontSize="10px" color="#849081" truncate>{(session.user.role_name || roleLabel(session.user.role))}</Text></Box><Button aria-label="Keluar dari akun" title="Keluar" variant="ghost" size="sm" loading={loggingOut} onClick={logout}><LogOut size={17} /></Button></HStack>
+        </Box>
       </Box>
       <Box flex="1" ml={{ base: 0, lg: "248px" }} minW="0">
-        <Flex as="header" h="80px" px={{ base: "5", md: "10" }} borderBottom="1px solid #e4e8e0" bg="#fcfdfb" align="center" justify="space-between" gap="4">
-          <Box><Text fontSize="11px" color="#849081" mb="1">ALURAYA HEALTH</Text><Text fontSize="13px" fontWeight="500">Menyatukan alur layanan kesehatan.</Text></Box>
-          <HStack gap="4">
+        <Flex as="header" h="72px" position="sticky" top="0" zIndex="10" px={{ base: "5", md: "10" }} borderBottom="1px solid #e4e8e0" bg="#fcfdfb" align="center" justify="space-between" gap="4">
+          <QuickMenu items={navigation} onGo={href => router.push(href)} />
+          <HStack gap="5">
             <HStack display={{ base: "none", md: "flex" }} gap="2" px="3" py="1.5" bg="#f2f4e9" borderRadius="full"><Box w="5px" h="5px" bg="#8c9b54" borderRadius="full" /><Text fontSize="10px" fontWeight="600" color="#78863f">DEVELOPMENT</Text></HStack>
-            <Box textAlign="right" display={{ base: "none", sm: "block" }}><Text fontSize="12px" fontWeight="600">{session.user.name || session.user.email}</Text><Text fontSize="10px" color="#849081">{roleLabel(session.user.role)}</Text></Box>
-            <Button aria-label="Keluar dari akun" variant="ghost" size="sm" loading={loggingOut} onClick={logout}><LogOut size={17} /></Button>
+            <NavClock />
+            <Box textAlign="right" display={{ base: "block", lg: "none" }}><Text fontSize="12px" fontWeight="600">{session.user.name || session.user.email}</Text><Text fontSize="10px" color="#849081">{(session.user.role_name || roleLabel(session.user.role))}</Text></Box>
+            <Button display={{ base: "inline-flex", lg: "none" }} aria-label="Keluar dari akun" variant="ghost" size="sm" loading={loggingOut} onClick={logout}><LogOut size={17} /></Button>
           </HStack>
         </Flex>
         {logoutError && <Box role="alert" bg="#fbece7" color="#924b35" px="10" py="3" fontSize="12px">{logoutError}</Box>}
@@ -119,9 +183,28 @@ export function Shell({ session, children }: { session: Session; children: React
   </SessionContext.Provider>;
 }
 
-export function PageIntro({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: React.ReactNode }) {
-  return <Flex justify="space-between" align={{ base: "start", md: "end" }} direction={{ base: "column", md: "row" }} gap="5" mb="8">
-    <Box><Text fontSize="10px" color="brand.600" letterSpacing="1.7px" fontWeight="700" mb="3">{eyebrow}</Text><Text as="h1" fontSize={{ base: "29px", md: "36px" }} fontFamily="Georgia, serif" letterSpacing="-1px" lineHeight="1.2" mb="3">{title}</Text><Text color="#7b877c" fontSize="13px" lineHeight="1.8" maxW="650px">{description}</Text></Box>{action}
+function pageLocation(pathname: string, search: string) {
+  let best: { section: string; label: string; length: number } | null = null;
+  for (const section of sections) for (const item of section.items) {
+    const [href, query] = item.href.split("?");
+    const score = href.length + (query && search.includes(query) ? 1000 : 0);
+    if ((pathname === href || pathname.startsWith(href + "/")) && (!best || score > best.length)) best = { section: section.title, label: item.label, length: score };
+  }
+  return best;
+}
+
+/** Kepala halaman ringkas: lokasi menu, judul fungsional dan keterangan singkat. */
+export function PageIntro({ title, description, action }: { eyebrow?: string; title: string; description: string; action?: React.ReactNode }) {
+  const pathname = usePathname(), search = useSearchParams().toString();
+  const location = pageLocation(pathname, search);
+  const heading = location?.label ?? title.replace(/\.$/, "");
+  return <Flex justify="space-between" align={{ base: "start", md: "center" }} direction={{ base: "column", md: "row" }} gap="4" mb="6" pb="5" borderBottom="1px solid #e3e8df">
+    <Box minW="0">
+      {location && <HStack gap="1.5" fontSize="12px" color="#7c8979" mb="1"><Text>{location.section}</Text><ChevronRight size={12} /><Text color="brand.700" fontWeight="600">{location.label}</Text></HStack>}
+      <Text as="h1" fontSize={{ base: "22px", md: "26px" }} fontWeight="650" letterSpacing="-.4px" lineHeight="1.25" color="#1f2a21">{heading}</Text>
+      <Text color="#6b786d" fontSize="13px" lineHeight="1.6" mt="1" maxW="760px" lineClamp={2} title={description}>{description}</Text>
+    </Box>
+    {action && <Box flexShrink="0">{action}</Box>}
   </Flex>;
 }
 

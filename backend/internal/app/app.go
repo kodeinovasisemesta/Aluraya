@@ -339,6 +339,7 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	})
 	dispensingService.RegisterRoutes(router.Mux, access)
 	careService := registerCare(gdb, router.Mux, access, frontdeskService, emrService, mpiService, supplyService, dispensingService, episodeService, adtService)
+	episodeService.SetNurseTriageProof(careService.LookupNurseTriageProof)
 	billingPorts := revenue.BillingPorts{
 		MPIResolver: mpiService, MPIExactMRN: mpiService, MPIIdentitySnapshots: mpiService, MPIReferences: mpiService, MPIReferenceGroups: mpiService,
 		ResolveEncounter: func(ctx context.Context, tx *gorm.DB, facility, id string) (json.RawMessage, error) {

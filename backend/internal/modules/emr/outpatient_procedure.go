@@ -99,8 +99,9 @@ func (s *Service) authorizePerformedProcedure(ctx context.Context, tx *gorm.DB, 
 	if err != nil {
 		return order, bound, nil, err
 	}
-	if bound.Encounter.EncounterKind != "outpatient" || order.Kind != "procedure" {
-		return order, bound, nil, emrInvalid("Sumber harus tindakan rawat jalan.")
+	// Procedures are billable on outpatient visits and on IGD/inpatient episodes.
+	if k := bound.Encounter.EncounterKind; (k != "outpatient" && k != "emergency" && k != "inpatient") || order.Kind != "procedure" {
+		return order, bound, nil, emrInvalid("Sumber harus order tindakan pada kunjungan rawat jalan, IGD atau rawat inap.")
 	}
 	if order.Status != "submitted" {
 		return order, bound, nil, emrConflict("Tindakan harus berasal dari order yang sudah dikirim.")

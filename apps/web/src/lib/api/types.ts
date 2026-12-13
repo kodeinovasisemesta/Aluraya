@@ -1,6 +1,7 @@
 export type User = {
   id: string; email: string; name: string; role: string;
   facility_id: string; unit_id: string; active: boolean; mfa_enabled: boolean;
+  role_name?: string; permissions?: string[] | null;
 };
 export type Session = {
   user: User; csrf_token: string; mfa_setup_required: boolean; permissions: string[];

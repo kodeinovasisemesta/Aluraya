@@ -3,6 +3,7 @@ package frontdesk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"gorm.io/gorm"
 )
 
@@ -19,8 +20,18 @@ func (s *Service) LookupProcedureCoverage(ctx context.Context, tx *gorm.DB, faci
 		return nil, fdInvalid("Referensi kunjungan tidak sah.")
 	}
 	var row Encounter
-	if err := tx.WithContext(ctx).Select("coverage_snapshot").Where("facility_id=? AND id=? AND encounter_kind='outpatient'", facility, encounter).Take(&row).Error; err != nil {
+	err := tx.WithContext(ctx).Select("coverage_snapshot").Where("facility_id=? AND id=? AND encounter_kind='outpatient'", facility, encounter).Take(&row).Error
+	if err == nil {
+		return row.CoverageSnapshot, nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
-	return row.CoverageSnapshot, nil
+	// IGD / inpatient episodes: priced with the episode's service class; no payer
+	// contract is attached to episodes yet, so they are priced as self-pay (umum).
+	var ep Episode
+	if err := tx.WithContext(ctx).Select("id, service_class_id").Where("facility_id=? AND id=?", facility, encounter).Take(&ep).Error; err != nil {
+		return nil, err
+	}
+	return json.Marshal(map[string]any{"guarantor_id": nil, "contract_id": nil, "service_class_id": ep.ServiceClassID, "pricing_status": "self_pay"})
 }

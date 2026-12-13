@@ -52,7 +52,7 @@ func (s *EpisodeService) readable(r *http.Request, tx *gorm.DB, p identityapi.Pr
 		if e := s.actor(r.Context(), tx, p, true); e != nil {
 			return v, e
 		}
-		if e := s.doctor(r.Context(), tx, p, v); e != nil {
+		if e := s.doctor(r.Context(), tx, p, v); e != nil && !s.triageNurse(p, v) {
 			return v, e
 		}
 	}
@@ -143,7 +143,11 @@ func (s *EpisodeService) listHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		q := tx.Where("facility_id=?", p.FacilityID)
 		if p.Role != "admin" {
-			q = q.Where("doctor_user_id=?", p.ID)
+			if p.HasPermission("episodes.triage") {
+				q = q.Where("(doctor_user_id=? OR (kind='emergency' AND unit_id=?))", p.ID, p.UnitID)
+			} else {
+				q = q.Where("doctor_user_id=?", p.ID)
+			}
 		}
 		if kind := r.URL.Query().Get("kind"); kind != "" {
 			if kind != "emergency" && kind != "inpatient" {
@@ -172,6 +176,9 @@ func (s *EpisodeService) listHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if p.Role != "admin" {
 			for _, item := range items {
+				if s.triageNurse(p, item) {
+					continue
+				}
 				if e := s.doctor(r.Context(), tx, p, item); e != nil {
 					return e
 				}
@@ -187,7 +194,21 @@ func (s *EpisodeService) listHTTP(w http.ResponseWriter, r *http.Request) {
 	if more {
 		items = items[:limit]
 	}
-	fdRespond(w, 200, map[string]any{"items": items, "limit": limit, "offset": offset, "has_more": more})
+	// Latest triage per listed episode, for the IGD board (level only, no clinical content).
+	triage := map[string]any{}
+	if len(items) > 0 {
+		ids := make([]string, 0, len(items))
+		for _, item := range items {
+			ids = append(ids, item.ID)
+		}
+		var rows []EpisodeClinicalReceipt
+		if e := s.db.WithContext(r.Context()).Where("facility_id=? AND kind='triage' AND episode_id IN ?", p.FacilityID, ids).Order("created_at,id").Find(&rows).Error; e == nil {
+			for _, row := range rows {
+				triage[row.EpisodeID] = map[string]any{"level_code": row.Reference.LevelCode, "at": row.CreatedAt, "by_nurse": row.Reference.Kind == "nursing_triage"}
+			}
+		}
+	}
+	fdRespond(w, 200, map[string]any{"items": items, "limit": limit, "offset": offset, "has_more": more, "triage": triage})
 }
 func (s *EpisodeService) createHTTP(w http.ResponseWriter, r *http.Request) {
 	p, ok := fdPrincipal(w, r)
@@ -222,7 +243,7 @@ func (s *EpisodeService) validateMutation(r *http.Request, p identityapi.Princip
 			return e
 		}
 		if clinical {
-			if e = s.doctor(r.Context(), tx, p, v); e != nil {
+			if e = s.doctor(r.Context(), tx, p, v); e != nil && !(strings.HasSuffix(r.URL.Path, "/triage") && s.triageNurse(p, v)) {
 				return e
 			}
 		}

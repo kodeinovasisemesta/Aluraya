@@ -83,13 +83,24 @@ func (s *Service) CreateNote(ctx context.Context, p identityapi.Principal, encou
 			}
 			in.Assessment.RecordedByName = user.Name
 		}
+		if in.Triage != nil {
+			if in.Kind != "assessment" || c.Encounter.EncounterKind != "emergency" {
+				return nil, invalid("Triase perawat hanya untuk asesmen pada kunjungan IGD.")
+			}
+			if c.Profession != "nurse" && c.Profession != "midwife" {
+				return nil, forbidden("Triase perawat memerlukan penugasan perawat atau bidan aktif di unit IGD.")
+			}
+			if e := s.validateTriage(ctx, tx, p.FacilityID, in.Triage); e != nil {
+				return nil, e
+			}
+		}
 		if e := s.event(in.EventAt, in.LateReason); e != nil {
 			return nil, e
 		}
 		if in.EventAt.Before(c.Encounter.RegisteredAt) {
 			return nil, invalid("Kejadian Care mendahului registrasi encounter.")
 		}
-		v := Note{Assessment: in.Assessment, ID: newID(), FacilityID: p.FacilityID, EncounterID: encounter, OriginalPatientID: c.Patient.Original.ID, UnitID: c.Encounter.UnitID, Kind: in.Kind, Title: in.Title, Text: in.Text, Status: "draft", Version: 1, EventAt: in.EventAt.UTC(), LateReason: in.LateReason, AuthorID: p.ID, AuthorStaffID: c.StaffID, ContextSnapshot: c.Snapshot, CreatedAt: s.now()}
+		v := Note{Assessment: in.Assessment, Triage: in.Triage, ID: newID(), FacilityID: p.FacilityID, EncounterID: encounter, OriginalPatientID: c.Patient.Original.ID, UnitID: c.Encounter.UnitID, Kind: in.Kind, Title: in.Title, Text: in.Text, Status: "draft", Version: 1, EventAt: in.EventAt.UTC(), LateReason: in.LateReason, AuthorID: p.ID, AuthorStaffID: c.StaffID, ContextSnapshot: c.Snapshot, CreatedAt: s.now()}
 		if e := tx.Create(&v).Error; e != nil {
 			return nil, e
 		}
@@ -119,6 +130,9 @@ func noteHash(v Note) string {
 	fields := map[string]any{"id": v.ID, "facility_id": v.FacilityID, "encounter_id": v.EncounterID, "original_patient_id": v.OriginalPatientID, "unit_id": v.UnitID, "kind": v.Kind, "title": v.Title, "text": v.Text, "event_at": v.EventAt, "late_reason": v.LateReason, "author_id": v.AuthorID, "author_staff_id": v.AuthorStaffID, "context_snapshot": v.ContextSnapshot, "created_at": v.CreatedAt}
 	if v.Assessment != nil {
 		fields["assessment"] = v.Assessment
+	}
+	if v.Triage != nil {
+		fields["triage"] = v.Triage
 	}
 	return digest(fields)
 }

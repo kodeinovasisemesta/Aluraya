@@ -17,19 +17,19 @@ import (
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux, access identityapi.Access) {
 	for _, kind := range []string{"profiles", "worklist", "cases", "references"} {
-		mux.Handle("GET /api/v1/diagnostics/"+kind, access.Require("diagnostics.read")(s.listHTTP(kind)))
+		mux.Handle("GET /api/v1/diagnostics/"+kind, access.Require("scope.read")(diagGate("read", s.listHTTP(kind))))
 	}
 	for _, suffix := range []string{"", "/context", "/label", "/viewer"} {
-		mux.Handle("GET /api/v1/diagnostics/cases/{id}"+suffix, access.Require("diagnostics.read")(s.caseHTTP(suffix)))
+		mux.Handle("GET /api/v1/diagnostics/cases/{id}"+suffix, access.Require("scope.read")(diagGate("read", s.caseHTTP(suffix))))
 	}
-	mux.Handle("GET /api/v1/diagnostics/specimens/{id}/label", access.Require("diagnostics.read")(s.specimenLabelHTTP()))
+	mux.Handle("GET /api/v1/diagnostics/specimens/{id}/label", access.Require("scope.read")(diagGate("read", s.specimenLabelHTTP())))
 	for _, path := range []string{"profiles", "profiles/{id}/submit", "cases", "cases/{id}/cancel", "cases/{id}/specimens", "specimens/{id}/receive", "specimens/{id}/reject", "specimens/{id}/recollect", "cases/{id}/schedule", "cases/{id}/start", "cases/{id}/perform", "cases/{id}/study", "cases/{id}/results", "cases/{id}/communications", "cases/{id}/escalate"} {
-		mux.Handle("POST /api/v1/diagnostics/"+path, access.Require("diagnostics.write")(s.mutateHTTP(path)))
+		mux.Handle("POST /api/v1/diagnostics/"+path, access.Require("scope.read")(diagGate("write", s.mutateHTTP(path))))
 	}
 	for _, path := range []string{"profiles/{id}/approve", "cases/{id}/resolve-mismatch", "results/{id}/validate", "results/{id}/release"} {
-		mux.Handle("POST /api/v1/diagnostics/"+path, access.Require("diagnostics.review")(s.mutateHTTP(path)))
+		mux.Handle("POST /api/v1/diagnostics/"+path, access.Require("scope.read")(diagGate("review", s.mutateHTTP(path))))
 	}
-	mux.Handle("PATCH /api/v1/diagnostics/results/{id}", access.Require("diagnostics.write")(s.mutateHTTP("results/{id}/patch")))
+	mux.Handle("PATCH /api/v1/diagnostics/results/{id}", access.Require("scope.read")(diagGate("write", s.mutateHTTP("results/{id}/patch"))))
 }
 func respond(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -280,6 +280,19 @@ func (s *Service) mutateHTTP(path string) http.HandlerFunc {
 				return s.caseAction(ctx, tx, p, id, strings.Split(path, "/")[2], in, req)
 			}
 		}
+		action := "write"
+		switch path {
+		case "profiles/{id}/approve", "cases/{id}/resolve-mismatch", "results/{id}/validate", "results/{id}/release":
+			action = "review"
+		}
+		if inner := fn; inner != nil {
+			fn = func(tx *gorm.DB) (any, error) {
+				if e := s.kindGate(ctx, tx, p, action, path, id, input); e != nil {
+					return nil, e
+				}
+				return inner(tx)
+			}
+		}
 		value, replay, e := s.operation(ctx, p, path+":"+id, key, map[string]any{"id": id, "input": input}, guard, fn)
 		if e != nil {
 			failure(w, e)
@@ -333,6 +346,10 @@ func (s *Service) listHTTP(kind string) http.HandlerFunc {
 				if k != "" && k != "lab" && k != "radiology" {
 					return invalid("Jenis worklist tidak valid.")
 				}
+				k, fe := kindFilter(p, k)
+				if fe != nil {
+					return fe
+				}
 				v, e := s.ports.ListOrders(r.Context(), tx, p.FacilityID, k, limit, offset)
 				if e != nil {
 					return e
@@ -355,10 +372,15 @@ func (s *Service) listHTTP(kind string) http.HandlerFunc {
 			case "profiles":
 				v := []Profile{}
 				q := tx.Where("facility_id=?", p.FacilityID)
-				if k := r.URL.Query().Get("kind"); k != "" {
-					if k != "lab" && k != "radiology" {
-						return invalid("Jenis profil tidak valid.")
-					}
+				k := r.URL.Query().Get("kind")
+				if k != "" && k != "lab" && k != "radiology" {
+					return invalid("Jenis profil tidak valid.")
+				}
+				k, fe := kindFilter(p, k)
+				if fe != nil {
+					return fe
+				}
+				if k != "" {
 					q = q.Where("kind=?", k)
 				}
 				if e = q.Order("created_at DESC,id").Limit(limit).Offset(offset).Find(&v).Error; e != nil {
@@ -368,10 +390,15 @@ func (s *Service) listHTTP(kind string) http.HandlerFunc {
 			case "cases":
 				v := []Case{}
 				q := tx.Where("facility_id=?", p.FacilityID)
-				if k := r.URL.Query().Get("kind"); k != "" {
-					if k != "lab" && k != "radiology" {
-						return invalid("Jenis kasus tidak valid.")
-					}
+				k := r.URL.Query().Get("kind")
+				if k != "" && k != "lab" && k != "radiology" {
+					return invalid("Jenis kasus tidak valid.")
+				}
+				k, fe := kindFilter(p, k)
+				if fe != nil {
+					return fe
+				}
+				if k != "" {
 					q = q.Where("kind=?", k)
 				}
 				if status := r.URL.Query().Get("status"); status != "" {
@@ -409,6 +436,9 @@ func (s *Service) caseHTTP(suffix string) http.HandlerFunc {
 			c, o, e := s.authorizeCase(r.Context(), tx, p.FacilityID, r.PathValue("id"), nil)
 			if e != nil {
 				return e
+			}
+			if !canKind(p, "read", c.Kind) {
+				return forbidden("Akun ini tidak berwenang membuka kasus penunjang tersebut.")
 			}
 			if suffix == "/label" {
 				label, e = barcodeSVG(c.Barcode)
@@ -496,6 +526,9 @@ func (s *Service) specimenLabelHTTP() http.HandlerFunc {
 			c, o, e := s.authorizeCase(r.Context(), tx, p.FacilityID, v.CaseID, nil)
 			if e != nil {
 				return e
+			}
+			if !canKind(p, "read", c.Kind) {
+				return forbidden("Akun ini tidak berwenang membuka kasus penunjang tersebut.")
 			}
 			svg, e = barcodeSVG(v.Barcode)
 			if e != nil {

@@ -11,12 +11,9 @@ import { EmergencyPatientPicker } from "./identity";
 import { referenceOptions, useEpisodeReferences } from "./references";
 import { AcuteLinks, AcuteStatus, episodeBase, uuid } from "./shared";
 import type { Episode, EpisodeDetail } from "./types";
+import { EpisodeBoard } from "./board";
 
-function EpisodeList() {
-  const [kind, setKind] = useState(""), [status, setStatus] = useState("");
-  const list = useList<Episode>(episodeBase, `${kind ? `&kind=${kind}` : ""}${status ? `&status=${status}` : ""}`);
-  return <Panel title="Episode IGD dan rawat inap"><HStack align="end" gap="4" flexWrap="wrap"><Select name="episode_kind" label="Jenis episode" value={kind} onChange={value => { list.setOffset(0); setKind(value); }} required={false} options={[{ value: "emergency", label: "IGD" }, { value: "inpatient", label: "Rawat inap" }]} /><Select name="episode_status" label="Status episode" value={status} onChange={value => { list.setOffset(0); setStatus(value); }} required={false} options={[{ value: "waiting", label: "Menunggu admisi" }, { value: "active", label: "Aktif" }, { value: "exited", label: "Keluar fisik tercatat" }, { value: "cancelled", label: "Dibatalkan" }]} /><Button size="sm" variant="outline" disabled={list.loading} onClick={list.reload}>Muat ulang episode</Button></HStack><Feedback error={list.error} />{list.loading ? <Text mt="4">Memuat episode…</Text> : list.items.length ? list.items.map(item => <Box key={item.id} py="5" mt="4" borderTop="1px solid #e1e7dc" data-record-id={item.id}><HStack justify="space-between" flexWrap="wrap" gap="3"><Text fontWeight="600">{item.patient_snapshot?.canonical?.name ?? "Identitas pada sumber episode"} · {item.patient_snapshot?.canonical?.mrn ?? "—"}</Text><AcuteStatus value={item.status} /></HStack><Details><Datum label="Jenis episode"><AcuteStatus value={item.kind} /></Datum><Datum label="Terdaftar" value={timeLabel(item.registered_at)} /><Datum label="Hasil klinis"><AcuteStatus value={item.clinical_outcome} /></Datum></Details><Button asChild size="sm" variant="outline"><Link href={`/acute/episodes/${item.id}`}>Buka episode dan sumber</Link></Button></Box>) : <Text fontSize="12px" mt="4">Belum ada episode pada halaman dan filter ini.</Text>}<Pagination offset={list.offset} count={list.items.length} hasMore={list.hasMore} loading={list.loading} change={list.setOffset} /></Panel>;
-}
+function EpisodeList() { return <EpisodeBoard />; }
 
 export function Registration({ cancel, origin }: { cancel: () => void; origin?: EpisodeDetail }) {
   const router = useRouter(), [selectedPatient, setPatient] = useState<Patient | null>(null), [kind, setKind] = useState(origin ? "inpatient" : "emergency");

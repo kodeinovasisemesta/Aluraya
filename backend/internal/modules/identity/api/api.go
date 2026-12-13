@@ -33,9 +33,11 @@ type UserRef struct {
 // facility. The supplied handle may be a transaction owned by the use case.
 func LookupUser(ctx context.Context, tx *gorm.DB, facilityID, userID string) (UserRef, error) {
 	var user UserRef
-	err := tx.WithContext(ctx).Model(&identity.User{}).
-		Select("id, facility_id, unit_id, name, role, active").
-		Where("id = ? AND facility_id = ?", userID, facilityID).Take(&user).Error
+	// Role is the base role (admin/clinician/...) so module actor checks treat
+	// hospital roles (pendaftaran, apoteker, perawat, ...) consistently with sessions.
+	err := tx.WithContext(ctx).Table("iam.users AS u").Joins("LEFT JOIN iam.roles r ON r.code = u.role").
+		Select("u.id, u.facility_id, u.unit_id, u.name, COALESCE(r.base_role, u.role) AS role, u.active").
+		Where("u.id = ? AND u.facility_id = ?", userID, facilityID).Take(&user).Error
 	return user, err
 }
 

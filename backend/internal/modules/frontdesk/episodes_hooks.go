@@ -152,13 +152,17 @@ func (s *EpisodeService) clinical(ctx context.Context, tx *gorm.DB, p identityap
 	if v.Status != "active" && v.Status != "waiting" || v.ClinicalOutcome != "pending" {
 		return v, fdConflict("Episode telah mempunyai outcome atau tidak lagi aktif.")
 	}
+	nurse := false
 	if e = s.doctor(ctx, tx, p, v); e != nil {
-		return v, e
+		if purpose != "triage" || !s.triageNurse(p, v) || s.ports.LookupNurseTriageProof == nil {
+			return v, e
+		}
+		nurse = true
 	}
 	if _, e = s.patient(ctx, tx, p.FacilityID, v.OriginalPatientID, in.EpisodePatientContext); e != nil {
 		return v, e
 	}
-	if !fdUUID.MatchString(document) || s.ports.LookupClinicalProof == nil {
+	if !fdUUID.MatchString(document) || (!nurse && s.ports.LookupClinicalProof == nil) {
 		return v, fdConflict("Dokumen final dan resolver klinis wajib tersedia.")
 	}
 	if purpose == "triage" && v.Kind != "emergency" {
@@ -205,7 +209,12 @@ func (s *EpisodeService) clinical(ctx context.Context, tx *gorm.DB, p identityap
 			return v, fdConflict("Tujuan admitted belum mempunyai penempatan bed aktif.")
 		}
 	}
-	proof, e := s.ports.LookupClinicalProof(ctx, tx, p.FacilityID, p.ID, frontdeskapi.EpisodeClinicalProofInput{EncounterID: v.ID, EpisodePatientContext: in.EpisodePatientContext, EncounterVersion: v.Version, DocumentID: strings.ToLower(document), Purpose: purpose, OccurredAt: occurred})
+	var proof frontdeskapi.EpisodeClinicalReference
+	if nurse {
+		proof, e = s.ports.LookupNurseTriageProof(ctx, tx, p.FacilityID, p.ID, v.ID, document)
+	} else {
+		proof, e = s.ports.LookupClinicalProof(ctx, tx, p.FacilityID, p.ID, frontdeskapi.EpisodeClinicalProofInput{EncounterID: v.ID, EpisodePatientContext: in.EpisodePatientContext, EncounterVersion: v.Version, DocumentID: strings.ToLower(document), Purpose: purpose, OccurredAt: occurred})
+	}
 	if e != nil {
 		return v, e
 	}

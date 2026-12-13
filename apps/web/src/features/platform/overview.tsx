@@ -1,54 +1,79 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Box, Button, Flex, Grid, HStack, Text } from "@chakra-ui/react";
-import { Activity, ArrowRight, Check, Fingerprint, RefreshCw, ShieldCheck, Workflow } from "lucide-react";
-import { PageIntro, useSession } from "@/components/platform/shell";
+import { ArrowRight, Check, RefreshCw } from "lucide-react";
+import { navigationFor, useSession } from "@/components/platform/shell";
 import { apiRequest } from "@/lib/api/client";
+import { roleLabel } from "@/lib/role-navigation";
+
+const hints: Record<string, string> = {
+  "/patients": "Cari, daftarkan dan koreksi identitas pasien",
+  "/frontdesk": "Jadwal dokter, booking, check-in dan antrean",
+  "/acute": "Registrasi IGD, triase dan permintaan rawat inap",
+  "/beds": "Ketersediaan bed, admisi dan transfer",
+  "/emr": "Catatan dokter, order, e-resep dan hasil",
+  "/care": "Pasien unit Anda, asuhan, handover dan eMAR",
+  "/diagnostics?kind=lab": "Order, spesimen dan hasil laboratorium",
+  "/diagnostics?kind=radiology": "Order, jadwal dan laporan radiologi",
+  "/dispensing": "Telaah resep, persiapan dan serah obat",
+  "/supply": "Stok, batch, mutasi dan gudang",
+  "/billing": "Tagihan, pembayaran, deposit dan kasir",
+  "/claims": "Berkas klaim dan casemix",
+  "/revenue": "Tarif, paket dan kontrak penjamin",
+  "/revenue/accounting": "Jurnal, COA dan periode",
+  "/revenue/cash-bank": "Kas, bank dan rekonsiliasi",
+  "/quality": "Lapor insiden dan pantau mutu",
+  "/governance": "SOP, protokol dan template klinis",
+  "/masters": "Unit, kamar, katalog dan formularium",
+  "/people": "Data staf, SIP/STR dan kewenangan klinis",
+  "/access": "Akun pengguna dan role",
+  "/audit": "Jejak aktivitas pengguna",
+  "/files": "Berkas dan dokumen terlindungi",
+  "/outbox": "Antrean pengiriman ke sistem luar",
+  "/pilot": "Kesiapan uji coba dan go-live",
+  "/modules": "Peta pengembangan modul",
+};
+
+function greeting() {
+  const hour = Number(new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta", hour: "numeric", hour12: false }));
+  return hour < 11 ? "Selamat pagi" : hour < 15 ? "Selamat siang" : hour < 19 ? "Selamat sore" : "Selamat malam";
+}
 
 export function Overview({ initialReady }: { initialReady: boolean }) {
   const session = useSession();
-  const [ready, setReady] = useState(initialReady);
-  const [checking, setChecking] = useState(false);
+  const [ready, setReady] = useState(initialReady), [checking, setChecking] = useState(false), [hello, setHello] = useState(""), [today, setToday] = useState("");
+  useEffect(() => { setHello(greeting()); setToday(new Date().toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", year: "numeric" })); }, []);
+  const admin = session.permissions.includes("identity.users.read");
+  const sections = navigationFor(session).map(section => ({ ...section, items: section.items.filter(item => item.href !== "/workspace" && item.href !== "/security") })).filter(section => section.items.length);
   async function refresh() {
     setChecking(true);
     try { await apiRequest("system/status"); setReady(true); } catch { setReady(false); }
     finally { setChecking(false); }
   }
+  const name = session.user.name || session.user.email;
   return <>
-    <PageIntro eyebrow="RUANG KERJA / RINGKASAN" title="Fondasi untuk layanan yang lebih baik." description="Kelola identitas, kunjungan administratif, catatan klinis terotorisasi dan referensi layanan dalam satu ruang kerja." action={<Button variant="outline" bg="white" size="sm" loading={checking} onClick={refresh}><RefreshCw size={14} />Periksa koneksi</Button>} />
-    <Grid templateColumns={{ base: "1fr", xl: "1.65fr 1fr" }} gap="6" mb="7">
-      <Box bg="#e7eee1" p={{ base: "7", md: "9" }} borderRadius="2xl" position="relative" overflow="hidden">
-        <HStack fontSize="10px" letterSpacing="1.3px" color="brand.700" mb="7"><Activity size={15} /><Text fontWeight="700">ALURAYA PLATFORM</Text></HStack>
-        <Text fontFamily="Georgia, serif" fontSize="31px" letterSpacing="-.7px" lineHeight="1.25" maxW="380px" mb="4">Dimulai dari akses yang tepat dan data yang terjaga.</Text>
-        <Text color="#6b7c67" lineHeight="1.9" fontSize="12px" maxW="370px" mb="7">Identitas, pendaftaran dan dokumentasi klinis terhubung dengan referensi layanan serta jejak perubahan. Setiap ruang kerja mengikuti hubungan pasien dan kewenangan petugasnya.</Text>
-        <Button asChild colorPalette="brand" size="sm"><Link href="/patients">Buka identitas pasien<ArrowRight size={14} /></Link></Button>
+    <Flex justify="space-between" align={{ base: "start", md: "end" }} direction={{ base: "column", md: "row" }} gap="4" mb="8">
+      <Box>
+        <Text fontSize="12px" color="#849081" mb="1">{today}</Text>
+        <Text as="h1" fontSize={{ base: "26px", md: "32px" }} fontFamily="Georgia, serif" letterSpacing="-.6px" lineHeight="1.2">{hello ? `${hello}, ${name}` : name}</Text>
+        <Text fontSize="13px" color="#6b786d" mt="2">{session.user.role_name || roleLabel(session.user.role)} · pilih pekerjaan yang ingin Anda mulai.</Text>
       </Box>
-      <Box bg="white" p="7" border="1px solid #e3e8df" borderRadius="2xl">
-        <HStack justify="space-between" mb="7"><Text fontWeight="600" fontSize="13px">Status ruang kerja</Text><Box w="7px" h="7px" borderRadius="full" bg={ready ? "#6d9467" : "#c27b4e"} /></HStack>
-        {[
-          ["API & database", ready ? "Terhubung" : "Perlu pemeriksaan"],
-          ["Lingkungan", "Development"],
-          ["Autentikasi akun", session.user.mfa_enabled ? "Dua langkah aktif" : "Perlu diaktifkan"],
-          ["Master & tata kelola", "T03 tersedia"],
-          ["Identitas pasien / MPI", "T04 tersedia"],
-          ["Tarif & charge", "T05 tersedia"],
-          ["Pendaftaran & antrean", "T06 tersedia"],
-          ["RME & order", "T07 tersedia"],
-          ["Stok & persediaan", "T08 tersedia"],
-          ["Lab & radiologi manual", "T09 tersedia"]
-        ].map(([label, value]) => <Flex key={label} justify="space-between" gap="3" py="3.5" borderBottom="1px solid #f0f2ec"><Text color="#83907d" fontSize="12px">{label}</Text><Text fontSize="12px" fontWeight="500">{value}</Text></Flex>)}
-      </Box>
-    </Grid>
-    <Text as="h2" fontSize="15px" fontWeight="600" mb="4">Kontrol platform</Text>
-    <Grid templateColumns={{ base: "1fr", md: "repeat(3, 1fr)" }} gap="5" mb="8">
-      {[
-        { href: "/access", title: "Pengguna & kewenangan", text: "Atur akun dan ruang lingkup kerja sesuai penugasan.", icon: ShieldCheck, label: "Kelola akses" },
-        { href: "/audit", title: "Jejak aktivitas", text: "Telusuri aktivitas yang tercatat oleh layanan platform.", icon: Fingerprint, label: "Buka jejak audit" },
-        { href: "/outbox", title: "Antrean integrasi", text: "Pantau proses tertunda dan hasil pemrosesan worker.", icon: Workflow, label: "Lihat antrean" }
-      ].map(({ href, title, text, icon: Icon, label }) => <Box key={href} bg="white" p="6" borderRadius="xl" border="1px solid #e3e8df"><Box display="inline-flex" color="brand.700" p="2.5" bg="#f1f5ed" borderRadius="lg" mb="5"><Icon size={19} strokeWidth={1.6} /></Box><Text fontSize="13px" fontWeight="600" mb="3">{title}</Text><Text fontSize="12px" color="#84907f" lineHeight="1.8" mb="5">{text}</Text><Box asChild display="flex" alignItems="center" justifyContent="space-between" fontSize="11px" fontWeight="600" color="brand.700"><Link href={href}>{label}<ArrowRight size={14} /></Link></Box></Box>)}
-    </Grid>
-    <Flex borderTop="1px solid #e1e7df" pt="5" justify="space-between" gap="4" flexWrap="wrap"><HStack gap="2" color="#7c8979" fontSize="11px"><Check size={14} /><Text>Data development sintetis · tanpa data pasien nyata</Text></HStack><Text color="#929c8d" fontSize="11px">Aluraya Health · Fondasi platform</Text></Flex>
+      {admin && <Button variant="outline" bg="white" size="sm" loading={checking} onClick={refresh}><RefreshCw size={14} />Periksa koneksi</Button>}
+    </Flex>
+    {sections.map(section => <Box key={section.key} mb="7">
+      <Text fontSize="11px" fontWeight="700" letterSpacing="1.4px" color="#7c8979" textTransform="uppercase" mb="3">{section.title}</Text>
+      <Grid templateColumns={{ base: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(3, 1fr)", "2xl": "repeat(4, 1fr)" }} gap="4">
+        {section.items.map(({ href, label, icon: Icon }) => <Box asChild key={href} display="flex" gap="4" alignItems="start" p="5" bg="white" border="1px solid #e3e8df" borderRadius="xl" transition="all .15s" _hover={{ borderColor: "brand.500", boxShadow: "0 6px 18px rgba(40,70,40,.08)", transform: "translateY(-1px)" }}>
+          <Link href={href}><Box flexShrink="0" display="inline-flex" color="brand.700" p="2.5" bg="#eef4ea" borderRadius="lg"><Icon size={20} strokeWidth={1.7} /></Box><Box flex="1" minW="0"><HStack justify="space-between"><Text fontSize="14px" fontWeight="600">{label}</Text><ArrowRight size={15} color="#9aa596" /></HStack><Text fontSize="12px" color="#7b877c" mt="1" lineHeight="1.6">{hints[href] ?? ""}</Text></Box></Link>
+        </Box>)}
+      </Grid>
+    </Box>)}
+    {admin && <Box bg="white" p="6" border="1px solid #e3e8df" borderRadius="xl" mb="6" maxW="560px">
+      <HStack justify="space-between" mb="4"><Text fontWeight="600" fontSize="13px">Status sistem</Text><Box w="8px" h="8px" borderRadius="full" bg={ready ? "#6d9467" : "#c27b4e"} /></HStack>
+      {[["API & database", ready ? "Terhubung" : "Perlu pemeriksaan"], ["Lingkungan", "Development"], ["Autentikasi dua langkah", session.user.mfa_enabled ? "Aktif" : "Belum aktif"]].map(([label, value]) => <Flex key={label} justify="space-between" gap="3" py="2.5" borderBottom="1px solid #f0f2ec"><Text color="#83907d" fontSize="12px">{label}</Text><Text fontSize="12px" fontWeight="500">{value}</Text></Flex>)}
+    </Box>}
+    <Flex borderTop="1px solid #e1e7df" pt="5" gap="4" flexWrap="wrap"><HStack gap="2" color="#7c8979" fontSize="11px"><Check size={14} /><Text>Data development sintetis · tanpa data pasien nyata</Text></HStack></Flex>
   </>;
 }

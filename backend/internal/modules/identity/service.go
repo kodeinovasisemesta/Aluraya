@@ -104,6 +104,7 @@ type User struct {
 	MFAPendingSecret string          `json:"-"`
 	MFALastStep      int64           `json:"-"`
 	RecoveryHashes   json.RawMessage `json:"-" gorm:"type:jsonb"`
+	Permissions      json.RawMessage `json:"-" gorm:"type:jsonb"`
 	CreatedAt        time.Time       `json:"created_at"`
 	UpdatedAt        time.Time       `json:"updated_at"`
 }
@@ -119,10 +120,13 @@ type userView struct {
 	UnitID     string `json:"unit_id"`
 	Active     bool   `json:"active"`
 	MFAEnabled bool   `json:"mfa_enabled"`
+	RoleName   string   `json:"role_name,omitempty"`
+	// Permissions is the account's own menu selection; null = follows its role.
+	Permissions []string `json:"permissions"`
 }
 
 func publicUser(u User) userView {
-	return userView{u.ID, u.Email, u.Name, u.Role, u.FacilityID, u.UnitID, u.Active, u.MFASecret != ""}
+	return userView{u.ID, u.Email, u.Name, u.Role, u.FacilityID, u.UnitID, u.Active, u.MFASecret != "", "", decodeList(u.Permissions)}
 }
 
 type session struct {
@@ -144,12 +148,17 @@ type Principal struct {
 	UnitID           string
 	MFAEnabled       bool
 	MFAAuthenticated bool
+	// RoleCode/RoleName are the assigned role; Role is its base role used by
+	// actor checks. Permissions, when set, are the resolved effective grants.
+	RoleCode    string
+	RoleName    string
+	Permissions []string
 	token            string
 	sessionHash      string
 }
 
 func principal(u User, sess session, token string) Principal {
-	return Principal{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, FacilityID: u.FacilityID, UnitID: u.UnitID, MFAEnabled: u.MFASecret != "", MFAAuthenticated: sess.MFAAuthenticated, token: token, sessionHash: sess.TokenHash}
+	return Principal{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, RoleCode: u.Role, RoleName: u.Role, FacilityID: u.FacilityID, UnitID: u.UnitID, MFAEnabled: u.MFASecret != "", MFAAuthenticated: sess.MFAAuthenticated, token: token, sessionHash: sess.TokenHash}
 }
 
 type principalKey struct{}
@@ -201,7 +210,9 @@ func roleRequiresMFA(role string) bool {
 	return financeRole(role) || role == "admin" || role == "billing_viewer" || role == "billing_return_maker" || role == "billing_return_reviewer" || role == "billing_cashier" || role == "billing_shift_reviewer" || role == "billing_invoice_officer" || role == "billing_invoice_void_reviewer"
 }
 func (s *Service) requiresMFA(role string) bool {
-	return financeRole(role) || (s.cfg.RequireAdminMFA && roleRequiresMFA(role))
+	// Local dev: REQUIRE_ADMIN_MFA=false disables MFA for every role, finance included.
+	// Production still refuses to start with REQUIRE_ADMIN_MFA=false (see LoadConfig).
+	return s.cfg.RequireAdminMFA && roleRequiresMFA(role)
 }
 func permissions(role string) []string {
 	switch role {
@@ -236,7 +247,11 @@ func permissions(role string) []string {
 func (p Principal) HasPermission(permission string) bool { return hasPermission(p, permission) }
 
 func hasPermission(p Principal, permission string) bool {
-	for _, v := range permissions(p.Role) {
+	grants := p.Permissions
+	if grants == nil {
+		grants = permissions(p.Role)
+	}
+	for _, v := range grants {
 		if v == permission {
 			return true
 		}
@@ -341,6 +356,9 @@ func (s *Service) login(ctx context.Context, email, password, code, recovery, ip
 			return errCredentials
 		}
 		mfaOK := !s.requiresMFA(u.Role)
+		if r, err := s.loadRole(ctx, tx, u.Role); err != nil || (s.cfg.RequireAdminMFA && r.BaseRole == "admin") {
+			mfaOK = false
+		}
 		if u.MFASecret != "" {
 			secret, err := s.decrypt(u.MFASecret)
 			if err != nil {
@@ -402,7 +420,7 @@ func (s *Service) authenticate(ctx context.Context, token string) (Principal, er
 	if err := s.db.WithContext(ctx).First(&u, "id = ? AND active = true", sess.UserID).Error; err != nil {
 		return Principal{}, err
 	}
-	return principal(u, sess, token), nil
+	return s.resolve(ctx, s.db, u, sess, token)
 }
 
 func (s *Service) event(ctx context.Context, tx *gorm.DB, p Principal, action, objectType, objectID, outcome, requestID string) error {

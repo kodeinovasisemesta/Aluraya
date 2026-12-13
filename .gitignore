@@ -17,3 +17,8 @@ backups/
 .DS_Store
 *.log
 
+# Skrip bantu lokal Windows (berisi path/sandi lokal) dan arsip unduhan
+/*.bat
+/*.ps1
+/Aluraya-repo.zip
+akun-demo-lokal.txt

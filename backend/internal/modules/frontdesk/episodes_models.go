@@ -2,6 +2,8 @@ package frontdesk
 
 import (
 	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
+	identityapi "aluraya/backend/internal/modules/identity/api"
+	"strings"
 	"context"
 	"encoding/json"
 	"gorm.io/gorm"
@@ -13,6 +15,20 @@ type EpisodePorts struct {
 	ResolveClass        func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)
 	LookupClinicalProof func(context.Context, *gorm.DB, string, string, frontdeskapi.EpisodeClinicalProofInput) (frontdeskapi.EpisodeClinicalReference, error)
 	HasActivePlacement  func(context.Context, *gorm.DB, string, string) (bool, error)
+	// LookupNurseTriageProof resolves a final nurse triage note (care module).
+	LookupNurseTriageProof func(ctx context.Context, tx *gorm.DB, facility, actor, encounter, document string) (frontdeskapi.EpisodeClinicalReference, error)
+}
+
+// SetNurseTriageProof wires the care module after both services exist.
+func (s *EpisodeService) SetNurseTriageProof(fn func(ctx context.Context, tx *gorm.DB, facility, actor, encounter, document string) (frontdeskapi.EpisodeClinicalReference, error)) {
+	s.ports.LookupNurseTriageProof = fn
+}
+
+// triageNurse reports whether p may act on this IGD episode as a triage nurse
+// (permission episodes.triage + same unit). Final authority is re-checked by the
+// care module against the nurse's active shift assignment.
+func (s *EpisodeService) triageNurse(p identityapi.Principal, v Episode) bool {
+	return v.Kind == "emergency" && p.HasPermission("episodes.triage") && strings.EqualFold(v.UnitID, p.UnitID)
 }
 type EpisodeService struct {
 	db    *gorm.DB

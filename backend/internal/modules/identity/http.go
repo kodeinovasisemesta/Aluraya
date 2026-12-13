@@ -27,6 +27,9 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/admin/users", s.Require("identity.users.read")(http.HandlerFunc(s.handleUsers)))
 	mux.Handle("POST /api/v1/admin/users", s.Require("identity.users.write")(http.HandlerFunc(s.handleCreateUser)))
 	mux.Handle("PATCH /api/v1/admin/users/{id}", s.Require("identity.users.write")(http.HandlerFunc(s.handlePatchUser)))
+	mux.Handle("GET /api/v1/admin/roles", s.Require("identity.users.read")(http.HandlerFunc(s.handleRoles)))
+	mux.Handle("POST /api/v1/admin/roles", s.Require("identity.users.write")(http.HandlerFunc(s.handleCreateRole)))
+	mux.Handle("PATCH /api/v1/admin/roles/{code}", s.Require("identity.users.write")(http.HandlerFunc(s.handlePatchRole)))
 	mux.Handle("GET /api/v1/audit/events", s.Require("audit.read")(http.HandlerFunc(s.handleAudit)))
 	mux.Handle("GET /api/v1/break-glass", s.Require("scope.read")(http.HandlerFunc(s.handleGrants)))
 	mux.Handle("POST /api/v1/break-glass", s.Require("break_glass.request")(http.HandlerFunc(s.handleCreateGrant)))
@@ -130,7 +133,15 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 }
 
 func (s *Service) mePayload(p Principal) map[string]any {
-	return map[string]any{"user": userView{p.ID, p.Email, p.Name, p.Role, p.FacilityID, p.UnitID, true, p.MFAEnabled}, "permissions": permissions(p.Role), "csrf_token": s.csrf(p.token), "mfa_setup_required": s.requiresMFA(p.Role) && !p.MFAAuthenticated}
+	perms := p.Permissions
+	if perms == nil {
+		perms = permissions(p.Role)
+	}
+	code := p.RoleCode
+	if code == "" {
+		code = p.Role
+	}
+	return map[string]any{"user": userView{p.ID, p.Email, p.Name, code, p.FacilityID, p.UnitID, true, p.MFAEnabled, p.RoleName, nil}, "permissions": perms, "csrf_token": s.csrf(p.token), "mfa_setup_required": s.requiresMFA(p.Role) && !p.MFAAuthenticated}
 }
 func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	private(w)
@@ -169,7 +180,12 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", HttpOnly: true, Secure: s.cfg.Environment == "production", SameSite: http.SameSiteStrictMode, Expires: sess.ExpiresAt, MaxAge: int(s.cfg.SessionTTL.Seconds())})
-	respond(w, 200, s.mePayload(principal(u, sess, token)))
+	p, err := s.resolve(r.Context(), s.db, u, sess, token)
+	if err != nil {
+		failure(w, r, 503, "IDENTITY_UNAVAILABLE", "Layanan identitas belum tersedia.")
+		return
+	}
+	respond(w, 200, s.mePayload(p))
 }
 func (s *Service) handleMe(w http.ResponseWriter, r *http.Request) {
 	p, _ := PrincipalFromContext(r.Context())
@@ -314,12 +330,15 @@ func (s *Service) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		Role       string `json:"role"`
 		FacilityID string `json:"facility_id"`
 		UnitID     string `json:"unit_id"`
+		// Permissions: omit/null = follow the role; an array = only these menus.
+		Permissions *[]string `json:"permissions"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
 	email, err := normalizedEmail(body.Email)
-	if err != nil || len(strings.TrimSpace(body.Name)) < 2 || len(body.Name) > 120 || !roleValid(body.Role) || !validID(body.UnitID) {
+	own, permErr := s.accountPermissions(r.Context(), s.db, body.Role, body.Permissions)
+	if err != nil || len(strings.TrimSpace(body.Name)) < 2 || len(body.Name) > 120 || permErr != nil || !validID(body.UnitID) {
 		failure(w, r, 422, "INVALID_USER", "Email, nama, role, dan UUID unit wajib valid.")
 		return
 	}
@@ -337,7 +356,7 @@ func (s *Service) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		failure(w, r, 503, "USER_CREATE_FAILED", "Pengguna belum dapat dibuat.")
 		return
 	}
-	u := User{ID: id, Email: email, Name: strings.TrimSpace(body.Name), PasswordHash: ph, Role: body.Role, FacilityID: p.FacilityID, UnitID: body.UnitID, Active: true, MFALastStep: -1, RecoveryHashes: json.RawMessage(`[]`)}
+	u := User{ID: id, Email: email, Name: strings.TrimSpace(body.Name), PasswordHash: ph, Role: body.Role, FacilityID: p.FacilityID, UnitID: body.UnitID, Active: true, MFALastStep: -1, RecoveryHashes: json.RawMessage(`[]`), Permissions: own}
 	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&u).Error; err != nil {
 			return err
@@ -363,11 +382,14 @@ func (s *Service) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 		Role   *string `json:"role"`
 		Active *bool   `json:"active"`
 		UnitID *string `json:"unit_id"`
+		// Permissions: absent = unchanged, null = follow the role, array = only these.
+		Permissions json.RawMessage `json:"permissions"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
 	updates := map[string]any{}
+	permsChanged := len(body.Permissions) > 0
 	if body.Name != nil {
 		if len(strings.TrimSpace(*body.Name)) < 2 || len(*body.Name) > 120 {
 			failure(w, r, 422, "INVALID_NAME", "Nama tidak valid.")
@@ -376,10 +398,6 @@ func (s *Service) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 		updates["name"] = strings.TrimSpace(*body.Name)
 	}
 	if body.Role != nil {
-		if !roleValid(*body.Role) {
-			failure(w, r, 422, "INVALID_ROLE", "Role tidak valid.")
-			return
-		}
 		updates["role"] = *body.Role
 	}
 	if body.Active != nil {
@@ -396,7 +414,10 @@ func (s *Service) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 		failure(w, r, 422, "EMPTY_UPDATE", "Pilih perubahan pengguna.")
 		return
 	}
-	if id == p.ID && (body.Role != nil || body.Active != nil || body.UnitID != nil) {
+	if permsChanged {
+		updates["permissions"] = nil
+	}
+	if id == p.ID && (body.Role != nil || body.Active != nil || body.UnitID != nil || permsChanged) {
 		failure(w, r, 409, "SELF_ACCESS_CHANGE_REJECTED", "Perubahan akses sendiri memerlukan admin lain.")
 		return
 	}
@@ -407,6 +428,29 @@ func (s *Service) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&u, "id = ? AND facility_id = ?", id, p.FacilityID).Error; err != nil {
 			return err
+		}
+		if body.Role != nil || permsChanged {
+			role := u.Role
+			if body.Role != nil {
+				role = *body.Role
+			}
+			var requested *[]string
+			if permsChanged && string(body.Permissions) != "null" {
+				var list []string
+				if err := json.Unmarshal(body.Permissions, &list); err != nil {
+					return errInvalidAccess
+				}
+				requested = &list
+			}
+			own, err := s.accountPermissions(r.Context(), tx, role, requested)
+			if err != nil {
+				return errInvalidAccess
+			}
+			if own != nil {
+				updates["permissions"] = own
+			} else {
+				updates["permissions"] = gorm.Expr("NULL")
+			}
 		}
 		if u.Role == "admin" && u.Active && ((body.Role != nil && *body.Role != "admin") || (body.Active != nil && !*body.Active)) {
 			var count int64
@@ -432,6 +476,10 @@ func (s *Service) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 		failure(w, r, 404, "USER_NOT_FOUND", "Pengguna tidak ditemukan.")
 		return
 	}
+	if errors.Is(err, errInvalidAccess) {
+		failure(w, r, 422, "INVALID_ROLE", "Role tidak aktif/dikenal atau menu yang dipilih di luar hak role tersebut.")
+		return
+	}
 	if errors.Is(err, errLastAdmin) {
 		failure(w, r, 409, "LAST_ADMIN", "Admin aktif terakhir tidak dapat dinonaktifkan.")
 		return
@@ -444,6 +492,7 @@ func (s *Service) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 }
 
 var errLastAdmin = errors.New("last administrator")
+var errInvalidAccess = errors.New("invalid role or permissions")
 
 func (s *Service) handleAudit(w http.ResponseWriter, r *http.Request) {
 	p, _ := PrincipalFromContext(r.Context())

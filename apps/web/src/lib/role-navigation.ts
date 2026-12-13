@@ -7,6 +7,6 @@ export function isFinanceRole(role: string): boolean { return financeRoles.has(r
 export function isBillingRole(role: string): boolean { return billingRoles.has(role); }
 export function roleHome(role: string): string { return isFinanceRole(role) ? "/revenue/accounting" : isBillingRole(role) ? "/billing" : "/workspace"; }
 export function roleLabel(role: string): string {
-  const labels: Record<string, string> = { finance_viewer: "Peninjau Finance", finance_maker: "Petugas Finance", finance_reviewer: "Reviewer Finance" };
+  const labels: Record<string, string> = { admin: "Superadmin", clinician: "Tenaga klinis", pendaftaran: "Pendaftaran / Admisi", dokter: "Dokter", perawat: "Perawat / Bidan", apoteker: "Apoteker / Farmasi", laboratorium: "Petugas Laboratorium", radiologi: "Petugas Radiologi", rekam_medis: "Rekam Medis", casemix: "Casemix / Klaim BPJS", gudang: "Gudang / Logistik", manajemen: "Manajemen / Direksi", finance_viewer: "Peninjau keuangan", finance_maker: "Petugas keuangan", finance_reviewer: "Reviewer keuangan", billing_viewer: "Peninjau billing", billing_cashier: "Kasir", billing_invoice_officer: "Petugas invoice", billing_shift_reviewer: "Reviewer shift kasir", billing_return_maker: "Petugas retur billing", billing_return_reviewer: "Reviewer retur billing", billing_invoice_void_reviewer: "Reviewer pembatalan invoice" };
   return labels[role] ?? role;
 }
