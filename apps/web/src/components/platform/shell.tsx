@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Box, Button, chakra, Flex, HStack, Text, VStack } from "@chakra-ui/react";
-import { Activity, BedDouble, BookOpen, Boxes, Building2, CalendarDays, ChevronDown, ChevronRight, ClipboardList, ContactRound, FileCheck2, FileLock2, Fingerprint, FlaskConical, HeartPulse, Landmark, LayoutDashboard, LogOut, Pill, ReceiptText, ScanLine, Search, ShieldCheck, Siren, UserCheck, UsersRound, Wallet, Workflow } from "lucide-react";
+import { Activity, ArrowLeft, BedDouble, CircleAlert, Info, BookOpen, Boxes, Building2, CalendarDays, ChevronDown, ChevronRight, ClipboardList, ContactRound, FileCheck2, FileLock2, Fingerprint, FlaskConical, HeartPulse, Landmark, LayoutDashboard, LogOut, Pill, ReceiptText, ScanLine, Search, ShieldCheck, Siren, UserCheck, UsersRound, Wallet, Workflow } from "lucide-react";
 import { ApiError, type Session } from "@/lib/api/types";
 import { apiRequest } from "@/lib/api/client";
 import { isBillingRole, isFinanceRole, roleLabel } from "@/lib/role-navigation";
@@ -194,20 +194,24 @@ function pageLocation(pathname: string, search: string) {
 }
 
 /** Kepala halaman ringkas: lokasi menu, judul fungsional dan keterangan singkat. */
-export function PageIntro({ title, description, action }: { eyebrow?: string; title: string; description: string; action?: React.ReactNode }) {
+export function PageIntro({ title, description, action, backHref }: { eyebrow?: string; title: string; description: string; action?: React.ReactNode; backHref?: string }) {
   const pathname = usePathname(), search = useSearchParams().toString();
   const location = pageLocation(pathname, search);
   const heading = location?.label ?? title.replace(/\.$/, "");
-  return <Flex justify="space-between" align={{ base: "start", md: "center" }} direction={{ base: "column", md: "row" }} gap="4" mb="6" pb="5" borderBottom="1px solid #DEE4E7">
-    <Box minW="0">
-      {location && <HStack gap="1.5" fontSize="12px" color="#7B838A" mb="1"><Text>{location.section}</Text><ChevronRight size={12} /><Text color="brand.700" fontWeight="600">{location.label}</Text></HStack>}
-      <Text as="h1" fontSize={{ base: "22px", md: "26px" }} fontWeight="650" letterSpacing="-.4px" lineHeight="1.25" color="#1E2529">{heading}</Text>
-      <Text color="#6C747A" fontSize="13px" lineHeight="1.6" mt="1" maxW="760px" lineClamp={2} title={description}>{description}</Text>
-    </Box>
-    {action && <Box flexShrink="0">{action}</Box>}
+  return <Flex justify="space-between" align={{ base: "start", md: "center" }} direction={{ base: "column", md: "row" }} gap="4" mb="6">
+    <HStack gap="3" align="start" minW="0">
+      {backHref && <Box asChild flexShrink="0" display="inline-flex" alignItems="center" justifyContent="center" w="40px" h="40px" borderRadius="lg" bg="white" border="1px solid" borderColor="border.line" color="brand.700" _hover={{ borderColor: "brand.300", bg: "brand.50" }}><Link href={backHref} aria-label="Kembali"><ArrowLeft size={18} /></Link></Box>}
+      <Box minW="0">
+        <Text as="h1" fontSize={{ base: "21px", md: "24px" }} fontWeight="700" letterSpacing="-.4px" lineHeight="1.25" color="fg" textWrap="balance">{heading}</Text>
+        {location && <HStack as="nav" aria-label="Lokasi halaman" gap="1.5" fontSize="12px" color="fg.muted" mt="1"><Text>{location.section}</Text><ChevronRight size={12} aria-hidden /><Text color="brand.700" fontWeight="600">{location.label}</Text></HStack>}
+        <Text color="fg.muted" fontSize="13px" lineHeight="1.6" mt="1.5" maxW="72ch" lineClamp={2} title={description}>{description}</Text>
+      </Box>
+    </HStack>
+    {action && <HStack flexShrink="0" gap="2" flexWrap="wrap">{action}</HStack>}
   </Flex>;
 }
 
 export function Notice({ children, error = false }: { children: React.ReactNode; error?: boolean }) {
-  return <Box role={error ? "alert" : "status"} p="4" my="4" borderRadius="lg" bg={error ? "#FEF3F2" : "#ECF0F3"} color={error ? "#B42318" : "#425767"} fontSize="13px" lineHeight="1.7">{children}</Box>;
+  const Icon = error ? CircleAlert : Info;
+  return <HStack role={error ? "alert" : "status"} align="start" gap="3" p="4" my="4" borderRadius="lg" border="1px solid" borderColor={error ? "#F6D3CF" : "#CCE9F5"} bg={error ? "#FEF3F2" : "#E6F4FA"} color={error ? "#B42318" : "#005A80"} fontSize="13px" lineHeight="1.7"><Box flexShrink="0" mt="0.5" display="inline-flex"><Icon size={16} aria-hidden /></Box><Box minW="0">{children}</Box></HStack>;
 }
