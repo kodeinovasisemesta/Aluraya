@@ -56,7 +56,7 @@ export function ScopeForm({ catalog, item, busy, save, cancel }: { catalog: Cata
     </Grid>
     <Text fontSize="12px" mt="4" color="fg.muted">Lingkungan yang dipilih adalah batas rencana. Kesiapan aktual tetap diperiksa server; pilihan ini tidak mengubah lingkungan aplikasi atau mengaktifkan unit.</Text>
     <Text as="h3" fontSize="15px" fontWeight="600" mt="7" mb="4">Matriks kapabilitas dan requirement</Text>
-    {capabilities.map((row, index) => <Box key={`${row.code}-${index}`} border="1px solid #dfe6d9" borderRadius="lg" p="4" mb="4" data-capability-index={index}>
+    {capabilities.map((row, index) => <Box key={`${row.code}-${index}`} border="1px solid #DAE1E7" borderRadius="lg" p="4" mb="4" data-capability-index={index}>
       <Grid templateColumns={{ base: "1fr", md: "repeat(3,minmax(0,1fr))" }} gap="4">
         <Select name={`capability_${index}_code`} label="Kapabilitas" value={row.code} onChange={code => update(index, { code, required_integrations: [...new Set([...row.required_integrations, ...(requiredDependencies[code] ?? [])])] })} options={catalog.capabilities.filter(option => option.code === row.code || !capabilities.some(other => other.code === option.code)).map(option => ({ value: option.code, label: option.name }))} />
         <Select name={`capability_${index}_status`} label="Cakupan layanan" value={row.status} onChange={status => update(index, { status: status as Capability["status"], requirement_status: status === "excluded" ? "excluded" : status === "partial" || row.requirement_status === "excluded" ? "partial" : row.requirement_status })} options={["enabled", "partial", "excluded"].map(value => ({ value, label: capabilityLabels[value] }))} />

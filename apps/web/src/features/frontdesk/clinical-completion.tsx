@@ -117,7 +117,7 @@ export function ClinicalCompletion({ encounterID }: { encounterID: string }) {
       <TransactionDialog open={open} title="Konfirmasi selesai klinis" close={() => { if (!busy) setOpen(false); }}>
         <form onSubmit={complete}>
           <Text fontSize="sm" mb="4">{current.context.patient.canonical.name} · {current.context.patient.canonical.mrn}</Text>
-          {needFollowup && <Box mb="4" p="3" bg="#fff6ed" borderRadius="md">
+          {needFollowup && <Box mb="4" p="3" bg="#FEF3E2" borderRadius="md">
             <Text fontWeight="600" fontSize="sm">Pekerjaan yang memerlukan tindak lanjut</Text>
             {current.sources.orders.filter(order => drafts.some(draft => draft.id === order.id) || pending.some(task => task.order_id === order.id)).map(order => {
               const task = pending.find(item => item.order_id === order.id);

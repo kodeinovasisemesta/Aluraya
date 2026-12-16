@@ -32,7 +32,7 @@ export function MpiNav() {
 }
 
 export function Panel({ title, children }: { title?: string; children: React.ReactNode }) {
-  return <Box bg="white" border="1px solid #dfe6d9" borderRadius="xl" p={{ base: "4", md: "6" }} mb="5">{title && <Text as="h2" fontWeight="600" fontSize="17px" mb="5">{title}</Text>}{children}</Box>;
+  return <Box bg="white" border="1px solid #DAE1E7" borderRadius="xl" p={{ base: "4", md: "6" }} mb="5">{title && <Text as="h2" fontWeight="600" fontSize="17px" mb="5">{title}</Text>}{children}</Box>;
 }
 
 export function Datum({ label, value }: { label: string; value?: string | number | null }) {
@@ -40,9 +40,9 @@ export function Datum({ label, value }: { label: string; value?: string | number
 }
 
 export function PatientIdentity({ patient, heading, action }: { patient: Patient; heading?: string; action?: React.ReactNode }) {
-  return <Box border="1px solid #dce4d6" borderRadius="lg" p="4" bg="#fbfcf8" minW="0">
+  return <Box border="1px solid #D7DFE5" borderRadius="lg" p="4" bg="#E6F4FA" minW="0">
     {heading && <Text fontSize="11px" fontWeight="700" color="brand.700" mb="3">{heading}</Text>}
-    <Flex justify="space-between" gap="3" mb="4" flexWrap="wrap"><Box><Text fontSize="17px" fontWeight="600" overflowWrap="anywhere">{patient.name}</Text><Text fontSize="12px" color="brand.700" mt="1">MRN {patient.mrn}</Text></Box><Box><Text fontSize="10px" color={patient.identity_status === "temporary" ? "#9b6239" : "fg.muted"}>{identityLabels[patient.identity_status]}</Text><Text fontSize="10px" color="fg.muted" mt="1">{stateLabels[patient.status]} · versi {patient.version}</Text></Box></Flex>
+    <Flex justify="space-between" gap="3" mb="4" flexWrap="wrap"><Box><Text fontSize="17px" fontWeight="600" overflowWrap="anywhere">{patient.name}</Text><Text fontSize="12px" color="brand.700" mt="1">MRN {patient.mrn}</Text></Box><Box><Text fontSize="10px" color={patient.identity_status === "temporary" ? "#B45309" : "fg.muted"}>{identityLabels[patient.identity_status]}</Text><Text fontSize="10px" color="fg.muted" mt="1">{stateLabels[patient.status]} · versi {patient.version}</Text></Box></Flex>
     <Grid templateColumns={{ base: "1fr 1fr", md: "repeat(3, 1fr)" }} gap="4"><Datum label="Tanggal lahir" value={dateLabel(patient.birth_date)} /><Datum label="Jenis kelamin" value={sexLabels[patient.sex]} /><Datum label="Jenis identitas" value={kindLabels[patient.identity_kind]} /><Datum label="Telepon" value={patient.phone} /><Datum label="Identifier" value={(patient.identifiers ?? []).map(v => `${v.system}: ${v.value}`).join(" · ")} /></Grid>
     {!!patient.matched_aliases?.length && <Text fontSize="11px" mt="3" color="brand.700">Ditemukan melalui MRN lama: {patient.matched_aliases.map(a => a.mrn).join(", ")}</Text>}
     {action && <HStack mt="4" flexWrap="wrap">{action}</HStack>}
@@ -54,7 +54,7 @@ export function IdentityPair({ source, target, sourceLabel = "SUMBER — menjadi
 }
 
 export function MergeImpact({ impact }: { impact?: Impact }) {
-  return <Box bg="#eef3e8" p="4" borderRadius="lg" mb="4"><Text fontWeight="600" fontSize="12px" mb="2">Dampak penggabungan</Text><Text fontSize="12px" lineHeight="1.9">ID dan MRN sumber tetap dapat ditelusuri. Pencarian identitas lama akan mengarah ke pasien tujuan. {impact?.moves_identifiers === false && "Identifier tetap melekat pada catatan asal. "}{impact?.rewrites_clinical_rows === false && "Referensi dokumen klinis tidak ditulis ulang. "}</Text></Box>;
+  return <Box bg="#E9EEF1" p="4" borderRadius="lg" mb="4"><Text fontWeight="600" fontSize="12px" mb="2">Dampak penggabungan</Text><Text fontSize="12px" lineHeight="1.9">ID dan MRN sumber tetap dapat ditelusuri. Pencarian identitas lama akan mengarah ke pasien tujuan. {impact?.moves_identifiers === false && "Identifier tetap melekat pada catatan asal. "}{impact?.rewrites_clinical_rows === false && "Referensi dokumen klinis tidak ditulis ulang. "}</Text></Box>;
 }
 
 const fieldLabels: Record<string, string> = { name: "Nama", birth_date: "Tanggal lahir", sex: "Jenis kelamin", identity_status: "Status identitas", identity_kind: "Jenis identitas", infant_of_patient_id: "MPI ibu", phone: "Telepon", email: "Email", address: "Alamat", identifiers: "Identifier", related_people: "Keluarga / penanggung jawab" };

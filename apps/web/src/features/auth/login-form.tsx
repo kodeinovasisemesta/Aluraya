@@ -33,7 +33,7 @@ export function LoginForm({ ready }: { ready: boolean }) {
   return <Box w="full" maxW="420px">
     <HStack color="brand.700" mb="7" gap="2"><LockKeyhole size={17} /><Text fontSize="11px" letterSpacing="1.4px" fontWeight="600">AKSES RUANG KERJA</Text></HStack>
     <Heading as="h1" fontSize="36px" fontFamily="Georgia, serif" fontWeight="400" mb="3">Selamat datang kembali.</Heading>
-    <Text fontSize="13px" color="#7b877c" lineHeight="1.8" mb="8">Masuk dengan akun staf yang telah dibuat oleh administrator Aluraya.</Text>
+    <Text fontSize="13px" color="#7C8388" lineHeight="1.8" mb="8">Masuk dengan akun staf yang telah dibuat oleh administrator Aluraya.</Text>
     {!ready && <Notice error>Layanan belum siap. Pastikan database, migration dan API berjalan, lalu coba masuk kembali.</Notice>}
     {error && <Notice error>{error}</Notice>}
     <form method="post" onSubmit={submit}>
@@ -63,9 +63,9 @@ export function LoginForm({ ready }: { ready: boolean }) {
         <Input name="mfa_code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="6 digit" size="lg" bg="white" />
         <Field.HelperText>Masukkan kode 6 digit dari aplikasi autentikator yang terhubung ke akun Anda.</Field.HelperText>
       </Field.Root>
-      <details style={{ marginBottom: 24, color: "#6b796d", fontSize: 12 }}><summary style={{ cursor: "pointer" }}>Gunakan kode pemulihan</summary><Input mt="3" name="recovery_code" autoComplete="off" placeholder="Kode pemulihan sekali pakai" bg="white" /></details>
+      <details style={{ marginBottom: 24, color: "#6C747A", fontSize: 12 }}><summary style={{ cursor: "pointer" }}>Gunakan kode pemulihan</summary><Input mt="3" name="recovery_code" autoComplete="off" placeholder="Kode pemulihan sekali pakai" bg="white" /></details>
       <Button type="submit" colorPalette="brand" size="lg" w="full" disabled={!hydrated || !ready || busy} loading={busy} loadingText="Memverifikasi">Masuk ke Aluraya<ArrowRight size={16} /></Button>
     </form>
-    <Text fontSize="11px" color="#8b948a" mt="6" lineHeight="1.8">Belum memiliki akun? Hubungi administrator. Pembuatan akun mandiri untuk staf tidak dibuka.</Text>
+    <Text fontSize="11px" color="#8A9093" mt="6" lineHeight="1.8">Belum memiliki akun? Hubungi administrator. Pembuatan akun mandiri untuk staf tidak dibuka.</Text>
   </Box>;
 }

@@ -85,7 +85,7 @@ export function NursingAssessmentSummary({ encounterID }: { encounterID: string 
         {note.text && <Box mt="4"><Datum label="Catatan tambahan" value={note.text} /></Box>}
         {current?.addenda?.filter(item => item.note_id === note.id)
           .sort((a, b) => a.created_at.localeCompare(b.created_at))
-          .map(item => <Box key={item.id} mt="4" p="4" bg="#f5f8f2" borderRadius="lg">
+          .map(item => <Box key={item.id} mt="4" p="4" bg="#F3F5F7" borderRadius="lg">
             <Text fontWeight="600" fontSize="sm">Addendum asesmen</Text>
             <Text fontSize="xs" color="fg.muted" mt="1">Kejadian {timeLabel(item.event_at)} · dicatat {timeLabel(item.created_at)}</Text>
             <Datum label="Petugas" value={item.actor_id === note.author_id && assessment.recorded_by_name ? assessment.recorded_by_name : item.actor_id} />

@@ -31,7 +31,7 @@ export function MappingCoaReview({ kind, mappingID, version, disabled = false }:
   const review = useDetail<Review>(`finance/${resource}/${mappingID}/coa-review`, revision, open && allowed);
   const current = reviewMatchesMapping(review.data?.mapping, { id: mappingID, kind, version });
   if (!allowed) return null;
-  return <Box mt="5" p="4" borderWidth="1px" borderRadius="lg" bg="#f7f9f5">
+  return <Box mt="5" p="4" borderWidth="1px" borderRadius="lg" bg="#F6F8F9">
     <HStack justify="space-between" gap="3" flexWrap="wrap">
       <Text fontWeight="600" fontSize="sm">Pemeriksaan akun COA saat ini</Text>
       <HStack>
@@ -45,7 +45,7 @@ export function MappingCoaReview({ kind, mappingID, version, disabled = false }:
     {review.data && !current && <Notice error>Versi mapping berubah sejak dibuka. Tutup rincian mapping dan buka kembali sebelum memeriksa COA.</Notice>}
     {review.data && current && <Box mt="3">
       {review.data.accounts.map(row => <Box key={row.field} borderTopWidth="1px" py="3">
-        <HStack justify="space-between" gap="3" flexWrap="wrap"><Text fontWeight="600" fontSize="sm">{fieldLabels[row.field] ?? row.field} · {row.code}</Text><Text fontSize="xs" color={row.match_status === "active" ? "brand.700" : "#9a5934"}>{statusLabels[row.match_status] ?? "Status belum diketahui"}</Text></HStack>
+        <HStack justify="space-between" gap="3" flexWrap="wrap"><Text fontWeight="600" fontSize="sm">{fieldLabels[row.field] ?? row.field} · {row.code}</Text><Text fontSize="xs" color={row.match_status === "active" ? "brand.700" : "#B45309"}>{statusLabels[row.match_status] ?? "Status belum diketahui"}</Text></HStack>
         {row.account && <Text fontSize="xs" color="fg.muted" mt="1">{row.account.name} · {categoryLabels[row.account.category] ?? row.account.category} · saldo normal {balanceLabels[row.account.normal_balance] ?? row.account.normal_balance} · v{row.account.version}</Text>}
       </Box>)}
     </Box>}

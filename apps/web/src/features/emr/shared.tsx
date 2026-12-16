@@ -10,7 +10,7 @@ export function EmrGate({ children }: { children: React.ReactNode }) {
 }
 
 export function Panel({ title, children }: { title?: string; children: React.ReactNode }) {
-  return <Box bg="white" border="1px solid #dfe6d9" borderRadius="xl" p={{ base: "4", md: "6" }} mb="5" minW="0">{title && <Text as="h2" fontSize="17px" fontWeight="600" mb="5">{title}</Text>}{children}</Box>;
+  return <Box bg="white" border="1px solid #DAE1E7" borderRadius="xl" p={{ base: "4", md: "6" }} mb="5" minW="0">{title && <Text as="h2" fontSize="17px" fontWeight="600" mb="5">{title}</Text>}{children}</Box>;
 }
 
 export function Datum({ label, value }: { label: string; value?: string | number | null }) {
@@ -64,4 +64,4 @@ export function utcInput(value: string) { if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
 export function exactDecimal(value: string, positive = false) { if (!/^-?\d+(?:\.\d{1,4})?$/.test(value) || (positive && (!/[1-9]/.test(value) || value.startsWith("-")))) throw new Error("Gunakan angka desimal tepat tanpa pemisah ribuan, maksimal 4 angka pecahan; titik untuk pecahan."); return value; }
 
 export const statusLabels: Record<string, string> = { draft: "Draft", final: "Final", finalized: "Final", submitted: "Diajukan", pending: "Menunggu", accepted: "Diterima", in_progress: "Sedang diproses", completed: "Selesai", cancelled: "Dibatalkan", correction_requested: "Perlu koreksi", unknown: "Belum ditinjau", none: "Tidak ditemukan saat ditinjau", reviewed_none: "Tidak ditemukan saat ditinjau", known: "Temuan tercatat", present: "Temuan alergi tercatat", registered: "Terdaftar", active: "Aktif", resolved: "Terselesaikan", granted: "Disetujui", refused: "Ditolak", revoked: "Dicabut", acknowledged: "Diakui penerima", escalated: "Dieskalasikan" };
-export function Status({ value }: { value: string }) { return <Text as="span" display="inline-block" bg={["cancelled", "refused", "revoked", "unknown", "correction_requested"].includes(value) ? "#fff1e8" : "#eef4e9"} color={["cancelled", "refused", "revoked", "unknown", "correction_requested"].includes(value) ? "#9a5934" : "brand.700"} fontSize="11px" px="2" py="1" borderRadius="full">{statusLabels[value] ?? value}</Text>; }
+export function Status({ value }: { value: string }) { return <Text as="span" display="inline-block" bg={["cancelled", "refused", "revoked", "unknown", "correction_requested"].includes(value) ? "#FEF3E2" : "#ECF0F3"} color={["cancelled", "refused", "revoked", "unknown", "correction_requested"].includes(value) ? "#B45309" : "brand.700"} fontSize="11px" px="2" py="1" borderRadius="full">{statusLabels[value] ?? value}</Text>; }

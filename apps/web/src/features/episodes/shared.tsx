@@ -23,11 +23,11 @@ const labels: Record<string, string> = {
 export const statusLabel = (value?: string | null) => labels[value ?? ""] ?? value ?? "—";
 export function AcuteStatus({ value }: { value?: string | null }) {
   const warning = ["blocked", "cleaning", "pending", "waiting", "pending_review", "submitted", "expired", "rejected", "deceased"].includes(value ?? "");
-  return <Text as="span" display="inline-block" borderRadius="full" px="3" py="1" fontSize="11px" bg={warning ? "#fff1e8" : "#eef4e9"} color={warning ? "#915033" : "brand.700"}>{statusLabel(value)}</Text>;
+  return <Text as="span" display="inline-block" borderRadius="full" px="3" py="1" fontSize="11px" bg={warning ? "#FEF3E2" : "#ECF0F3"} color={warning ? "#B42318" : "brand.700"}>{statusLabel(value)}</Text>;
 }
 export function AcuteLinks() {
   return <HStack gap="3" flexWrap="wrap" mb="5"><Button asChild size="sm" variant="outline"><Link href="/acute">IGD & admisi</Link></Button><Button asChild size="sm" variant="outline"><Link href="/beds">Bed & perpindahan</Link></Button><Button asChild size="sm" variant="outline"><Link href="/patients">Identitas pasien</Link></Button><Button asChild size="sm" variant="outline"><Link href="/billing">Billing & kasir</Link></Button></HStack>;
 }
 export function SourceRecord({ id, title, status, at, children }: { id: string; title: string; status?: string | null; at?: string | null; children?: React.ReactNode }) {
-  return <Box border="1px solid #dfe6d9" borderRadius="lg" p="4" my="4" minW="0" data-record-id={id}><HStack justify="space-between" gap="3" flexWrap="wrap"><Text fontSize="14px" fontWeight="600" overflowWrap="anywhere">{title}</Text>{status && <AcuteStatus value={status} />}</HStack><Details><Datum label="Referensi" value={shortID(id)} />{at && <Datum label="Waktu kejadian" value={timeLabel(at)} />}</Details>{children}</Box>;
+  return <Box border="1px solid #DAE1E7" borderRadius="lg" p="4" my="4" minW="0" data-record-id={id}><HStack justify="space-between" gap="3" flexWrap="wrap"><Text fontSize="14px" fontWeight="600" overflowWrap="anywhere">{title}</Text>{status && <AcuteStatus value={status} />}</HStack><Details><Datum label="Referensi" value={shortID(id)} />{at && <Datum label="Waktu kejadian" value={timeLabel(at)} />}</Details>{children}</Box>;
 }

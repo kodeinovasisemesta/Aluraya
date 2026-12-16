@@ -93,7 +93,7 @@ export function InvoiceOfficerSources() {
             </HStack>
           </Box>)}
           <Pagination offset={related.offset} count={related.items.length} hasMore={related.hasMore} loading={related.loading || command.busy} change={related.setOffset} />
-          <Box bg="#f2f6ee" borderRadius="lg" p="4" my="5"><Details><Datum label="Charge terpilih" value={rows.length} /><Datum label="Total tampilan"><Money value={sumMoney(rows.map(row => row.net_amount))} /></Datum></Details>{rows.map(row => <Button key={row.id} type="button" size="xs" variant="ghost" onClick={() => setSelected(current => { const next = { ...current }; delete next[row.id]; return next; })}>Lepas charge {shortID(row.id)}</Button>)}</Box>
+          <Box bg="#EFF3F5" borderRadius="lg" p="4" my="5"><Details><Datum label="Charge terpilih" value={rows.length} /><Datum label="Total tampilan"><Money value={sumMoney(rows.map(row => row.net_amount))} /></Datum></Details>{rows.map(row => <Button key={row.id} type="button" size="xs" variant="ghost" onClick={() => setSelected(current => { const next = { ...current }; delete next[row.id]; return next; })}>Lepas charge {shortID(row.id)}</Button>)}</Box>
           <TextField name="due_date" label="Tanggal jatuh tempo" type="date" required /><Evidence />
           <Confirmation>Saya telah mencocokkan nama, nomor RM, pembeda pasien, kunjungan dan sumber layanan aktual.</Confirmation>
           <FormButtons busy={command.busy} disabled={!rows.length || related.loading || !!related.error} cancel={clearContext} label="Buat draft invoice" />

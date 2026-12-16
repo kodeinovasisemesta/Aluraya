@@ -17,7 +17,7 @@ function Ticket({ encounterID }: { encounterID: string }) {
     {detail.loading && <Text role="status" mb="4">Mengambil tiket kunjungan…</Text>}
     {detail.error && <Notice error>{detail.error}</Notice>}
     {encounter && ticket && <>
-      <Box bg="#edf4e8" border="1px solid #cedfc5" p={{ base: "5", md: "7" }} borderRadius="xl" mb="4">
+      <Box bg="#E9EEF1" border="1px solid #C7D3DB" p={{ base: "5", md: "7" }} borderRadius="xl" mb="4">
         <Flex align="center" justify="space-between" gap="4" flexWrap="wrap">
           <Box><HStack color="brand.700" fontSize="sm"><TicketCheck size={18} /><Text>Antrean pendaftaran rawat jalan</Text></HStack>
             <Text as="p" data-testid="queue-number" fontSize={{ base: "4xl", md: "5xl" }} fontWeight="600" letterSpacing="-1px">{ticket.number}</Text></Box>

@@ -15,7 +15,7 @@ export function BreakGlassPanel(){
     else{await apiRequest("break-glass",{method:"POST",body:JSON.stringify({patient_id:d.get("patient_id"),unit_id:d.get("unit_id"),reason:d.get("reason"),duration_minutes:15})},session.csrf_token);setMessage("Grant terbatas dibuat. Aktivitas tetap diaudit dan memerlukan review.");}
     form.reset();await load();
   }catch(err){setError(err instanceof Error?err.message:"Permintaan belum berhasil.");}}
-  return <Box mt="8" p="7" bg="white" border="1px solid #dfe6d8" borderRadius="xl">
+  return <Box mt="8" p="7" bg="white" border="1px solid #D7DFE5" borderRadius="xl">
     <Text as="h2" fontSize="16px" fontWeight="600" mb="3">Akses darurat & review</Text><Text color="fg.muted" fontSize="12px" lineHeight="1.9" mb="5">Akses darurat pada tahap ini dipakai untuk pengujian scope dan review. Grant ini tidak membuka MPI atau rekam medis; kewenangan klinis dan hubungan pelayanan tetap memerlukan pemeriksaan tersendiri.</Text>
     {error&&<Notice error>{error}</Notice>}{message&&<Notice>{message}</Notice>}
     {session.user.role==="clinician"&&<form onSubmit={submit}><Grid templateColumns={{base:"1fr",md:"1fr 1fr"}} gap="4"><Field.Root required><Field.Label>ID pasien sintetis (UUID)</Field.Label><Input name="patient_id" required/></Field.Root><Field.Root required><Field.Label>ID unit tujuan (UUID)</Field.Label><Input name="unit_id" required/></Field.Root></Grid><Field.Root required mt="4"><Field.Label>Alasan akses (minimal 10 karakter)</Field.Label><Textarea name="reason" minLength={10} maxLength={500} required/></Field.Root><Button mt="4" type="submit" size="sm" colorPalette="brand">Minta akses 15 menit</Button></form>}

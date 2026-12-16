@@ -31,7 +31,7 @@ export function FrontdeskNav() {
 }
 
 export function Panel({ title, children }: { title?: string; children: React.ReactNode }) {
-  return <Box bg="white" border="1px solid #dfe6d9" borderRadius="xl" p={{ base: "4", md: "6" }} mb="5" minW="0">{title && <Text as="h2" fontSize="17px" fontWeight="600" mb="5">{title}</Text>}{children}</Box>;
+  return <Box bg="white" border="1px solid #DAE1E7" borderRadius="xl" p={{ base: "4", md: "6" }} mb="5" minW="0">{title && <Text as="h2" fontSize="17px" fontWeight="600" mb="5">{title}</Text>}{children}</Box>;
 }
 export function Datum({ label, value }: { label: string; value?: string | number | null }) {
   return <Box minW="0"><Text fontSize="10px" color="fg.muted" mb="1">{label}</Text><Text fontSize="13px" whiteSpace="pre-wrap" overflowWrap="anywhere">{value === "" || value === null || value === undefined ? "—" : value}</Text></Box>;
@@ -58,4 +58,4 @@ export function utcInput(value: string) { if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
 export const formValue = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 export function useIdempotency() { const last = useRef<{ body: string; key: string } | null>(null); return (body: unknown) => { const serialized = JSON.stringify(body); if (!last.current || last.current.body !== serialized) last.current = { body: serialized, key: crypto.randomUUID() }; return last.current.key; }; }
 export const statusLabels: Record<string, string> = { draft: "Draft", published: "Dipublikasikan", suspended: "Ditangguhkan", cancelled: "Dibatalkan", booked: "Dipesan", confirmed: "Dikonfirmasi", checked_in: "Sudah check-in", no_show: "Tidak hadir", needs_reschedule: "Perlu dijadwalkan ulang", active: "Aktif", revoked: "Dicabut", registered: "Terdaftar", waiting: "Menunggu", called: "Dipanggil", serving: "Dilayani", skipped: "Dilewati", finished: "Selesai", completed: "Selesai administratif", pending: "Menunggu verifikasi", failed: "Verifikasi gagal", manual: "Bukti ditinjau manual", override: "Override administratif", self_pay: "Pasien umum" };
-export function Status({ value }: { value: string }) { return <Text as="span" display="inline-block" bg={value === "cancelled" || value === "failed" || value === "needs_reschedule" ? "#fff1e8" : "#eef4e9"} color={value === "cancelled" || value === "failed" || value === "needs_reschedule" ? "#9a5934" : "brand.700"} fontSize="11px" px="2" py="1" borderRadius="full">{statusLabels[value] ?? value}</Text>; }
+export function Status({ value }: { value: string }) { return <Text as="span" display="inline-block" bg={value === "cancelled" || value === "failed" || value === "needs_reschedule" ? "#FEF3E2" : "#ECF0F3"} color={value === "cancelled" || value === "failed" || value === "needs_reschedule" ? "#B45309" : "brand.700"} fontSize="11px" px="2" py="1" borderRadius="full">{statusLabels[value] ?? value}</Text>; }

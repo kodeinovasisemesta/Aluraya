@@ -63,7 +63,7 @@ export function BillingPatientByMRN({ mode, match, onChange }: {
     }
   }
 
-  return <Box bg="#f5f7f1" p="4" borderRadius="lg" mt="4" mb="4">
+  return <Box bg="#F3F5F7" p="4" borderRadius="lg" mt="4" mb="4">
     <form onSubmit={lookup} data-navigation-safe>
       <HStack align="end" gap="3" flexWrap="wrap">
         <TextField name="billing_patient_mrn" label="Nomor RM pasien" value={mrn} onChange={change} maxLength={80} required />

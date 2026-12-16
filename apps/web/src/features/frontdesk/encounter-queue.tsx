@@ -10,7 +10,7 @@ type Props = { encounterID: string; tickets: QueueTicket[]; onRefresh: () => voi
 
 export function EncounterQueue({ encounterID, tickets, onRefresh }: Props) {
   const sameEncounter = tickets.filter(ticket => ticket.encounter_id === encounterID);
-  return <Box as="section" aria-labelledby="judul-antrean-kunjungan" bg="white" border="1px solid #dfe6d9" borderRadius="xl" p={{ base: "4", md: "6" }} mb="5">
+  return <Box as="section" aria-labelledby="judul-antrean-kunjungan" bg="white" border="1px solid #DAE1E7" borderRadius="xl" p={{ base: "4", md: "6" }} mb="5">
     <HStack justify="space-between" align="start" gap="3" flexWrap="wrap" mb="4">
       <Text as="h2" id="judul-antrean-kunjungan" fontSize="lg" fontWeight="600">Perjalanan antrean</Text>
       {sameEncounter.some(ticket => ticket.stage === "registration") &&
@@ -21,7 +21,7 @@ export function EncounterQueue({ encounterID, tickets, onRefresh }: Props) {
         const ticket = sameEncounter.find(item => item.stage === stage);
         const time = ticket && (ticket.cancelled_at ?? ticket.finished_at ??
           (ticket.status === "skipped" ? ticket.skipped_at : ticket.status === "serving" ? ticket.started_at : ticket.called_at) ?? ticket.created_at);
-        return <Box as="li" key={stage} data-testid={`visit-queue-${stage}`} py="4" borderTop="1px solid #e2e8dc">
+        return <Box as="li" key={stage} data-testid={`visit-queue-${stage}`} py="4" borderTop="1px solid #DDE4E9">
           <HStack justify="space-between" gap="3" align="center" flexWrap="wrap">
             <Box><Text fontSize="sm" fontWeight="600">{stageLabels[stage]}</Text>
               {ticket && <Text fontSize="xl" fontWeight="600" fontVariantNumeric="tabular-nums" color="brand.700">{ticket.number}</Text>}</Box>

@@ -26,7 +26,7 @@ function TodayBookings({ date, canCheckIn, findBooking, closeSearch }: { date: s
     patient ? session.csrf_token : undefined,
   );
   const items = worklist.data?.items ?? [];
-  return <Box as="section" border="1px solid #dfe6d9" bg="white" borderRadius="xl" p={{ base: "4", md: "6" }}>
+  return <Box as="section" border="1px solid #DAE1E7" bg="white" borderRadius="xl" p={{ base: "4", md: "6" }}>
     <Flex align="end" justify="space-between" wrap="wrap" gap="4" mb="5">
       <Box><Text id="booking-hari-ini" tabIndex={-1} as="h2" fontSize="lg" fontWeight="600">Booking hari ini</Text>
         <Text color="fg.muted" fontSize="sm" mt="1">Pilih pasien yang datang untuk memeriksa identitas dan menerbitkan nomor antrean.</Text></Box>

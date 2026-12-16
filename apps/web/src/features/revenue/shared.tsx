@@ -24,7 +24,7 @@ export function RevenueNav() {
 }
 
 export function Panel({ title, children }: { title?: string; children: React.ReactNode }) {
-  return <Box bg="white" border="1px solid #dfe6d9" borderRadius="xl" p={{ base: "4", md: "6" }} mb="5">{title && <Text as="h2" fontSize="17px" fontWeight="600" mb="5">{title}</Text>}{children}</Box>;
+  return <Box bg="white" border="1px solid #DAE1E7" borderRadius="xl" p={{ base: "4", md: "6" }} mb="5">{title && <Text as="h2" fontSize="17px" fontWeight="600" mb="5">{title}</Text>}{children}</Box>;
 }
 
 export function Datum({ label, value }: { label: string; value?: string | number | null }) {
