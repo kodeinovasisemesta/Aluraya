@@ -3,11 +3,12 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Box, Button, chakra, Flex, HStack, Text, VStack } from "@chakra-ui/react";
-import { Activity, ArrowLeft, BedDouble, CircleAlert, Info, BookOpen, Boxes, Building2, CalendarDays, ChevronDown, ChevronRight, ClipboardList, ContactRound, FileCheck2, FileLock2, Fingerprint, FlaskConical, HeartPulse, Landmark, LayoutDashboard, LogOut, Pill, ReceiptText, ScanLine, Search, ShieldCheck, Siren, UserCheck, UsersRound, Wallet, Workflow } from "lucide-react";
+import { Box, chakra, CloseButton, Drawer, Flex, HStack, IconButton, Portal, Text, VStack } from "@chakra-ui/react";
+import { Activity, ArrowLeft, BedDouble, CircleAlert, Info, BookOpen, Boxes, Building2, CalendarDays, ChevronDown, ChevronRight, Eye, EyeOff, Menu, PanelLeftClose, PanelLeftOpen, Plus, ClipboardList, ContactRound, FileCheck2, FileLock2, Fingerprint, FlaskConical, HeartPulse, Landmark, LayoutDashboard, LogOut, Pill, ReceiptText, ScanLine, Search, ShieldCheck, Siren, UserCheck, UsersRound, Wallet, Workflow } from "lucide-react";
 import { ApiError, type Session } from "@/lib/api/types";
 import { apiRequest } from "@/lib/api/client";
 import { isBillingRole, isFinanceRole, roleLabel } from "@/lib/role-navigation";
+import { PrivacyProvider, usePrivacy } from "./privacy";
 
 const SessionContext = createContext<Session | null>(null);
 export function useSession() {
@@ -67,11 +68,11 @@ const sections: NavSection[] = [
 
 function NavClock() {
   const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => { setNow(new Date()); const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
+  useEffect(() => { const first = setTimeout(() => setNow(new Date()), 0); const t = setInterval(() => setNow(new Date()), 30000); return () => { clearTimeout(first); clearInterval(t); }; }, []);
   if (!now) return null;
   const date = now.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long" });
   const time = now.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" });
-  return <Box textAlign="right" display={{ base: "none", md: "block" }}><Text fontSize="18px" fontWeight="600" lineHeight="1.1">{time} <Text as="span" fontSize="11px" color="#838B91">WIB</Text></Text><Text fontSize="11px" color="#838B91">{date}</Text></Box>;
+  return <Box textAlign="right" display={{ base: "none", xl: "block" }}><Text fontSize="15px" fontWeight="650" lineHeight="1.1" style={{ fontVariantNumeric: "tabular-nums" }}>{time} <Text as="span" fontSize="11px" color="fg.muted" fontWeight="500">WIB</Text></Text><Text fontSize="11px" color="fg.muted">{date}</Text></Box>;
 }
 
 function QuickMenu({ items, onGo }: { items: (NavItem & { section: string })[]; onGo: (href: string) => void }) {
@@ -83,17 +84,18 @@ function QuickMenu({ items, onGo }: { items: (NavItem & { section: string })[]; 
   const q = query.trim().toLowerCase();
   const results = q ? items.filter(item => `${item.label} ${item.section} ${item.keywords ?? ""}`.toLowerCase().includes(q)).slice(0, 8) : items.slice(0, 8);
   function go(href: string) { setQuery(""); setOpen(false); input.current?.blur(); onGo(href); }
-  return <Box position="relative" w={{ base: "100%", md: "340px" }}>
-    <HStack gap="2" px="3" h="40px" border="1px solid #D6DCE1" borderRadius="lg" bg="white" _focusWithin={{ borderColor: "brand.500", boxShadow: "0 0 0 3px #E3E9ED" }}>
-      <Search size={16} color="#838B91" />
-      <input ref={input} value={query} placeholder="Cari menu… (Ctrl+K)" aria-label="Cari menu" style={{ border: 0, outline: "none", flex: 1, fontSize: "13px", background: "transparent" }}
+  return <Box position="relative" flex="1" maxW="460px" minW="0">
+    <HStack gap="2.5" px="3.5" h="42px" borderRadius="lg" bg="bg.page" border="1px solid" borderColor="transparent" transition="border-color .15s, box-shadow .15s" _focusWithin={{ borderColor: "brand.400", bg: "white", boxShadow: "0 0 0 3px #CCE9F5" }}>
+      <Search size={17} color="#5B6B7A" aria-hidden />
+      <input ref={input} value={query} placeholder="Cari menu, misalnya rekam medis" aria-label="Cari menu" style={{ border: 0, outline: "none", flex: 1, minWidth: 0, fontSize: "14px", background: "transparent", color: "inherit" }}
         onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={event => { setQuery(event.target.value); setIndex(0); setOpen(true); }}
         onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setIndex(i => Math.min(i + 1, results.length - 1)); } else if (event.key === "ArrowUp") { event.preventDefault(); setIndex(i => Math.max(i - 1, 0)); } else if (event.key === "Enter" && results[index]) { event.preventDefault(); go(results[index].href); } else if (event.key === "Escape") { setOpen(false); input.current?.blur(); } }} />
+      <Box as="kbd" display={{ base: "none", md: "inline-flex" }} fontSize="11px" fontFamily="inherit" color="fg.muted" bg="white" border="1px solid" borderColor="border.line" borderRadius="md" px="1.5" py="0.5">Ctrl K</Box>
     </HStack>
-    {open && <Box position="absolute" top="44px" left="0" right="0" bg="white" border="1px solid #D6DCE1" borderRadius="lg" boxShadow="0 12px 32px rgba(15,37,55,.12)" zIndex="20" py="1" maxH="360px" overflowY="auto">
-      {results.length === 0 && <Text px="4" py="3" fontSize="12px" color="#838B91">Menu tidak ditemukan.</Text>}
-      {results.map((item, i) => { const Icon = item.icon; return <chakra.button key={item.href} type="button" w="100%" display="flex" alignItems="center" gap="3" px="4" py="2.5" textAlign="left" bg={i === index ? "#ECF0F3" : "transparent"} onMouseEnter={() => setIndex(i)} onMouseDown={(event: React.MouseEvent) => { event.preventDefault(); go(item.href); }}><Icon size={16} strokeWidth={1.7} /><Box><Text fontSize="13px" fontWeight="500">{item.label}</Text><Text fontSize="10px" color="#838B91">{item.section}</Text></Box></chakra.button>; })}
+    {open && <Box position="absolute" top="48px" left="0" right="0" bg="white" border="1px solid" borderColor="border.line" borderRadius="lg" boxShadow="0 12px 32px rgba(15,37,55,.14)" zIndex="30" py="1.5" maxH="380px" overflowY="auto">
+      {results.length === 0 && <Text px="4" py="3" fontSize="13px" color="fg.muted">Menu tidak ditemukan. Coba kata lain, misalnya &quot;resep&quot; atau &quot;antrean&quot;.</Text>}
+      {results.map((item, i) => { const Icon = item.icon; return <chakra.button key={item.href} type="button" w="100%" display="flex" alignItems="center" gap="3" px="4" py="2.5" textAlign="left" bg={i === index ? "brand.50" : "transparent"} color={i === index ? "brand.700" : "fg"} onMouseEnter={() => setIndex(i)} onMouseDown={(event: React.MouseEvent) => { event.preventDefault(); go(item.href); }}><Icon size={17} strokeWidth={1.8} /><Box><Text fontSize="14px" fontWeight="550">{item.label}</Text><Text fontSize="11px" color="fg.muted">{item.section}</Text></Box></chakra.button>; })}
     </Box>}
   </Box>;
 }
@@ -108,14 +110,61 @@ export function navigationFor(session: Session) {
   return sections.map(section => ({ ...section, items: section.items.filter(allowed) })).filter(section => section.items.length > 0);
 }
 
+const userName = (session: Session) => session.user.name || session.user.email;
+const userInitial = (session: Session) => userName(session).replace(/^(DEMO|dr\.|Ns\.|apt\.)\s*/gi, "").slice(0, 1).toUpperCase();
+const userRole = (session: Session) => session.user.role_name || roleLabel(session.user.role);
+
+function Brand({ mini }: { mini: boolean }) {
+  return <HStack gap="2.5" px={mini ? "0" : "5"} justify={mini ? "center" : "start"} h="68px" flexShrink="0">
+    <Box w="34px" h="34px" borderRadius="lg" bg="brand.600" color="white" display="flex" alignItems="center" justifyContent="center" flexShrink="0"><Plus size={20} strokeWidth={2.6} aria-hidden /></Box>
+    {!mini && <Box lineHeight="1.1"><Text fontSize="20px" fontWeight="700" letterSpacing="-.5px" color="white">aluraya<Text as="span" color="#0BB8E6">.</Text></Text><Text fontSize="10px" color="sidebar.fg" letterSpacing=".2px">Sistem informasi rumah sakit</Text></Box>}
+  </HStack>;
+}
+
+type NavProps = { sections: NavSection[]; mini: boolean; collapsed: Record<string, boolean>; toggleSection(key: string): void; activeLink(href: string): boolean; onNavigate?(): void };
+
+function NavList({ sections: list, mini, collapsed, toggleSection, activeLink, onNavigate }: NavProps) {
+  return <VStack as="nav" aria-label="Navigasi utama" gap="0.5" align="stretch" px={mini ? "2.5" : "3"} pb="4" flex="1" overflowY="auto" css={{ scrollbarWidth: "thin", scrollbarColor: "#14405C transparent" }}>
+    {list.map(section => {
+      const hasActive = section.items.some(item => activeLink(item.href)), closed = !mini && collapsed[section.key] && !hasActive;
+      return <Box key={section.key} mb="1">
+        {list.length > 1 && (mini
+          ? <Box h="1px" bg="whiteAlpha.200" mx="2" my="2.5" />
+          : <chakra.button type="button" w="100%" display="flex" alignItems="center" justifyContent="space-between" px="3" pt="3.5" pb="1.5" color="#8FA3B3" fontSize="11px" fontWeight="650" letterSpacing=".4px" onClick={() => toggleSection(section.key)} aria-expanded={!closed} _hover={{ color: "white" }}>{section.title}<Box as="span" transform={closed ? "rotate(-90deg)" : "none"} transition="transform .15s"><ChevronDown size={13} /></Box></chakra.button>)}
+        {!closed && section.items.map(({ href, label, icon: Icon }) => {
+          const active = activeLink(href);
+          return <Box asChild key={href} display="flex" alignItems="center" justifyContent={mini ? "center" : "start"} gap="3" minH="42px" px={mini ? "0" : "3"} borderRadius="lg" fontSize="14px" fontWeight={active ? "600" : "500"} bg={active ? "sidebar.active" : "transparent"} color={active ? "white" : "sidebar.fg"} transition="background .15s, color .15s" _hover={active ? {} : { bg: "sidebar.hover", color: "white" }}>
+            <Link href={href} aria-current={active ? "page" : undefined} aria-label={mini ? label : undefined} title={mini ? label : undefined} onClick={onNavigate}><Icon size={19} strokeWidth={1.8} aria-hidden />{!mini && <Text as="span" truncate>{label}</Text>}</Link>
+          </Box>;
+        })}
+      </Box>;
+    })}
+  </VStack>;
+}
+
+function UserCard({ session, mini, loggingOut, logout }: { session: Session; mini: boolean; loggingOut: boolean; logout(): void }) {
+  return <Box p="3" borderTop="1px solid" borderColor="whiteAlpha.200" flexShrink="0">
+    <HStack gap="3" justify={mini ? "center" : "start"} px={mini ? "0" : "1"}>
+      {!mini && <><Box w="36px" h="36px" borderRadius="full" bg="brand.600" color="white" display="flex" alignItems="center" justifyContent="center" fontSize="14px" fontWeight="700" flexShrink="0">{userInitial(session)}</Box>
+        <Box minW="0" flex="1"><Text fontSize="13px" fontWeight="600" color="white" truncate>{userName(session)}</Text><Text fontSize="11px" color="sidebar.fg" truncate>{userRole(session)}</Text></Box></>}
+      <IconButton aria-label="Keluar dari akun" title="Keluar" variant="ghost" size="sm" color="sidebar.fg" _hover={{ bg: "sidebar.hover", color: "white" }} loading={loggingOut} onClick={logout}><LogOut size={17} /></IconButton>
+    </HStack>
+  </Box>;
+}
+
 export function Shell({ session, children }: { session: Session; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter(), query = useSearchParams();
   const visibleSections = navigationFor(session);
   const navigation = visibleSections.flatMap(section => section.items.map(item => ({ ...item, section: section.title })));
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  useEffect(() => { try { const saved = window.localStorage.getItem("aluraya.nav.collapsed"); if (saved) setCollapsed(JSON.parse(saved)); } catch { /* preferensi tampilan opsional */ } }, []);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({}), [mini, setMini] = useState(false), [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    let saved: Record<string, boolean> | null = null, savedMini = false;
+    try { const raw = window.localStorage.getItem("aluraya.nav.collapsed"); if (raw) saved = JSON.parse(raw); savedMini = window.localStorage.getItem("aluraya.nav.mini") === "1"; } catch { /* preferensi tampilan opsional */ }
+    queueMicrotask(() => { if (saved) setCollapsed(saved); if (savedMini) setMini(true); });
+  }, []);
   function toggleSection(key: string) { setCollapsed(current => { const next = { ...current, [key]: !current[key] }; try { window.localStorage.setItem("aluraya.nav.collapsed", JSON.stringify(next)); } catch { /* abaikan */ } return next; }); }
+  function toggleMini() { setMini(current => { const next = !current; try { window.localStorage.setItem("aluraya.nav.mini", next ? "1" : "0"); } catch { /* abaikan */ } return next; }); }
   function activeLink(href: string) {
     if (href === "/revenue" && (pathname === "/revenue/accounting" || pathname.startsWith("/revenue/accounting/") || pathname === "/revenue/cash-bank" || pathname.startsWith("/revenue/cash-bank/"))) return false;
     if (href.startsWith("/diagnostics?")) {
@@ -137,50 +186,50 @@ export function Shell({ session, children }: { session: Session; children: React
       else setLogoutError("Sesi belum berhasil dicabut. Periksa koneksi dan tekan Keluar kembali.");
     } finally { setLoggingOut(false); }
   }
-  return <SessionContext.Provider value={session}>
+  const width = mini ? "76px" : "264px";
+  const navProps = { sections: visibleSections, collapsed, toggleSection, activeLink };
+  return <SessionContext.Provider value={session}><PrivacyProvider>
     <Flex minH="100vh" align="stretch">
-      <Box as="aside" w="248px" bg="#FCFDFD" borderRight="1px solid" borderColor="#DFE4E7" position="fixed" inset="0 auto 0 0" display={{ base: "none", lg: "block" }}>
-        <HStack px="7" pt="8" pb="10" gap="3">
-          <Box p="2" borderRadius="xl" bg="brand.700" color="white"><Activity size={22} strokeWidth={1.7} /></Box>
-          <Text fontSize="27px" fontWeight="600" letterSpacing="-1.2px">aluraya<Text as="span" color="brand.500">.</Text></Text>
-        </HStack>
-        <VStack as="nav" aria-label="Navigasi utama" gap="1" align="stretch" px="3" pb="28" h="calc(100vh - 96px)" overflowY="auto">
-          {visibleSections.map(section => {
-            const hasActive = section.items.some(item => activeLink(item.href)), closed = collapsed[section.key] && !hasActive;
-            return <Box key={section.key} mb="1">
-              {visibleSections.length > 1 && <chakra.button type="button" w="100%" display="flex" alignItems="center" justifyContent="space-between" px="4" pt="3" pb="1.5" color="#878D92" fontSize="10px" fontWeight="700" letterSpacing="1.4px" textTransform="uppercase" onClick={() => toggleSection(section.key)} aria-expanded={!closed}>{section.title}<Box as="span" transform={closed ? "rotate(-90deg)" : "none"} transition="transform .15s"><ChevronDown size={13} /></Box></chakra.button>}
-              {!closed && section.items.map(({ href, label, icon: Icon }) => {
-                const active = activeLink(href);
-                return <Box asChild key={href} display="flex" alignItems="center" gap="3" py="2.5" px="4" borderRadius="lg" fontSize="14px" fontWeight={active ? "600" : "400"} bg={active ? "#E3E9ED" : "transparent"} color={active ? "brand.700" : "#50585E"} borderLeft="3px solid" borderLeftColor={active ? "brand.600" : "transparent"} _hover={{ bg: "#ECF0F3", color: "brand.700" }}>
-                  <Link href={href} aria-current={active ? "page" : undefined}><Icon size={18} strokeWidth={1.8} />{label}</Link>
-                </Box>;
-              })}
-            </Box>;
-          })}
-        </VStack>
-        <Box position="absolute" bottom="0" left="0" right="0" p="4" borderTop="1px solid #DFE4E7" bg="#FCFDFD">
-          <HStack gap="3"><Box w="34px" h="34px" borderRadius="full" bg="brand.700" color="white" display="flex" alignItems="center" justifyContent="center" fontSize="13px" fontWeight="600" flexShrink="0">{(session.user.name || session.user.email).replace(/^(DEMO|dr\.|Ns\.|apt\.)\s*/gi, "").slice(0, 1).toUpperCase()}</Box><Box minW="0" flex="1"><Text fontSize="12px" fontWeight="600" truncate>{session.user.name || session.user.email}</Text><Text fontSize="10px" color="#838B91" truncate>{(session.user.role_name || roleLabel(session.user.role))}</Text></Box><Button aria-label="Keluar dari akun" title="Keluar" variant="ghost" size="sm" loading={loggingOut} onClick={logout}><LogOut size={17} /></Button></HStack>
-        </Box>
-      </Box>
-      <Box flex="1" ml={{ base: 0, lg: "248px" }} minW="0">
-        <Flex as="header" h="72px" position="sticky" top="0" zIndex="10" px={{ base: "5", md: "10" }} borderBottom="1px solid #DFE4E7" bg="#FCFDFD" align="center" justify="space-between" gap="4">
+      <Flex as="aside" direction="column" w={width} bg="sidebar.bg" position="fixed" inset="0 auto 0 0" zIndex="20" display={{ base: "none", lg: "flex" }} transition="width .2s ease">
+        <Brand mini={mini} />
+        <NavList {...navProps} mini={mini} />
+        <UserCard session={session} mini={mini} loggingOut={loggingOut} logout={logout} />
+      </Flex>
+      <Drawer.Root open={drawer} onOpenChange={event => setDrawer(event.open)} placement="start">
+        <Portal><Drawer.Backdrop /><Drawer.Positioner><Drawer.Content bg="sidebar.bg" maxW="288px">
+          <Flex direction="column" h="100%">
+            <HStack justify="space-between" pr="3"><Brand mini={false} /><Drawer.CloseTrigger asChild><CloseButton size="sm" color="white" _hover={{ bg: "sidebar.hover" }} aria-label="Tutup menu" /></Drawer.CloseTrigger></HStack>
+            <NavList {...navProps} mini={false} onNavigate={() => setDrawer(false)} />
+            <UserCard session={session} mini={false} loggingOut={loggingOut} logout={logout} />
+          </Flex>
+        </Drawer.Content></Drawer.Positioner></Portal>
+      </Drawer.Root>
+      <Box flex="1" ml={{ base: 0, lg: width }} minW="0" transition="margin-left .2s ease">
+        <Flex as="header" h="68px" position="sticky" top="0" zIndex="15" px={{ base: "3", md: "6", xl: "8" }} borderBottom="1px solid" borderColor="border.line" bg="white" align="center" gap={{ base: "2", md: "4" }}>
+          <IconButton display={{ base: "inline-flex", lg: "none" }} aria-label="Buka menu" variant="ghost" size="sm" onClick={() => setDrawer(true)}><Menu size={20} /></IconButton>
+          <IconButton display={{ base: "none", lg: "inline-flex" }} aria-label={mini ? "Lebarkan menu" : "Ciutkan menu"} title={mini ? "Lebarkan menu" : "Ciutkan menu"} variant="ghost" size="sm" color="fg.muted" onClick={toggleMini}>{mini ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}</IconButton>
           <QuickMenu items={navigation} onGo={href => router.push(href)} />
-          <HStack gap="5">
-            <HStack display={{ base: "none", md: "flex" }} gap="2" px="3" py="1.5" bg="#ECF0F3" borderRadius="full"><Box w="5px" h="5px" bg="#5D7C92" borderRadius="full" /><Text fontSize="10px" fontWeight="600" color="#0A87BA">DEVELOPMENT</Text></HStack>
+          <HStack gap={{ base: "1", md: "4" }} ml="auto" flexShrink="0">
+            <PrivacyToggle />
+            <HStack display={{ base: "none", md: "flex" }} gap="1.5" px="2.5" py="1" bg="#FEF3E2" borderRadius="full"><Box w="6px" h="6px" bg="#B45309" borderRadius="full" /><Text fontSize="11px" fontWeight="650" color="#B45309">Development</Text></HStack>
             <NavClock />
-            <Box textAlign="right" display={{ base: "block", lg: "none" }}><Text fontSize="12px" fontWeight="600">{session.user.name || session.user.email}</Text><Text fontSize="10px" color="#838B91">{(session.user.role_name || roleLabel(session.user.role))}</Text></Box>
-            <Button display={{ base: "inline-flex", lg: "none" }} aria-label="Keluar dari akun" variant="ghost" size="sm" loading={loggingOut} onClick={logout}><LogOut size={17} /></Button>
+            <HStack gap="2.5" pl={{ base: "1", md: "4" }} borderLeft={{ md: "1px solid" }} borderColor={{ md: "border.line" }}>
+              <Box w="36px" h="36px" borderRadius="full" bg="brand.50" color="brand.700" display="flex" alignItems="center" justifyContent="center" fontSize="14px" fontWeight="700" flexShrink="0" aria-hidden>{userInitial(session)}</Box>
+              <Box display={{ base: "none", sm: "block" }} maxW="180px"><Text fontSize="13px" fontWeight="650" truncate>{userName(session)}</Text><Text fontSize="11px" color="fg.muted" truncate>{userRole(session)}</Text></Box>
+            </HStack>
           </HStack>
         </Flex>
-        {logoutError && <Box role="alert" bg="#FEF3F2" color="#B42318" px="10" py="3" fontSize="12px">{logoutError}</Box>}
-        <Box display={{ base: "flex", lg: "none" }} as="nav" aria-label="Navigasi utama" overflowX="auto" gap="2" p="3" borderBottom="1px solid #DFE4E7">
-          {navigation.map(({ href, label }) => <Button asChild key={href} variant={activeLink(href) ? "subtle" : "ghost"} size="xs" colorPalette="brand" flexShrink="0"><Link href={href} aria-current={activeLink(href) ? "page" : undefined}>{label}</Link></Button>)}
-        </Box>
-        {session.mfa_setup_required && pathname !== "/security" && <Box bg="#E6F4FA" px="10" py="3" fontSize="12px">Lengkapi autentikasi dua langkah untuk menggunakan akun ini. <Link href="/security"><u>Amankan akun</u></Link></Box>}
-        <Box as="main" p={{ base: "5", md: "9", xl: "10" }} maxW="1600px" mx="auto">{children}</Box>
+        {logoutError && <Box role="alert" bg="#FEF3F2" color="#B42318" px={{ base: "4", md: "8" }} py="3" fontSize="13px">{logoutError}</Box>}
+        {session.mfa_setup_required && pathname !== "/security" && <Box bg="#FEF3E2" color="#8A3F06" px={{ base: "4", md: "8" }} py="3" fontSize="13px">Lengkapi autentikasi dua langkah untuk menggunakan akun ini. <Link href="/security"><u>Amankan akun</u></Link></Box>}
+        <Box as="main" p={{ base: "4", md: "6", xl: "8" }} maxW="1600px" mx="auto">{children}</Box>
       </Box>
     </Flex>
-  </SessionContext.Provider>;
+  </PrivacyProvider></SessionContext.Provider>;
+}
+
+function PrivacyToggle() {
+  const { hidden, toggle } = usePrivacy();
+  return <IconButton aria-label={hidden ? "Tampilkan identitas pasien" : "Sembunyikan identitas pasien"} title={hidden ? "Tampilkan identitas pasien" : "Sembunyikan identitas pasien (untuk demo atau berbagi layar)"} aria-pressed={hidden} variant={hidden ? "subtle" : "ghost"} colorPalette={hidden ? "brand" : "gray"} size="sm" onClick={toggle}>{hidden ? <EyeOff size={18} /> : <Eye size={18} />}</IconButton>;
 }
 
 function pageLocation(pathname: string, search: string) {
