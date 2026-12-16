@@ -4,6 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Box, Button, Flex, Grid, HStack, Text } from "@chakra-ui/react";
 import { Notice, useSession } from "@/components/platform/shell";
+import { PatientAvatar } from "@/components/platform/patient-header";
+import { usePrivacy } from "@/components/platform/privacy";
+import { SectionCard } from "@/components/platform/section-card";
+import { StatusBadge } from "@/components/platform/status-badge";
 import type { Impact, Patient } from "./types";
 
 export const sexLabels: Record<string, string> = { male: "Laki-laki", female: "Perempuan", other: "Lainnya", unknown: "Belum diketahui" };
@@ -25,14 +29,15 @@ export function MpiGate({ children, permission = "mpi.read" }: { children: React
 export function MpiNav() {
   const path = usePathname();
   const session = useSession();
-  return <HStack gap="2" mb="6" flexWrap="wrap">
-    <Button asChild size="sm" colorPalette="brand" variant={path === "/patients" ? "solid" : "outline"}><Link href="/patients">Cari & daftarkan pasien</Link></Button>
-    {(session.permissions.includes("mpi.review") || session.permissions.includes("mpi.merge") || session.permissions.includes("mpi.recover")) && <Button asChild size="sm" colorPalette="brand" variant={path === "/patients/reviews" ? "solid" : "outline"}><Link href="/patients/reviews">Tinjauan identitas</Link></Button>}
+  const links = [{ href: "/patients", label: "Cari dan daftarkan pasien", show: true }, { href: "/patients/reviews", label: "Tinjauan identitas", show: session.permissions.includes("mpi.review") || session.permissions.includes("mpi.merge") || session.permissions.includes("mpi.recover") }].filter(link => link.show);
+  if (links.length < 2) return null;
+  return <HStack as="nav" aria-label="Bagian data pasien" gap="1" mb="5" p="1" bg="white" border="1px solid" borderColor="border.line" borderRadius="lg" w="fit-content" maxW="100%" overflowX="auto">
+    {links.map(link => { const active = path === link.href; return <Button key={link.href} asChild size="sm" variant={active ? "solid" : "ghost"} colorPalette={active ? "brand" : "gray"} flexShrink="0"><Link href={link.href} aria-current={active ? "page" : undefined}>{link.label}</Link></Button>; })}
   </HStack>;
 }
 
 export function Panel({ title, children }: { title?: string; children: React.ReactNode }) {
-  return <Box bg="white" border="1px solid #DAE1E7" borderRadius="xl" p={{ base: "4", md: "6" }} mb="5">{title && <Text as="h2" fontWeight="600" fontSize="17px" mb="5">{title}</Text>}{children}</Box>;
+  return <SectionCard title={title}>{children}</SectionCard>;
 }
 
 export function Datum({ label, value }: { label: string; value?: string | number | null }) {
@@ -40,9 +45,10 @@ export function Datum({ label, value }: { label: string; value?: string | number
 }
 
 export function PatientIdentity({ patient, heading, action }: { patient: Patient; heading?: string; action?: React.ReactNode }) {
-  return <Box border="1px solid #D7DFE5" borderRadius="lg" p="4" bg="#E6F4FA" minW="0">
-    {heading && <Text fontSize="11px" fontWeight="700" color="brand.700" mb="3">{heading}</Text>}
-    <Flex justify="space-between" gap="3" mb="4" flexWrap="wrap"><Box><Text fontSize="17px" fontWeight="600" overflowWrap="anywhere">{patient.name}</Text><Text fontSize="12px" color="brand.700" mt="1">MRN {patient.mrn}</Text></Box><Box><Text fontSize="10px" color={patient.identity_status === "temporary" ? "#B45309" : "fg.muted"}>{identityLabels[patient.identity_status]}</Text><Text fontSize="10px" color="fg.muted" mt="1">{stateLabels[patient.status]} · versi {patient.version}</Text></Box></Flex>
+  const { display } = usePrivacy();
+  return <Box border="1px solid" borderColor="border.line" borderRadius="lg" p="4" bg="white" minW="0">
+    {heading && <Box mb="3"><StatusBadge tone="primary">{heading.charAt(0) + heading.slice(1).toLowerCase()}</StatusBadge></Box>}
+    <Flex justify="space-between" gap="3" mb="4" flexWrap="wrap"><HStack gap="3" minW="0"><PatientAvatar name={patient.name} size={40} /><Box minW="0"><Text fontSize="16px" fontWeight="650" overflowWrap="anywhere">{display(patient.name)}</Text><Text fontSize="12px" color="brand.700" mt="0.5">No. RM {patient.mrn}</Text></Box></HStack><Box><Text fontSize="10px" color={patient.identity_status === "temporary" ? "#B45309" : "fg.muted"}>{identityLabels[patient.identity_status]}</Text><Text fontSize="10px" color="fg.muted" mt="1">{stateLabels[patient.status]} · versi {patient.version}</Text></Box></Flex>
     <Grid templateColumns={{ base: "1fr 1fr", md: "repeat(3, 1fr)" }} gap="4"><Datum label="Tanggal lahir" value={dateLabel(patient.birth_date)} /><Datum label="Jenis kelamin" value={sexLabels[patient.sex]} /><Datum label="Jenis identitas" value={kindLabels[patient.identity_kind]} /><Datum label="Telepon" value={patient.phone} /><Datum label="Identifier" value={(patient.identifiers ?? []).map(v => `${v.system}: ${v.value}`).join(" · ")} /></Grid>
     {!!patient.matched_aliases?.length && <Text fontSize="11px" mt="3" color="brand.700">Ditemukan melalui MRN lama: {patient.matched_aliases.map(a => a.mrn).join(", ")}</Text>}
     {action && <HStack mt="4" flexWrap="wrap">{action}</HStack>}

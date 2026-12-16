@@ -10,7 +10,8 @@ import { IHSPatientPanel } from "./ihs-panel";
 import { PatientMergeHistory } from "./history";
 import { PatientFields, readPatientInput } from "./patient-form";
 import { PatientSearch } from "./search";
-import { Datum, errorMessage, MpiGate, MpiNav, Panel, PatientIdentity, shortID, sourceLabels, stateLabels, timeLabel } from "./shared";
+import { PatientHeader } from "@/components/platform/patient-header";
+import { Datum, errorMessage, identityLabels, kindLabels, MpiGate, MpiNav, Panel, PatientIdentity, shortID, sourceLabels, stateLabels, timeLabel } from "./shared";
 import type { Correction, ListResult, Patient, PatientInput, PatientResult, Snapshot } from "./types";
 import { PatientVisits } from "@/features/frontdesk/encounters";
 
@@ -67,9 +68,11 @@ function Detail({ patientID }: { patientID: string }) {
   async function done() { setSelected(null); setEditing(false); setMessage("Perubahan dicatat. Usulan yang belum disetujui tetap menunggu reviewer."); await load(); }
   const patient = result?.canonical_patient;
   const historyPatient = scope === "original" ? result?.patient : patient;
-  return <><PageIntro eyebrow="CORE / IDENTITAS PASIEN" title="Identitas dan riwayatnya." description="Cocokkan pengenal pasien. Setiap koreksi, alias dan versi identitas dapat ditelusuri kembali." action={<Button size="sm" variant="outline" loading={loading} onClick={() => { setLoading(true); void load(); }}>Muat ulang</Button>} /><MpiNav />{error && <Notice error>{error}</Notice>}{message && <Notice>{message}</Notice>}{!patient ? <Notice>{loading ? "Memuat identitas pasien…" : "Identitas belum tersedia."}</Notice> : <>
+  return <><PageIntro backHref="/patients" title="Identitas dan riwayatnya." description="Cocokkan pengenal pasien. Setiap koreksi, alias dan versi identitas dapat ditelusuri kembali." action={<Button size="sm" variant="outline" bg="white" loading={loading} onClick={() => { setLoading(true); void load(); }}>Muat ulang</Button>} /><MpiNav />{error && <Notice error>{error}</Notice>}{message && <Notice>{message}</Notice>}{!patient ? <Notice>{loading ? "Memuat identitas pasien…" : "Identitas belum tersedia."}</Notice> : <>
     {result.redirected && <><Notice>Anda membuka ID lama / alias. Identitas kanonis saat ini adalah <strong>{patient.name} · MRN {patient.mrn}</strong>. Periksa pengenal sebelum melanjutkan.</Notice><Box mb="4"><PatientIdentity patient={result.patient} heading="CATATAN ASAL / ID LAMA" /></Box></>}
-    <Box mb="5"><PatientIdentity patient={patient} heading="IDENTITAS KANONIS" /></Box><PatientData patient={patient} />
+    <PatientHeader name={patient.name} mrn={patient.mrn} birthDate={patient.birth_date} sex={patient.sex}
+      badges={[{ label: identityLabels[patient.identity_status], tone: patient.identity_status === "verified" ? "success" : patient.identity_status === "temporary" ? "warning" : "neutral" }, { label: kindLabels[patient.identity_kind], tone: "primary" }, { label: `${stateLabels[patient.status]} · versi ${patient.version}`, tone: "neutral" }]}
+      visit={[{ label: "Telepon", value: patient.phone || "—" }, { label: "Identifier", value: (patient.identifiers ?? []).map(v => `${v.system}: ${v.value}`).join(" · ") || "—" }, { label: "Identitas", value: "Kanonis" }]} /><PatientData patient={patient} />
     <IHSPatientPanel patient={patient} />
     <PatientVisits patientId={patient.id} />
     {!!result.alias_chain?.length && <Panel title="Jejak alias"><HStack flexWrap="wrap">{result.alias_chain.map(id => <Button key={id} asChild size="xs" variant="outline"><Link href={`/patients/${id}`}>{id === patient.id ? "Kanonis" : "ID lama"} {shortID(id)}</Link></Button>)}</HStack></Panel>}
