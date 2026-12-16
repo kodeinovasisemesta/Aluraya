@@ -13,7 +13,7 @@ function Ticket({ encounterID }: { encounterID: string }) {
   const encounter = detail.data?.item;
   const ticket = detail.data?.queue.find(item => item.encounter_id === encounterID && item.stage === "registration");
   return <Box maxW="740px">
-    <Text as="h1" fontSize={{ base: "2xl", md: "3xl" }} fontFamily="Georgia, serif" mb="5">Nomor antrean loket</Text>
+    <Text as="h1" fontSize={{ base: "2xl", md: "3xl" }} fontWeight="700" letterSpacing="-.4px" mb="5">Nomor antrean loket</Text>
     {detail.loading && <Text role="status" mb="4">Mengambil tiket kunjungan…</Text>}
     {detail.error && <Notice error>{detail.error}</Notice>}
     {encounter && ticket && <>

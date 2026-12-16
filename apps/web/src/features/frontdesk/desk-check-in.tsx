@@ -80,7 +80,7 @@ function CheckIn({ bookingID }: { bookingID: string }) {
   }
 
   return <>
-    <Text as="h1" fontSize={{ base: "2xl", md: "3xl" }} fontFamily="Georgia, serif" mb="5">Check-in rawat jalan</Text>
+    <Text as="h1" fontSize={{ base: "2xl", md: "3xl" }} fontWeight="700" letterSpacing="-.4px" mb="5">Check-in rawat jalan</Text>
     <Box maxW="760px">
       {(booking.loading || identity.loading) && <Text role="status" mb="4">Memuat booking dan identitas pasien…</Text>}
       {(error || booking.error || identity.error) && <Notice error>{error || booking.error || identity.error}</Notice>}

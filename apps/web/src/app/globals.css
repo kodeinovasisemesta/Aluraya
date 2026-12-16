@@ -1,5 +1,5 @@
 html, body { min-height: 100%; }
-body { margin: 0; background: #F3F6F8; color: #0F2537; font-feature-settings: "tnum" 1; }
+body { margin: 0; background: #F3F6F8; color: #0F2537; }
 * { box-sizing: border-box; }
 ::selection { background: #CDE9F5; }
 a { text-underline-offset: 4px; }

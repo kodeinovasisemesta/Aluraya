@@ -32,7 +32,7 @@ export function LoginForm({ ready }: { ready: boolean }) {
   }
   return <Box w="full" maxW="420px">
     <HStack color="brand.700" mb="7" gap="2"><LockKeyhole size={17} /><Text fontSize="11px" letterSpacing="1.4px" fontWeight="600">AKSES RUANG KERJA</Text></HStack>
-    <Heading as="h1" fontSize="36px" fontFamily="Georgia, serif" fontWeight="400" mb="3">Selamat datang kembali.</Heading>
+    <Heading as="h1" fontSize="36px" fontWeight="700" letterSpacing="-.6px" mb="3">Selamat datang kembali.</Heading>
     <Text fontSize="13px" color="#7C8388" lineHeight="1.8" mb="8">Masuk dengan akun staf yang telah dibuat oleh administrator Aluraya.</Text>
     {!ready && <Notice error>Layanan belum siap. Pastikan database, migration dan API berjalan, lalu coba masuk kembali.</Notice>}
     {error && <Notice error>{error}</Notice>}

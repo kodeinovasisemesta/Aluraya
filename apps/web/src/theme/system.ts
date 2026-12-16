@@ -1,9 +1,11 @@
 import { createSystem, defaultConfig, defineConfig } from "@chakra-ui/react";
 import { palette } from "./palette";
 
-const font = "var(--font-jakarta), 'Plus Jakarta Sans', 'Segoe UI', sans-serif";
+const font = "var(--font-inter), 'Inter', 'Segoe UI', sans-serif";
 
 const config = defineConfig({
+  // Inter: angka sama lebar, 0 bergaris, l berekor, I berkait — agar No. RM, NIK dan dosis tidak salah baca.
+  globalCss: { "*": { fontFeatureSettings: "\"tnum\" 1, \"zero\" 1, \"cv05\" 1, \"cv08\" 1" } },
   theme: {
     tokens: {
       fonts: { body: { value: font }, heading: { value: font } },

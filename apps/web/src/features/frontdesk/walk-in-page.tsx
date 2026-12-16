@@ -10,7 +10,7 @@ export function WalkInPage() {
   const router = useRouter();
   const { permissions } = useSession();
   return <FrontdeskGate permission="frontdesk.write">
-    <Text as="h1" fontSize={{ base: "2xl", md: "3xl" }} fontFamily="Georgia, serif" mb="5">Daftarkan pasien rawat jalan</Text>
+    <Text as="h1" fontSize={{ base: "2xl", md: "3xl" }} fontWeight="700" letterSpacing="-.4px" mb="5">Daftarkan pasien rawat jalan</Text>
     {permissions.includes("mpi.read")
       ? <Registration onCancel={() => router.push("/frontdesk")} onBooked={booking => {
           const target = booking.encounter_id
