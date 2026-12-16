@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import { Box, Button, Field, HStack, Input, NativeSelect, Text, Textarea } from "@chakra-ui/react";
 import { Notice, useSession } from "@/components/platform/shell";
 import { SectionCard } from "@/components/platform/section-card";
-import { StatusBadge, type Tone } from "@/components/platform/status-badge";
+import { StatusBadge } from "@/components/platform/status-badge";
+import { statusTone } from "./status-tone";
 
 export function EmrGate({ children }: { children: React.ReactNode }) {
   const session = useSession();
@@ -66,5 +67,4 @@ export function utcInput(value: string) { if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
 export function exactDecimal(value: string, positive = false) { if (!/^-?\d+(?:\.\d{1,4})?$/.test(value) || (positive && (!/[1-9]/.test(value) || value.startsWith("-")))) throw new Error("Gunakan angka desimal tepat tanpa pemisah ribuan, maksimal 4 angka pecahan; titik untuk pecahan."); return value; }
 
 export const statusLabels: Record<string, string> = { draft: "Draft", final: "Final", finalized: "Final", submitted: "Diajukan", pending: "Menunggu", accepted: "Diterima", in_progress: "Sedang diproses", completed: "Selesai", cancelled: "Dibatalkan", correction_requested: "Perlu koreksi", unknown: "Belum ditinjau", none: "Tidak ditemukan saat ditinjau", reviewed_none: "Tidak ditemukan saat ditinjau", known: "Temuan tercatat", present: "Temuan alergi tercatat", registered: "Terdaftar", active: "Aktif", resolved: "Terselesaikan", granted: "Disetujui", refused: "Ditolak", revoked: "Dicabut", acknowledged: "Diakui penerima", escalated: "Dieskalasikan" };
-const statusTones: Record<string, Tone> = { cancelled: "danger", refused: "danger", revoked: "danger", correction_requested: "warning", unknown: "warning", draft: "neutral", pending: "warning", submitted: "primary", in_progress: "primary", accepted: "primary", registered: "primary", escalated: "danger", present: "danger", known: "warning" };
-export function Status({ value }: { value: string }) { return <StatusBadge tone={statusTones[value] ?? "success"}>{statusLabels[value] ?? value}</StatusBadge>; }
+export function Status({ value }: { value: string }) { return <StatusBadge tone={statusTone(value)}>{statusLabels[value] ?? value}</StatusBadge>; }
