@@ -13,7 +13,7 @@ export function UnderlineTabs<T extends string>({ value, items, onChange, label 
     refs.current[next]?.focus();
     onChange(items[next].value);
   }
-  return <Box role="tablist" aria-label={label} display="flex" gap="1" overflowX="auto" borderBottom="1px solid" borderColor="border.line" mb="5" css={{ scrollbarWidth: "thin" }}>
+  return <Box role="tablist" aria-label={label} display="flex" gap="1" overflowX="auto" overflowY="hidden" borderBottom="1px solid" borderColor="border.line" mb="5" css={{ scrollbarWidth: "thin" }}>
     {items.map((item, index) => {
       const active = item.value === value, Icon = item.icon;
       return <chakra.button key={item.value} ref={(element: HTMLButtonElement | null) => { refs.current[index] = element; }} type="button" role="tab" aria-selected={active} tabIndex={active ? 0 : -1}
