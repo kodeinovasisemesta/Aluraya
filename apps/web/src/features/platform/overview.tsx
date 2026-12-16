@@ -3,10 +3,17 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Box, Button, Flex, Grid, HStack, Text } from "@chakra-ui/react";
-import { ArrowRight, Check, RefreshCw } from "lucide-react";
+import { ArrowRight, CalendarCheck, Check, Clock3, RefreshCw, Siren, TriangleAlert } from "lucide-react";
 import { navigationFor, useSession } from "@/components/platform/shell";
+import { SectionCard } from "@/components/platform/section-card";
+import { StatCard } from "@/components/platform/stat-card";
+import { StatusBadge } from "@/components/platform/status-badge";
 import { apiRequest } from "@/lib/api/client";
+import { countLabel } from "@/lib/count";
 import { roleLabel } from "@/lib/role-navigation";
+import { useDeskRead } from "@/features/frontdesk/desk-read";
+import { triageSummary } from "@/features/episodes/triage-summary";
+import { dashboardCards } from "./dashboard-cards";
 
 const hints: Record<string, string> = {
   "/patients": "Cari, daftarkan dan koreksi identitas pasien",
@@ -36,15 +43,41 @@ const hints: Record<string, string> = {
   "/modules": "Peta pengembangan modul",
 };
 
-function greeting() {
-  const hour = Number(new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta", hour: "numeric", hour12: false }));
+const LIMIT = 100;
+type Page<T> = { items?: T[] };
+type BoardPage = { items?: { id: string }[]; triage?: Record<string, { level_code: string }> };
+
+function greeting(date: Date) {
+  const hour = Number(date.toLocaleString("en-US", { timeZone: "Asia/Jakarta", hour: "numeric", hour12: false }));
   return hour < 11 ? "Selamat pagi" : hour < 15 ? "Selamat siang" : hour < 19 ? "Selamat sore" : "Selamat malam";
+}
+const wibDay = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+
+function TodayStats({ permissions }: { permissions: string[] }) {
+  const cards = dashboardCards(permissions), [day, setDay] = useState<string | null>(null);
+  useEffect(() => { const t = setTimeout(() => setDay(wibDay(new Date())), 0); return () => clearTimeout(t); }, []);
+  const front = day && cards.includes("bookings"), acute = cards.includes("acute");
+  const bookings = useDeskRead<Page<unknown>>(front ? `frontdesk/bookings?date=${day}&limit=${LIMIT}&offset=0` : null);
+  const queue = useDeskRead<Page<unknown>>(front ? `frontdesk/queue?date=${day}&limit=${LIMIT}&offset=0&status=waiting` : null);
+  const board = useDeskRead<BoardPage>(acute ? `frontdesk/episodes?limit=${LIMIT}&offset=0&kind=emergency&status=active` : null);
+  if (!cards.length) return null;
+  const value = (read: { data?: Page<unknown>; error?: string }) => read.error ? undefined : read.data ? countLabel(read.data.items?.length ?? 0, LIMIT) : undefined;
+  const boardItems = board.data?.items ?? [], untriaged = board.data ? triageSummary(boardItems, board.data.triage).untriaged : 0;
+  return <Grid templateColumns="repeat(auto-fit, minmax(220px, 1fr))" gap="4" mb="6">
+    {cards.includes("bookings") && <StatCard icon={CalendarCheck} label="Booking rawat jalan hari ini" value={value(bookings)} loading={!day || bookings.loading} hint={bookings.error ? "Gagal memuat" : "Semua status booking"} href="/frontdesk" />}
+    {cards.includes("queue") && <StatCard icon={Clock3} label="Antrean menunggu" value={value(queue)} loading={!day || queue.loading} hint={queue.error ? "Gagal memuat" : "Belum dipanggil petugas"} href="/frontdesk/queue" />}
+    {acute && <StatCard icon={Siren} tone="danger" label="Pasien IGD aktif" value={value(board)} loading={board.loading} hint={board.error ? "Gagal memuat" : "Sedang ditangani di IGD"} href="/acute" />}
+    {cards.includes("untriaged") && <StatCard icon={TriangleAlert} tone={untriaged ? "warning" : "success"} label="IGD belum triase" value={board.error ? undefined : board.data ? String(untriaged) : undefined} loading={board.loading} hint={board.error ? "Gagal memuat" : boardItems.length >= LIMIT ? `Dari ${LIMIT} pasien pertama` : untriaged ? "Segera lakukan triase" : "Semua pasien sudah ditriase"} href="/acute" />}
+  </Grid>;
 }
 
 export function Overview({ initialReady }: { initialReady: boolean }) {
   const session = useSession();
   const [ready, setReady] = useState(initialReady), [checking, setChecking] = useState(false), [hello, setHello] = useState(""), [today, setToday] = useState("");
-  useEffect(() => { setHello(greeting()); setToday(new Date().toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", year: "numeric" })); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => { const now = new Date(); setHello(greeting(now)); setToday(now.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", year: "numeric" })); }, 0);
+    return () => clearTimeout(t);
+  }, []);
   const admin = session.permissions.includes("identity.users.read");
   const sections = navigationFor(session).map(section => ({ ...section, items: section.items.filter(item => item.href !== "/workspace" && item.href !== "/security") })).filter(section => section.items.length);
   async function refresh() {
@@ -54,26 +87,32 @@ export function Overview({ initialReady }: { initialReady: boolean }) {
   }
   const name = session.user.name || session.user.email;
   return <>
-    <Flex justify="space-between" align={{ base: "start", md: "end" }} direction={{ base: "column", md: "row" }} gap="4" mb="8">
+    <Flex justify="space-between" align={{ base: "start", md: "center" }} direction={{ base: "column", md: "row" }} gap="4" mb="6">
       <Box>
-        <Text fontSize="12px" color="#838B91" mb="1">{today}</Text>
-        <Text as="h1" fontSize={{ base: "26px", md: "32px" }} fontFamily="Georgia, serif" letterSpacing="-.6px" lineHeight="1.2">{hello ? `${hello}, ${name}` : name}</Text>
-        <Text fontSize="13px" color="#6C747A" mt="2">{session.user.role_name || roleLabel(session.user.role)} · pilih pekerjaan yang ingin Anda mulai.</Text>
+        <Text as="h1" fontSize={{ base: "22px", md: "26px" }} fontWeight="700" letterSpacing="-.5px" lineHeight="1.2" textWrap="balance">{hello ? `${hello}, ${name}` : name}</Text>
+        <Text fontSize="14px" color="fg.muted" mt="1.5">{session.user.role_name || roleLabel(session.user.role)}{today && ` · ${today}`}</Text>
       </Box>
       {admin && <Button variant="outline" bg="white" size="sm" loading={checking} onClick={refresh}><RefreshCw size={14} />Periksa koneksi</Button>}
     </Flex>
-    {sections.map(section => <Box key={section.key} mb="7">
-      <Text fontSize="11px" fontWeight="700" letterSpacing="1.4px" color="#7B838A" textTransform="uppercase" mb="3">{section.title}</Text>
-      <Grid templateColumns={{ base: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(3, 1fr)", "2xl": "repeat(4, 1fr)" }} gap="4">
-        {section.items.map(({ href, label, icon: Icon }) => <Box asChild key={href} display="flex" gap="4" alignItems="start" p="5" bg="white" border="1px solid #DEE4E7" borderRadius="xl" transition="all .15s" _hover={{ borderColor: "brand.500", boxShadow: "0 6px 18px rgba(15,37,55,.08)", transform: "translateY(-1px)" }}>
-          <Link href={href}><Box flexShrink="0" display="inline-flex" color="brand.700" p="2.5" bg="#ECF0F3" borderRadius="lg"><Icon size={20} strokeWidth={1.7} /></Box><Box flex="1" minW="0"><HStack justify="space-between"><Text fontSize="14px" fontWeight="600">{label}</Text><ArrowRight size={15} color="#969FA6" /></HStack><Text fontSize="12px" color="#7C8388" mt="1" lineHeight="1.6">{hints[href] ?? ""}</Text></Box></Link>
-        </Box>)}
-      </Grid>
-    </Box>)}
-    {admin && <Box bg="white" p="6" border="1px solid #DEE4E7" borderRadius="xl" mb="6" maxW="560px">
-      <HStack justify="space-between" mb="4"><Text fontWeight="600" fontSize="13px">Status sistem</Text><Box w="8px" h="8px" borderRadius="full" bg={ready ? "#668193" : "#c27b4e"} /></HStack>
-      {[["API & database", ready ? "Terhubung" : "Perlu pemeriksaan"], ["Lingkungan", "Development"], ["Autentikasi dua langkah", session.user.mfa_enabled ? "Aktif" : "Belum aktif"]].map(([label, value]) => <Flex key={label} justify="space-between" gap="3" py="2.5" borderBottom="1px solid #EDF0F3"><Text color="#7E8991" fontSize="12px">{label}</Text><Text fontSize="12px" fontWeight="500">{value}</Text></Flex>)}
-    </Box>}
-    <Flex borderTop="1px solid #DFE4E7" pt="5" gap="4" flexWrap="wrap"><HStack gap="2" color="#7B838A" fontSize="11px"><Check size={14} /><Text>Data development sintetis · tanpa data pasien nyata</Text></HStack></Flex>
+    <TodayStats permissions={session.permissions} />
+    <Grid templateColumns={{ base: "1fr", xl: admin ? "minmax(0,1fr) 340px" : "1fr" }} gap="5" alignItems="start">
+      <Box minW="0">
+        {sections.map(section => <SectionCard key={section.key} title={section.title}>
+          <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0,1fr))", "2xl": "repeat(3, minmax(0,1fr))" }} gap="1">
+            {section.items.map(({ href, label, icon: Icon }) => <Box asChild key={href} display="flex" gap="3" alignItems="center" p="3" borderRadius="lg" transition="background .15s" _hover={{ bg: "brand.50", "& .go": { opacity: 1, transform: "translateX(0)" } }}>
+              <Link href={href}>
+                <Box flexShrink="0" display="inline-flex" color="brand.700" p="2.5" bg="brand.50" borderRadius="lg"><Icon size={19} strokeWidth={1.8} aria-hidden /></Box>
+                <Box flex="1" minW="0"><Text fontSize="14px" fontWeight="600">{label}</Text><Text fontSize="12px" color="fg.muted" mt="0.5" lineClamp={1}>{hints[href] ?? ""}</Text></Box>
+                <Box className="go" color="brand.600" opacity="0" transform="translateX(-4px)" transition="opacity .15s, transform .15s"><ArrowRight size={16} aria-hidden /></Box>
+              </Link>
+            </Box>)}
+          </Grid>
+        </SectionCard>)}
+      </Box>
+      {admin && <SectionCard title="Status sistem" action={<StatusBadge tone={ready ? "success" : "danger"}>{ready ? "Normal" : "Perlu dicek"}</StatusBadge>}>
+        {[["API dan database", ready ? "Terhubung" : "Perlu pemeriksaan"], ["Lingkungan", "Development"], ["Autentikasi dua langkah", session.user.mfa_enabled ? "Aktif" : "Belum aktif"]].map(([label, value]) => <Flex key={label} justify="space-between" gap="3" py="2.5" borderBottom="1px solid" borderColor="border.line" _last={{ borderBottom: 0 }}><Text color="fg.muted" fontSize="13px">{label}</Text><Text fontSize="13px" fontWeight="600">{value}</Text></Flex>)}
+      </SectionCard>}
+    </Grid>
+    <HStack gap="2" color="fg.muted" fontSize="12px" mt="2"><Check size={14} aria-hidden /><Text>Data development sintetis, tanpa data pasien nyata</Text></HStack>
   </>;
 }
