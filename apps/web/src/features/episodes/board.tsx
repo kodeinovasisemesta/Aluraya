@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Box, Button, chakra, Flex, HStack, Table, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, chakra, Flex, Grid, HStack, Table, Text } from "@chakra-ui/react";
 import { RefreshCw } from "lucide-react";
 import { apiRequest } from "@/lib/api/client";
+import { usePrivacy } from "@/components/platform/privacy";
 import { Feedback, Pagination } from "@/features/billing/shared";
 import { AcuteStatus, episodeBase } from "./shared";
 import type { Episode } from "./types";
+import { TRIAGE_CODES, triageSummary } from "./triage-summary";
 
 type Triage = { level_code: string; at: string; by_nurse: boolean };
 type BoardResult = { items: Episode[]; has_more?: boolean; triage?: Record<string, Triage> };
@@ -36,28 +38,41 @@ const kinds = [["", "Semua"], ["emergency", "IGD"], ["inpatient", "Rawat inap"]]
 const statuses = [["", "Semua status"], ["active", "Aktif"], ["waiting", "Menunggu admisi"], ["exited", "Sudah keluar"], ["cancelled", "Dibatalkan"]];
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <chakra.button type="button" onClick={onClick} px="3" py="1.5" borderRadius="full" fontSize="13px" fontWeight={active ? "600" : "500"} border="1px solid" borderColor={active ? "brand.600" : "#D6DCE1"} bg={active ? "brand.700" : "white"} color={active ? "white" : "#3F464B"} _hover={{ borderColor: "brand.500" }}>{children}</chakra.button>;
+  return <chakra.button type="button" onClick={onClick} px="3" py="1.5" borderRadius="full" fontSize="13px" fontWeight={active ? "600" : "500"} border="1px solid" borderColor={active ? "brand.600" : "#D6DCE1"} bg={active ? "brand.600" : "white"} color={active ? "white" : "#3F464B"} _hover={{ borderColor: "brand.500" }}>{children}</chakra.button>;
 }
 
 /** Papan pasien IGD & rawat inap: kategori triase berwarna, lama di layanan, DPJP, status. */
 export function EpisodeBoard() {
+  const { display } = usePrivacy();
   const [kind, setKind] = useState("emergency"), [status, setStatus] = useState("active"), [offset, setOffset] = useState(0);
-  const [data, setData] = useState<BoardResult | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState(""), [now, setNow] = useState(() => Date.now()), [revision, setRevision] = useState(0);
+  const [data, setData] = useState<BoardResult | null>(null), [loadedKey, setLoadedKey] = useState(""), [error, setError] = useState(""), [now, setNow] = useState(() => Date.now()), [revision, setRevision] = useState(0), [triageFilter, setTriageFilter] = useState<string | null>(null);
   const reload = useCallback(() => setRevision(v => v + 1), []);
+  const requestKey = `${kind}|${status}|${offset}|${revision}`, loading = loadedKey !== requestKey;
   useEffect(() => {
-    const controller = new AbortController(); setLoading(true);
+    const controller = new AbortController();
     apiRequest<BoardResult>(`${episodeBase}?limit=50&offset=${offset}${kind ? `&kind=${kind}` : ""}${status ? `&status=${status}` : ""}`, { signal: controller.signal })
       .then(result => { setData(result); setError(""); setNow(Date.now()); })
       .catch(e => { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Daftar episode belum dapat dimuat."); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      .finally(() => { if (!controller.signal.aborted) setLoadedKey(requestKey); });
     return () => controller.abort();
-  }, [kind, status, offset, revision]);
+  }, [kind, status, offset, revision, requestKey]);
   useEffect(() => { const tick = setInterval(() => setNow(Date.now()), 30000), refresh = setInterval(reload, 60000); return () => { clearInterval(tick); clearInterval(refresh); }; }, [reload]);
-  const items = [...(data?.items ?? [])].sort((a, b) => a.kind === "emergency" && b.kind === "emergency" ? rank(data?.triage?.[a.id]?.level_code) - rank(data?.triage?.[b.id]?.level_code) || a.registered_at.localeCompare(b.registered_at) : 0);
-  const untriaged = items.filter(item => item.kind === "emergency" && item.status === "active" && !data?.triage?.[item.id]).length;
-  return <Box bg="white" border="1px solid #DBE1E6" borderRadius="xl" p={{ base: "4", md: "5" }}>
+  const sorted = [...(data?.items ?? [])].sort((a, b) => a.kind === "emergency" && b.kind === "emergency" ? rank(data?.triage?.[a.id]?.level_code) - rank(data?.triage?.[b.id]?.level_code) || a.registered_at.localeCompare(b.registered_at) : 0);
+  const emergency = sorted.filter(item => item.kind === "emergency"), summary = triageSummary(emergency, data?.triage);
+  const items = triageFilter ? sorted.filter(item => item.kind === "emergency" && (triageFilter === "none" ? !data?.triage?.[item.id] : triageFilter === "other" ? !!data?.triage?.[item.id] && !(TRIAGE_CODES as readonly string[]).includes(data.triage[item.id].level_code) : data?.triage?.[item.id]?.level_code === triageFilter)) : sorted;
+  const untriaged = sorted.filter(item => item.kind === "emergency" && item.status === "active" && !data?.triage?.[item.id]).length;
+  const strip = emergency.length ? [...TRIAGE_CODES.filter(code => code.startsWith("ATS") || summary.counts[code] > 0).map(code => ({ key: code as string, label: triageStyle[code].label, bg: triageStyle[code].bg, fg: triageStyle[code].fg, count: summary.counts[code] })), { key: "none", label: "Belum triase", bg: "#FEF3E2", fg: "#B45309", count: summary.untriaged }, ...(summary.other ? [{ key: "other", label: "Lainnya", bg: "#EEF2F5", fg: "#4A5866", count: summary.other }] : [])] : [];
+  return <>
+  {strip.length > 0 && <Grid templateColumns="repeat(auto-fill, minmax(150px, 1fr))" gap="3" mb="4" role="group" aria-label="Ringkasan kategori triase">
+    {strip.map(card => { const active = triageFilter === card.key; return <chakra.button key={card.key} type="button" aria-pressed={active} onClick={() => setTriageFilter(active ? null : card.key)} textAlign="left" bg="white" border="1px solid" borderColor={active ? "brand.600" : "border.line"} boxShadow={active ? "0 0 0 1px #0077A8" : "none"} borderRadius="xl" p="3.5" transition="border-color .15s" _hover={{ borderColor: "brand.300" }}>
+      <HStack gap="2" mb="1.5"><Box w="12px" h="12px" borderRadius="sm" bg={card.bg} border="1px solid rgba(15,37,55,.15)" flexShrink="0" /><Text fontSize="12px" color="fg.muted" fontWeight="600" truncate>{card.label}</Text></HStack>
+      <Text fontSize="24px" fontWeight="700" lineHeight="1.1" style={{ fontVariantNumeric: "tabular-nums" }}>{card.count}</Text>
+    </chakra.button>; })}
+  </Grid>}
+  {triageFilter && <HStack mb="3" gap="2"><Text fontSize="13px" color="fg.muted">Menampilkan satu kategori triase.</Text><Button size="xs" variant="ghost" colorPalette="brand" onClick={() => setTriageFilter(null)}>Tampilkan semua</Button></HStack>}
+  <Box bg="white" border="1px solid" borderColor="border.line" borderRadius="xl" p={{ base: "4", md: "5" }}>
     <Flex justify="space-between" align="center" gap="3" flexWrap="wrap" mb="4">
-      <HStack gap="2" flexWrap="wrap">{kinds.map(([value, label]) => <Chip key={value} active={kind === value} onClick={() => { setOffset(0); setKind(value); }}>{label}</Chip>)}<Box w="1px" h="22px" bg="#DBE1E6" mx="1" />{statuses.map(([value, label]) => <Chip key={value} active={status === value} onClick={() => { setOffset(0); setStatus(value); }}>{label}</Chip>)}</HStack>
+      <HStack gap="2" flexWrap="wrap">{kinds.map(([value, label]) => <Chip key={value} active={kind === value} onClick={() => { setOffset(0); setTriageFilter(null); setKind(value); }}>{label}</Chip>)}<Box w="1px" h="22px" bg="#DBE1E6" mx="1" />{statuses.map(([value, label]) => <Chip key={value} active={status === value} onClick={() => { setOffset(0); setTriageFilter(null); setStatus(value); }}>{label}</Chip>)}</HStack>
       <HStack gap="3">{untriaged > 0 && <Badge colorPalette="orange" variant="solid" size="md">{untriaged} pasien belum triase</Badge>}<Button size="sm" variant="outline" onClick={reload} loading={loading}><RefreshCw size={14} />Muat ulang</Button></HStack>
     </Flex>
     <Feedback error={error} />
@@ -71,7 +86,7 @@ export function EpisodeBoard() {
           const longStay = open && item.kind === "emergency" && stay.minutes >= 360;
           return <Table.Row key={item.id} data-record-id={item.id}>
             <Table.Cell>{item.kind === "emergency" ? <TriageBadge triage={data?.triage?.[item.id]} /> : <Text fontSize="12px" color="#838B91">—</Text>}</Table.Cell>
-            <Table.Cell><Text fontWeight="600" fontSize="14px">{patient?.name ?? "Pasien"}</Text><Text fontSize="12px" color="#6C747A">{patient?.mrn ?? "—"}</Text></Table.Cell>
+            <Table.Cell><Text fontWeight="600" fontSize="14px">{patient?.name ? display(patient.name) : "Pasien"}</Text><Text fontSize="12px" color="#6C747A">{patient?.mrn ?? "—"}</Text></Table.Cell>
             <Table.Cell><AcuteStatus value={item.kind} /></Table.Cell>
             <Table.Cell><Text fontSize="14px" fontWeight={longStay ? "700" : "500"} color={longStay ? (stay.minutes >= 480 ? "#b42318" : "#b45309") : "inherit"}>{open ? stay.text : "—"}</Text><Text fontSize="11px" color="#838B91">masuk {new Date(item.registered_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} WIB</Text></Table.Cell>
             <Table.Cell fontSize="13px">{item.doctor_snapshot?.name ?? "—"}</Table.Cell>
@@ -83,6 +98,6 @@ export function EpisodeBoard() {
       </Table.Body>
     </Table.Root></Box>
     <Text fontSize="11px" color="#838B91" mt="3">Urut menurut kategori triase lalu waktu masuk. Diperbarui otomatis tiap menit. Lama di IGD ≥ 6 jam ditandai oranye, ≥ 8 jam merah.</Text>
-    <Pagination offset={offset} count={items.length} hasMore={data?.has_more} loading={loading} change={setOffset} />
-  </Box>;
+    <Pagination offset={offset} count={sorted.length} hasMore={data?.has_more} loading={loading} change={setOffset} />
+  </Box></>;
 }

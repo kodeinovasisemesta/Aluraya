@@ -2,9 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Box, Button, Flex, HStack, Table, Text } from "@chakra-ui/react";
-import { CalendarDays, UserRoundPlus } from "lucide-react";
-import { Notice, useSession } from "@/components/platform/shell";
+import { Box, Button, Flex, Grid, HStack, Table, Text } from "@chakra-ui/react";
+import { CalendarCheck, CalendarDays, CalendarX2, Clock3, UserCheck, UserRoundPlus } from "lucide-react";
+import { Notice, PageIntro, useSession } from "@/components/platform/shell";
+import { PatientAvatar } from "@/components/platform/patient-header";
+import { usePrivacy } from "@/components/platform/privacy";
+import { StatCard } from "@/components/platform/stat-card";
+import { countLabel } from "@/lib/count";
 import type { Patient } from "@/features/mpi/types";
 import { RegistrationIdentity } from "./registration-identity";
 import { useDeskClock, useDeskRead } from "./desk-read";
@@ -26,7 +30,8 @@ function TodayBookings({ date, canCheckIn, findBooking, closeSearch }: { date: s
     patient ? session.csrf_token : undefined,
   );
   const items = worklist.data?.items ?? [];
-  return <Box as="section" border="1px solid #DAE1E7" bg="white" borderRadius="xl" p={{ base: "4", md: "6" }}>
+  const { display } = usePrivacy();
+  return <Box as="section" border="1px solid" borderColor="border.line" bg="white" borderRadius="xl" p={{ base: "4", md: "5" }}>
     <Flex align="end" justify="space-between" wrap="wrap" gap="4" mb="5">
       <Box><Text id="booking-hari-ini" tabIndex={-1} as="h2" fontSize="lg" fontWeight="600">Booking hari ini</Text>
         <Text color="fg.muted" fontSize="sm" mt="1">Pilih pasien yang datang untuk memeriksa identitas dan menerbitkan nomor antrean.</Text></Box>
@@ -60,7 +65,7 @@ function TodayBookings({ date, canCheckIn, findBooking, closeSearch }: { date: s
         const destination = [plan.unit_snapshot?.name ?? plan.name, plan.doctor_snapshot?.name, scheduleTime.format(new Date(plan.starts_at)) + " WIB"].filter(Boolean).join(" · ");
         const active = row.status === "booked" || row.status === "confirmed";
         return <Table.Row key={row.id}>
-          <Table.Cell overflowWrap="anywhere"><Text fontWeight="600">{row.patient_snapshot.canonical.name}</Text><Text fontSize="xs">RM {row.patient_snapshot.canonical.mrn}</Text>
+          <Table.Cell overflowWrap="anywhere"><HStack gap="3" align="start"><PatientAvatar name={row.patient_snapshot.canonical.name} size={34} /><Box minW="0"><Text fontWeight="600" fontSize="14px">{display(row.patient_snapshot.canonical.name)}</Text><Text fontSize="12px" color="fg.muted">No. RM {row.patient_snapshot.canonical.mrn}</Text></Box></HStack>
             <Box display={{ base: "block", md: "none" }} mt="2"><Text fontSize="xs" mb="1">{destination}</Text><Status value={row.status} /></Box>
           </Table.Cell>
           <Table.Cell display={{ base: "none", md: "table-cell" }}>{destination}</Table.Cell>
@@ -77,22 +82,32 @@ function TodayBookings({ date, canCheckIn, findBooking, closeSearch }: { date: s
   </Box>;
 }
 
+const LIMIT = 100;
+function DeskStats({ date }: { date: string }) {
+  const all = useDeskRead<ListResult<Booking>>(`frontdesk/bookings?date=${date}&limit=${LIMIT}&offset=0`);
+  const items = all.data?.items ?? [], full = items.length >= LIMIT;
+  const count = (match: (row: Booking) => boolean) => all.error ? undefined : all.data ? `${items.filter(match).length}${full ? "+" : ""}` : undefined;
+  const hint = all.error ? "Gagal memuat" : full ? `Dihitung dari ${LIMIT} booking pertama` : undefined;
+  return <Grid templateColumns="repeat(auto-fit, minmax(200px, 1fr))" gap="4" mb="5">
+    <StatCard icon={CalendarCheck} label="Booking hari ini" value={all.error ? undefined : all.data ? countLabel(items.length, LIMIT) : undefined} loading={all.loading} hint={hint ?? "Semua status"} />
+    <StatCard icon={Clock3} tone="warning" label="Belum check-in" value={count(row => row.status === "booked" || row.status === "confirmed")} loading={all.loading} hint={hint ?? "Dipesan atau dikonfirmasi"} />
+    <StatCard icon={UserCheck} tone="success" label="Sudah check-in" value={count(row => row.status === "checked_in")} loading={all.loading} hint={hint ?? "Sudah mendapat nomor antrean"} />
+    <StatCard icon={CalendarX2} tone="neutral" label="Tidak hadir atau batal" value={count(row => row.status === "no_show" || row.status === "cancelled")} loading={all.loading} hint={hint ?? "Tidak datang atau dibatalkan"} />
+  </Grid>;
+}
+
 function Desk() {
   const { permissions } = useSession();
   const canCheckIn = permissions.includes("frontdesk.write") && permissions.includes("mpi.read");
   const [findBooking, setFindBooking] = useState(false);
   const date = jakartaInput(useDeskClock()).slice(0, 10);
   return <>
-    <Flex justify="space-between" align={{ base: "start", lg: "end" }} direction={{ base: "column", lg: "row" }} gap="5" mb="6">
-      <Box><Text as="h1" fontFamily="Georgia, serif" fontSize={{ base: "30px", md: "36px" }} letterSpacing="-1px">Loket hari ini</Text>
-        <HStack color="fg.muted" fontSize="sm" mt="1"><CalendarDays size={15} /><Text>{displayDay.format(new Date(date + "T12:00:00+07:00"))}</Text></HStack>
-      </Box>
-      <HStack gap="2" flexWrap="wrap">
-        {canCheckIn && <Button asChild colorPalette="brand"><Link href="/frontdesk/daftar"><UserRoundPlus size={16} />Daftarkan pasien</Link></Button>}
-        <Button asChild variant="outline"><a href="#booking-hari-ini" onClick={() => setFindBooking(permissions.includes("mpi.read"))}>{canCheckIn ? "Check-in booking" : "Lihat booking"}</a></Button>
-      </HStack>
-    </Flex>
+    <PageIntro title="Loket hari ini" description={`${displayDay.format(new Date(date + "T12:00:00+07:00"))} · pilih pasien yang datang, periksa identitas, lalu terbitkan nomor antrean.`} action={<>
+      <Button asChild size="sm" variant="outline" bg="white"><a href="#booking-hari-ini" onClick={() => setFindBooking(permissions.includes("mpi.read"))}><CalendarDays size={15} />{canCheckIn ? "Check-in booking" : "Lihat booking"}</a></Button>
+      {canCheckIn && <Button asChild size="sm" colorPalette="brand"><Link href="/frontdesk/daftar"><UserRoundPlus size={16} />Daftarkan pasien</Link></Button>}
+    </>} />
     <FrontdeskNav />
+    <DeskStats key={`stats-${date}`} date={date} />
     <TodayBookings key={date} date={date} canCheckIn={canCheckIn} findBooking={findBooking} closeSearch={() => setFindBooking(false)} />
   </>;
 }
