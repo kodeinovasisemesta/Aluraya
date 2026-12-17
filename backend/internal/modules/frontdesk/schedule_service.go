@@ -15,6 +15,12 @@ func (s *Service) validateSchedule(ctx context.Context, tx *gorm.DB, facility st
 	in.Code = strings.ToUpper(strings.TrimSpace(in.Code))
 	in.Name = strings.TrimSpace(in.Name)
 	item := Schedule{Code: in.Code, Name: in.Name, UnitID: strings.ToLower(in.UnitID), DoctorStaffID: strings.ToLower(in.DoctorStaffID), ActionCode: strings.TrimSpace(in.ActionCode), StartsAt: in.StartsAt.UTC(), EndsAt: in.EndsAt.UTC(), Quota: in.Quota}
+	if id := strings.ToLower(strings.TrimSpace(in.EquipmentID)); id != "" {
+		if !fdUUID.MatchString(id) {
+			return item, fdInvalid("ID alat harus berupa UUID.")
+		}
+		item.EquipmentID = &id
+	}
 	if !fdCode.MatchString(item.Code) || !fdText(item.Name, 2, 200) || !fdUUID.MatchString(item.UnitID) || !fdUUID.MatchString(item.DoctorStaffID) || !fdCode.MatchString(item.ActionCode) || item.Quota < 1 || item.Quota > 500 || item.StartsAt.IsZero() || !item.EndsAt.After(item.StartsAt) || item.EndsAt.Sub(item.StartsAt) > 24*time.Hour || item.StartsAt.Before(s.now()) || len(in.Reason) > 1000 {
 		return item, fdInvalid("Kode/nama, unit, dokter, tindakan, interval mendatang maksimal24 jam dan kuota1–500 wajib valid.")
 	}
@@ -67,7 +73,7 @@ func (s *Service) scheduleAvailable(ctx context.Context, tx *gorm.DB, item Sched
 	if count > 0 {
 		return fdConflict("Dokter memiliki cuti pada interval jadwal.")
 	}
-	return nil
+	return checkEquipment(ctx, tx, item)
 }
 func (s *Service) CreateSchedule(ctx context.Context, p identityapi.Principal, in ScheduleInput, requestID string) (Schedule, error) {
 	var item Schedule
@@ -86,6 +92,9 @@ func (s *Service) CreateSchedule(ctx context.Context, p identityapi.Principal, i
 		now := s.now()
 		candidate.ID = id
 		candidate.FacilityID = strings.ToLower(p.FacilityID)
+		if e = checkEquipment(ctx, tx, candidate); e != nil {
+			return e
+		}
 		candidate.Status = "draft"
 		candidate.Version = 1
 		candidate.CreatedBy = p.ID
@@ -135,6 +144,13 @@ func (s *Service) UpdateSchedule(ctx context.Context, p identityapi.Principal, i
 		if item.Status != "draft" && !fdText(in.Reason, 10, 1000) {
 			return fdInvalid("Alasan perubahan jadwal terbit minimal10 karakter wajib diisi.")
 		}
+		if item.Status != "draft" && item.EquipmentID != nil && candidate.EquipmentID == nil {
+			return fdConflict("Pilih alat pengganti untuk jadwal yang telah terbit.")
+		}
+		candidate.ID, candidate.FacilityID = item.ID, item.FacilityID
+		if e = checkEquipment(ctx, tx, candidate); e != nil {
+			return e
+		}
 		reserved, e := s.workflowReservedCount(ctx, tx, p.FacilityID, id)
 		if e != nil {
 			return e
@@ -142,7 +158,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, p identityapi.Principal, i
 		if candidate.Quota < reserved {
 			return fdConflict("Kuota baru lebih kecil daripada reservasi yang masih memakai sesi.")
 		}
-		changed := item.UnitID != candidate.UnitID || item.DoctorStaffID != candidate.DoctorStaffID || item.ActionCode != candidate.ActionCode || !item.StartsAt.Equal(candidate.StartsAt) || !item.EndsAt.Equal(candidate.EndsAt)
+		changed := !sameEquipment(item.EquipmentID, candidate.EquipmentID) || item.UnitID != candidate.UnitID || item.DoctorStaffID != candidate.DoctorStaffID || item.ActionCode != candidate.ActionCode || !item.StartsAt.Equal(candidate.StartsAt) || !item.EndsAt.Equal(candidate.EndsAt)
 		item.Name = candidate.Name
 		item.UnitID = candidate.UnitID
 		item.DoctorStaffID = candidate.DoctorStaffID
@@ -150,6 +166,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, p identityapi.Principal, i
 		item.StartsAt = candidate.StartsAt
 		item.EndsAt = candidate.EndsAt
 		item.Quota = candidate.Quota
+		item.EquipmentID = candidate.EquipmentID
 		item.UnitSnapshot = candidate.UnitSnapshot
 		item.DoctorSnapshot = candidate.DoctorSnapshot
 		item.UpdatedAt = s.now()

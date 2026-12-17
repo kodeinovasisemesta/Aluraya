@@ -8,6 +8,39 @@ servers:
 security:
   - staffSession: []
 paths:
+  /frontdesk/schedule-equipment:
+    get:
+      summary: Cari alat IPSRS untuk satu sesi poli
+      description: Memerlukan frontdesk.schedule.write. Sertakan kedua waktu untuk memeriksa interval hingga 24 jam termasuk jadwal poli dan radiologi. Tanpa waktu, hanya kelayakan saat ini yang diperiksa. Server selalu memvalidasi ulang saat menyimpan.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+        - {in: query, name: q, schema: {type: string, maxLength: 100}}
+        - {in: query, name: schedule_id, description: Sesi yang sedang diubah, schema: {type: string, format: uuid}}
+        - {in: query, name: starts_at, schema: {type: string, format: date-time}}
+        - {in: query, name: ends_at, schema: {type: string, format: date-time}}
+      responses:
+        '200':
+          description: Pilihan alat pada fasilitas aktif
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, code, name, location_code, available]
+                      properties:
+                        id: {type: string, format: uuid}
+                        code: {type: string}
+                        name: {type: string}
+                        location_code: {type: string}
+                        available: {type: boolean}
+        default: {$ref: '#/components/responses/Error'}
   /frontdesk/schedules:
     get:
       summary: List scoped schedules
@@ -16,7 +49,8 @@ paths:
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Offset'}
         - {in: query, name: q, schema: {type: string, maxLength: 100}}
-        - {in: query, name: status, schema: {type: string, enum: [draft, published, suspended, cancelled]}}
+        - {in: query, name: status, description: published excludes sessions blocked by equipment, schema: {type: string, enum: [draft, published, suspended, cancelled]}}
+        - {in: query, name: equipment, description: Use blocked without status for ongoing or future published sessions with unavailable devices, schema: {type: string, enum: [blocked]}}
         - {in: query, name: unit_id, schema: {type: string, format: uuid}}
         - {in: query, name: doctor_staff_id, schema: {type: string, format: uuid}}
         - {in: query, name: from, schema: {type: string, format: date-time}}
@@ -40,7 +74,7 @@ paths:
         default: {$ref: '#/components/responses/Error'}
     patch:
       summary: Edit a schedule with optimistic version
-      description: Full input required; code immutable. Published/suspended edits require a reason of at least10 characters. Changing doctor/unit/action/interval suspends a published session and marks existing pre-check-in bookings for rescheduling, preserving original booking snapshots. Quota cannot fall below reserved count.
+      description: Full input required; code immutable. Published/suspended edits require a reason of at least10 characters. Changing doctor/unit/action/interval/equipment suspends a published session and marks existing pre-check-in bookings for rescheduling, preserving original booking snapshots. Quota cannot fall below reserved count.
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ScheduleInput'}}}}
       responses:
         '200': {$ref: '#/components/responses/Schedule'}
@@ -150,6 +184,11 @@ components:
         action_code: {type: string, minLength: 1, maxLength: 64}
         starts_at: {type: string, format: date-time}
         ends_at: {type: string, format: date-time}
+        equipment_id:
+          description: Optional before publication. An assigned device must be replaced explicitly after publication.
+          oneOf:
+            - {type: string, format: uuid}
+            - {type: string, enum: ['']}
         quota: {type: integer, minimum: 1, maximum: 500}
         reason: {type: string, maxLength: 1000}
     Schedule:
@@ -163,6 +202,11 @@ components:
         unit_id: {type: string, format: uuid}
         doctor_staff_id: {type: string, format: uuid}
         action_code: {type: string}
+        equipment_id: {type: string, format: uuid}
+        equipment_code: {type: string, readOnly: true}
+        equipment_name: {type: string, readOnly: true}
+        equipment_location: {type: string, readOnly: true}
+        equipment_blocked: {type: boolean, readOnly: true, description: Live projection on GET when blocked}
         starts_at: {type: string, format: date-time}
         ends_at: {type: string, format: date-time}
         quota: {type: integer}

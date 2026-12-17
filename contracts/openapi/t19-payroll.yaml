@@ -1,0 +1,222 @@
+openapi: 3.1.0
+info:
+  title: Aluraya Finance · Akrual dan pembayaran gaji
+  version: 1.0.0
+  description: >-
+    Semua rute memerlukan finance.read dan MFA dalam fasilitas sesi. Finance hanya melihat
+    rekap penggajian final. Perubahan memerlukan izin tindakan, Origin tepercaya,
+    CSRF serta request_key unik per pengguna. Petugas dan pemeriksa Finance berbeda
+    dari kedua pelaku penggajian. Nilai rupiah berupa string desimal.
+    Pembayaran menggunakan bukti mutasi bank yang sudah terjadi tanpa mengirim dana.
+security: [{sessionCookie: []}]
+paths:
+  /api/v1/finance/payroll:
+    get:
+      operationId: listFinancePayroll
+      summary: Tinjau rekap penggajian dan dokumen Finance terbaru
+      parameters:
+        - {name: run_id, in: query, schema: {type: string, format: uuid}}
+        - {name: statement_id, in: query, schema: {type: string, format: uuid}}
+        - {name: status, in: query, schema: {type: string, enum: [all, accrual_due, accrual_submitted, accrual_approved, payment_due, payment_submitted, payment_approved, paid]}}
+        - {name: q, in: query, description: Potongan nomor penggajian, schema: {type: string, maxLength: 120}}
+        - {$ref: './t19-supplier-documents.yaml#/components/parameters/Limit'}
+        - {$ref: './t19-supplier-documents.yaml#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Terbaru dahulu, satu baris per bulan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: './t19-supplier-documents.yaml#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Run'}}
+        '403': {$ref: './t19-supplier-documents.yaml#/components/responses/Forbidden'}
+        '422': {$ref: './t19-supplier-documents.yaml#/components/responses/Invalid'}
+  /api/v1/finance/payroll/{id}/funds:
+    get:
+      operationId: listPayrollDebits
+      summary: Mutasi bank disetujui dan belum diklaim dengan nilai tepat sebesar gaji neto
+      parameters:
+        - {$ref: '#/components/parameters/Run'}
+        - {name: q, in: query, description: Kode bank atau referensi, schema: {type: string, maxLength: 120}}
+        - {$ref: './t19-supplier-documents.yaml#/components/parameters/Limit'}
+        - {$ref: './t19-supplier-documents.yaml#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Hanya untuk tahap payment_due, pada atau sesudah tanggal akhir bulan penggajian dan batas awal bank
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: './t19-supplier-documents.yaml#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: './t19-supplier-documents.yaml#/components/schemas/Fund'}}
+        '403': {$ref: './t19-supplier-documents.yaml#/components/responses/Forbidden'}
+        '422': {$ref: './t19-supplier-documents.yaml#/components/responses/Invalid'}
+  /api/v1/finance/payroll/{id}/accrue:
+    post:
+      operationId: submitPayrollAccrual
+      summary: Ajukan akrual gaji pada akhir bulan dengan finance.write
+      parameters:
+        - {$ref: '#/components/parameters/Run'}
+        - {$ref: './t19-supplier-documents.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Accrual'}
+      responses:
+        '200': {$ref: '#/components/responses/Result'}
+        '403': {$ref: './t19-supplier-documents.yaml#/components/responses/Forbidden'}
+        '404': {description: Penggajian tidak ditemukan dalam fasilitas ini}
+        '409': {$ref: './t19-supplier-documents.yaml#/components/responses/Conflict'}
+        '422': {$ref: './t19-supplier-documents.yaml#/components/responses/Invalid'}
+  /api/v1/finance/payroll/{id}/pay:
+    post:
+      operationId: submitPayrollPayment
+      summary: Kaitkan satu debit bank ke gaji neto setelah jurnal akrual dibukukan dengan finance.write
+      parameters:
+        - {$ref: '#/components/parameters/Run'}
+        - {$ref: './t19-supplier-documents.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Payment'}
+      responses:
+        '200': {$ref: '#/components/responses/Result'}
+        '403': {$ref: './t19-supplier-documents.yaml#/components/responses/Forbidden'}
+        '404': {description: Penggajian tidak ditemukan dalam fasilitas ini}
+        '409': {$ref: './t19-supplier-documents.yaml#/components/responses/Conflict'}
+        '422': {$ref: './t19-supplier-documents.yaml#/components/responses/Invalid'}
+  /api/v1/finance/payroll/{id}/approve:
+    post:
+      operationId: approvePayrollDocument
+      summary: Setujui dokumen petugas lain dan buat satu sumber jurnal dengan finance.review
+      parameters:
+        - {$ref: '#/components/parameters/Run'}
+        - {$ref: './t19-supplier-documents.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Review'}
+      responses:
+        '200': {$ref: '#/components/responses/Result'}
+        '403': {$ref: './t19-supplier-documents.yaml#/components/responses/Forbidden'}
+        '404': {description: Penggajian tidak ditemukan dalam fasilitas ini}
+        '409': {$ref: './t19-supplier-documents.yaml#/components/responses/Conflict'}
+        '422': {$ref: './t19-supplier-documents.yaml#/components/responses/Invalid'}
+  /api/v1/finance/payroll/{id}/return:
+    post:
+      operationId: returnPayrollDocument
+      summary: Kembalikan dokumen petugas lain dan lepaskan mutasi yang dicadangkan dengan finance.review
+      parameters:
+        - {$ref: '#/components/parameters/Run'}
+        - {$ref: './t19-supplier-documents.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Review'}
+      responses:
+        '200': {$ref: '#/components/responses/Result'}
+        '403': {$ref: './t19-supplier-documents.yaml#/components/responses/Forbidden'}
+        '404': {description: Penggajian tidak ditemukan dalam fasilitas ini}
+        '409': {$ref: './t19-supplier-documents.yaml#/components/responses/Conflict'}
+        '422': {$ref: './t19-supplier-documents.yaml#/components/responses/Invalid'}
+components:
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: aluraya_session}
+  parameters:
+    Run: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Result:
+      description: Pengulangan permintaan identik mengembalikan status terkini
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item, replayed]
+            properties:
+              item: {$ref: '#/components/schemas/Run'}
+              replayed: {type: boolean}
+  schemas:
+    Run:
+      type: object
+      required: [id, run_number, period_start, period_end, gross, deductions, net, status, version, can_submit, can_review]
+      properties:
+        id: {type: string, format: uuid}
+        run_number: {type: string}
+        period_start: {type: string, format: date}
+        period_end: {type: string, format: date}
+        gross: {type: string}
+        deductions: {type: string}
+        net: {type: string}
+        version: {type: integer, minimum: 0, description: Versi Finance untuk bulan dan fasilitas ini}
+        status: {type: string, enum: [accrual_due, accrual_submitted, accrual_approved, payment_due, payment_submitted, payment_approved, paid]}
+        can_submit: {type: boolean}
+        can_review: {type: boolean}
+        accrual: {$ref: '#/components/schemas/Document'}
+        payment: {$ref: '#/components/schemas/Document'}
+    Document:
+      type: object
+      required: [id, status, evidence_ref, payable_account, accounting_date]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [submitted, approved, returned]}
+        evidence_ref: {type: string}
+        review_ref: {type: string}
+        expense_account: {type: string}
+        payable_account: {type: string}
+        deduction_account: {type: string}
+        statement_id: {type: string, format: uuid}
+        cash_account_id: {type: string, format: uuid}
+        cash_account_code: {type: string}
+        bank_account: {type: string}
+        reference: {type: string}
+        booked_date: {type: string, format: date}
+        accounting_date: {type: string, format: date, description: Tanggal wajib jurnal sumber}
+        settlement_id: {type: string, format: uuid}
+        journal_status: {type: string}
+    Command:
+      type: object
+      required: [request_key, version]
+      properties:
+        request_key: {type: string, format: uuid}
+        version: {type: integer, minimum: 0}
+    Evidence:
+      type: string
+      minLength: 10
+      maxLength: 200
+    Accrual:
+      unevaluatedProperties: false
+      allOf:
+        - {$ref: '#/components/schemas/Command'}
+        - type: object
+          required: [evidence_ref, expense_account, payable_account]
+          properties:
+            evidence_ref: {$ref: '#/components/schemas/Evidence'}
+            expense_account: {type: string, description: Beban dengan saldo normal debit}
+            payable_account: {type: string, description: Utang gaji dengan saldo normal kredit}
+            deduction_account: {type: string, description: Kewajiban terpisah dan wajib hanya jika potongan positif}
+    Payment:
+      unevaluatedProperties: false
+      allOf:
+        - {$ref: '#/components/schemas/Command'}
+        - type: object
+          required: [evidence_ref, statement_id]
+          properties:
+            evidence_ref: {$ref: '#/components/schemas/Evidence'}
+            statement_id: {type: string, format: uuid}
+    Review:
+      unevaluatedProperties: false
+      allOf:
+        - {$ref: '#/components/schemas/Command'}
+        - type: object
+          required: [review_ref]
+          properties:
+            review_ref: {$ref: '#/components/schemas/Evidence'}

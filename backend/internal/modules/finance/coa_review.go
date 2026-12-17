@@ -50,6 +50,16 @@ func coaConstraintMessage(constraint string) string {
 		return "Akun masih diperlukan untuk pencatatan aset atau penyusutannya."
 	case "asset_journal_date":
 		return "Gunakan tanggal jurnal yang sama dengan tanggal dokumen aset."
+	case "payroll_account":
+		return "Akun masih dipakai untuk pengajuan atau utang gaji."
+	case "payroll_period":
+		return "Periksa periode pembukuan dan selesaikan pekerjaan gaji yang tertunda."
+	case "payroll_journal_date":
+		return "Gunakan tanggal akhir periode gaji untuk beban atau tanggal mutasi untuk pembayaran."
+	case "payroll_reversal":
+		return "Jurnal gaji tidak dapat dibalik terpisah dari penggajian."
+	case "payroll_statement":
+		return "Pilih mutasi debit yang disetujui, belum digunakan dan sesuai dengan gaji neto."
 	case "supplier_account_in_use":
 		return "Akun masih digunakan oleh usulan pemasok, penerimaan yang belum difakturkan atau utang yang belum lunas."
 	case "supplier_reversal_blocked":
@@ -131,11 +141,11 @@ func accountDimensionIssue(dimension, category, normal string) string {
 		if category != "equity" || normal != "credit" {
 			return "Gunakan akun ekuitas dengan saldo normal kredit."
 		}
-	case "deposit_liability", "purchase_clearing", "supplier_payable":
+	case "deposit_liability", "purchase_clearing", "supplier_payable", "payroll_payable", "payroll_deduction":
 		if category != "liability" || normal != "credit" {
 			return "Gunakan akun liabilitas dengan saldo normal kredit."
 		}
-	case "discount", "provider_fee", "cogs", "unit_expense", "stock_variance", "stock_loss", "depreciation_expense":
+	case "discount", "provider_fee", "cogs", "unit_expense", "stock_variance", "stock_loss", "depreciation_expense", "payroll_expense":
 		if category != "expense" || normal != "debit" {
 			return "Gunakan akun beban dengan saldo normal debit."
 		}

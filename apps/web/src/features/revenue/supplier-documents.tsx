@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Box, Button, Field, Grid, HStack, Input, Text } from "@chakra-ui/react";
 import { Notice, useSession } from "@/components/platform/shell";
@@ -11,7 +12,7 @@ import { settlementSourceHref } from "./finance-links";
 import { journalStatuses } from "./inventory-valuation";
 import { SupplierInputs } from "./supplier-inputs";
 import { canPay, canReview, evidenceRef, supplierInput, supplierKinds, supplierStatuses,
-  type Draft, type Kind, type SupplierDocument } from "./supplier-document";
+  type Draft, type Kind, type Receipt, type SupplierDocument } from "./supplier-document";
 
 const endpoint = "finance/supplier-documents";
 const columns = { base: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" };
@@ -19,13 +20,13 @@ const kindOptions = Object.entries(supplierKinds).map(([value, label]) => ({ val
 const filters = Object.entries({ ...supplierStatuses, open: "Faktur belum lunas", overdue: "Lewat jatuh tempo", unposted: "Disetujui · belum dibukukan" })
   .map(([value, label]) => ({ value, label }));
 type Summary = {
-  outstanding: string; overdue: string; paid: string; posted_payable: string; difference: string;
+  outstanding: string; overdue: string; paid: string; credited: string; posted_payable: string; difference: string;
   submitted_count: number; unposted_count: number;
 };
 type Page = { items: SupplierDocument[]; has_more: boolean; summary: Summary };
 type Result = { item: SupplierDocument; replayed: boolean };
 type Edit = { action: "approve" | "return"; row: SupplierDocument } |
-  { action: "submit"; kind: Kind; invoice?: SupplierDocument };
+  { action: "submit"; kind: Kind; invoice?: SupplierDocument; receipt?: Receipt; receiptID?: string };
 type Parent = { onDirty: (value: boolean) => void; onBusy: (value: boolean) => void };
 
 function Overview({ summary }: { summary: Summary }) {
@@ -34,13 +35,14 @@ function Overview({ summary }: { summary: Summary }) {
       <Datum label="Sisa utang"><Money value={summary.outstanding} /></Datum>
       <Datum label="Lewat jatuh tempo"><Money value={summary.overdue} /></Datum>
       <Datum label="Pembayaran disetujui"><Money value={summary.paid} /></Datum>
+      <Datum label="Nota kredit disetujui"><Money value={summary.credited} /></Datum>
       <Datum label="Menunggu pemeriksaan" value={summary.submitted_count} />
       <Datum label="Utang di buku besar"><Money value={summary.posted_payable} /></Datum>
       <Datum label="Selisih pembukuan"><Money value={summary.difference} /></Datum>
       <Datum label="Sumber belum dibukukan" value={summary.unposted_count} />
     </Grid>
     <Text fontSize="xs" color="fg.muted" mt="3">
-      Ringkasan mencakup seluruh dokumen di fasilitas ini, tanpa mengikuti filter. Sisa utang mengikuti faktur dan pembayaran yang disetujui.
+      Ringkasan mencakup seluruh dokumen di fasilitas ini, tanpa mengikuti filter. Sisa utang mengikuti faktur, pembayaran dan nota kredit yang disetujui.
       Selisih membandingkan sisa utang dengan jurnal pemasok yang sudah dibukukan.
     </Text>
   </Box>;
@@ -57,6 +59,11 @@ function DocumentInfo({ row, details }: { row: SupplierDocument; details: boolea
         {row.supplier_code && <Text>{row.supplier_name} · {row.supplier_code}</Text>}
         {invoice && <Text fontSize="xs">Faktur {row.invoice_date} · Jatuh tempo {row.due_date}</Text>}
         {row.kind === "supplier_payment" && <Text fontSize="xs">Faktur {row.invoice_reference} · {row.cash_account_code} · {timeLabel(row.occurred_at)}</Text>}
+        {row.kind === "supplier_credit" && <Text fontSize="xs">
+          Faktur {row.invoice_reference} · <Link href={"/revenue/accounting?tab=procurement&receipt=" + row.return_receipt_id}>
+            <Text as="span" textDecoration="underline">Retur {row.return_reference}</Text>
+          </Link> · {timeLabel(row.occurred_at)}
+        </Text>}
         {row.kind === "price_correction" && <Text fontSize="xs">
           Dari <Money value={row.previous_amount} /> menjadi <Money value={row.corrected_amount} />
         </Text>}
@@ -89,7 +96,9 @@ function DocumentInfo({ row, details }: { row: SupplierDocument; details: boolea
         <Text fontWeight="medium">{row.receipts.length} penerimaan terkait</Text>
         {row.receipts.map(receipt => <Box key={receipt.movement_id} borderTopWidth="1px" py="2">
           <Text>{receipt.item_code} · Batch {receipt.batch_code} · <Money value={receipt.amount} /></Text>
-          <Text fontSize="xs" color="fg.muted">Mutasi {receipt.movement_id}</Text>
+          {receipt.po_number ? <Link href={"/revenue/accounting?tab=procurement&receipt=" + receipt.movement_id}>
+            <Text as="span" textDecoration="underline">{receipt.po_number} · {receipt.receipt_number} · {receipt.quantity} × <Money value={receipt.unit_price} /></Text>
+          </Link> : <Text fontSize="xs" color="fg.muted">Mutasi {receipt.movement_id}</Text>}
         </Box>)}
       </Box>}
     </Box>}
@@ -102,10 +111,12 @@ function DocumentForm({ edit, onBusy, onDirty, close, completed }: Parent & {
   const session = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const selected = edit.action === "submit" ? edit.receipt : undefined;
   const [draft, setDraft] = useState<Draft>({
     kind: edit.action === "submit" ? edit.kind : edit.row.kind, invoice: edit.action === "submit" ? edit.invoice : undefined,
-    supplierName: "", supplierCode: "", reference: "", amount: "", evidence: "", invoiceDate: "", dueDate: "",
-    receipts: [], payable: "", paidAt: "",
+    supplierName: selected?.supplier_name ?? "", supplierCode: selected?.supplier_code ?? "", reference: "", amount: "", evidence: "", invoiceDate: "", dueDate: "",
+    receiptID: edit.action === "submit" ? edit.receiptID : undefined,
+    receipts: selected ? [selected] : [], payable: "", paidAt: "",
   });
   const sending = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -167,7 +178,7 @@ function DocumentForm({ edit, onBusy, onDirty, close, completed }: Parent & {
   </form>;
 }
 
-export function SupplierDocuments({ onBusy, onDirty, onSource, initialQuery = "", reviewQueue }: Parent & { reviewQueue?: boolean; initialQuery?: string; onSource: (id: string) => void }) {
+export function SupplierDocuments({ onBusy, onDirty, onSource, initialQuery = "", reviewQueue, receiptID, statementID }: Parent & { statementID?: string; receiptID?: string; reviewQueue?: boolean; initialQuery?: string; onSource: (id: string) => void }) {
   const session = useSession();
   const [edit, setEdit] = useState<Edit | null>(null);
   const [details, setDetails] = useState("");
@@ -180,8 +191,12 @@ export function SupplierDocuments({ onBusy, onDirty, onSource, initialQuery = ""
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const list = useDetail<Page>(endpoint + "?kind=" + kind + "&status=" + status + "&q=" + encodeURIComponent(query)
+    + (statementID ? "&statement_id=" + statementID : "")
+    + (receiptID ? "&receipt_id=" + receiptID : "")
     + (invoiceFilter ? "&invoice_id=" + encodeURIComponent(invoiceFilter.id) : "")
     + "&limit=20&offset=" + offset, revision, !edit);
+  const available = useDetail<{ items: Receipt[] }>(endpoint + "/receipts?receipt_id=" + receiptID, revision, !!receiptID && !edit);
+  const selected = available.data?.items.find(item => item.movement_id === receiptID);
   const rows = list.data?.items ?? [];
   const canWrite = (session.user.mfa_enabled && !session.local_demo_password_only) && session.permissions.includes("finance.write") && session.permissions.includes("finance.read");
   function reload(next = 0) {
@@ -194,21 +209,40 @@ export function SupplierDocuments({ onBusy, onDirty, onSource, initialQuery = ""
       <Button size="xs" variant="outline" onClick={() => onSource(id)}>Buka sumber jurnal</Button> : null;
   }
   return <Panel title="Utang pemasok">
+    {statementID && <HStack mb="4" wrap="wrap">
+      <Text fontSize="sm">Pembayaran untuk mutasi bank terpilih</Text>
+      <Button size="xs" variant="outline" asChild><Link href="/revenue/accounting?tab=supplier-documents">Semua dokumen</Link></Button>
+    </HStack>}
+    {receiptID && <HStack mb="4" wrap="wrap">
+      <Button size="xs" variant="outline" asChild><Link href={"/revenue/accounting?tab=procurement&receipt=" + receiptID}>Kembali ke jejak pengadaan</Link></Button>
+      <Button size="xs" variant="ghost" asChild><Link href="/revenue/accounting?tab=supplier-documents">Semua dokumen</Link></Button>
+    </HStack>}
     {edit ? <DocumentForm edit={edit} onBusy={onBusy} onDirty={onDirty} close={close} completed={data => {
       close(); reload(); setResult(data);
     }} /> : <>
       <Text fontSize="sm" mb="4" color="fg.muted">
         Cocokkan faktur dengan penerimaan yang sudah dinilai. Catat pembayaran dari faktur yang disetujui.
-        Aluraya tidak mengirim dana. Pembayaran yang sedang diperiksa mengurangi nominal yang dapat diajukan lagi.
+        Aluraya tidak mengirim dana. Pembayaran yang sedang diperiksa dan retur yang menunggu nota kredit mengurangi jumlah yang dapat dibayar.
       </Text>
       {result && <Box role="status" mb="4" overflowWrap="anywhere">
         <Text fontSize="sm" mb="1">{result.replayed ? "Hasil sebelumnya" : "Tersimpan"} · {supplierKinds[result.item.kind]} · {result.item.reference} · {supplierStatuses[result.item.status]}</Text>
         {source(result.item)}
       </Box>}
       {list.data?.summary && <Overview summary={list.data.summary} />}
-      {canWrite && <HStack mb="5" flexWrap="wrap">
+      {receiptID && <Box mb="4">
+        <Feedback error={available.error} />
+        {available.loading ? <Text role="status">Memeriksa penerimaan…</Text> : selected ? <>
+          <Text fontSize="sm" mb="2">{selected.po_number} · {selected.receipt_number} · {selected.supplier_name} · {selected.item_name} · <Money value={selected.amount} /></Text>
+          {canWrite && <Button colorPalette="brand" size="sm" onClick={() => setEdit({ action: "submit", kind: "supplier_invoice", receipt: selected })}>Ajukan faktur penerimaan ini</Button>}
+        </> : <Text fontSize="sm">Dokumen untuk penerimaan terpilih. Periksa status valuasi atau kartu aset jika faktur belum tersedia.</Text>}
+      </Box>}
+      {canWrite && !statementID && <HStack mb="5" flexWrap="wrap">
+        {!receiptID && <>
         <Button size="sm" colorPalette="brand" onClick={() => setEdit({ action: "submit", kind: "supplier_invoice" })}>Ajukan faktur</Button>
         <Button size="sm" variant="outline" onClick={() => setEdit({ action: "submit", kind: "price_correction" })}>Koreksi harga</Button>
+        </>}
+        {(!receiptID || rows.some(row => row.kind === "supplier_invoice" && row.status === "approved")) &&
+          <Button size="sm" variant="outline" onClick={() => setEdit({ action: "submit", kind: "supplier_credit", receiptID })}>Ajukan nota kredit</Button>}
       </HStack>}
       {session.local_demo_password_only ? <DemoVerificationNotice /> : !session.user.mfa_enabled && <Notice>Aktifkan autentikasi dua langkah untuk mengajukan atau memeriksa dokumen.</Notice>}
       {invoiceFilter && <HStack mb="3" flexWrap="wrap">

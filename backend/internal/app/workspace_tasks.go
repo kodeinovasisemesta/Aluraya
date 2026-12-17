@@ -13,8 +13,10 @@ import (
 	"aluraya/backend/internal/modules/finance"
 	"aluraya/backend/internal/modules/frontdesk"
 	"aluraya/backend/internal/modules/identity"
+	"aluraya/backend/internal/modules/people"
 	"aluraya/backend/internal/modules/pharmacy"
 	"aluraya/backend/internal/modules/revenue"
+	"aluraya/backend/internal/modules/supply"
 	"aluraya/backend/internal/platform/audit"
 	"aluraya/backend/internal/platform/httpserver"
 	"aluraya/backend/internal/platform/worklist"
@@ -39,6 +41,9 @@ func readTasks(tx *gorm.DB, p identity.Principal, nursing *care.Service, records
 		func() error { return pharmacy.PrescriptionTasks(tx, p, &out.Items) },
 		func() error { return emr.PendingTariffTasks(tx, p, &out.Items) },
 		func() error { return revenue.BillingTasks(tx, p, &out.Items) },
+		func() error { return supply.WarehouseTasks(tx, p, &out.Items) },
+		func() error { return supply.EquipmentTasks(tx, p, &out.Items) },
+		func() error { return people.WorkforceTasks(tx, p, &out.Items) },
 		func() error { return finance.JournalTasks(tx, p, &out.Items) },
 	} {
 		if err := read(); err != nil {

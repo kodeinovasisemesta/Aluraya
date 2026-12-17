@@ -19056,8 +19056,11 @@
               "price_correction",
               "supplier_invoice",
               "supplier_payment",
+              "supplier_credit",
               "asset_opening",
-              "asset_depreciation"
+              "asset_depreciation",
+              "payroll_accrual",
+              "payroll_payment"
             ]
           },
           "method": {

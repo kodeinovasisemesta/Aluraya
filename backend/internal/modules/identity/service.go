@@ -219,7 +219,7 @@ func normalizedEmail(email string) (string, error) {
 	return email, nil
 }
 func roleValid(role string) bool {
-	return role == "admin" || role == "clinician" || role == "viewer" || role == "billing_viewer" || role == "billing_return_maker" || role == "billing_return_reviewer" || role == "billing_cashier" || role == "billing_shift_reviewer" || role == "billing_invoice_officer" || role == "billing_invoice_void_reviewer" || financeRole(role)
+	return role == "admin" || role == "clinician" || role == "viewer" || role == "billing_viewer" || role == "billing_return_maker" || role == "billing_return_reviewer" || role == "billing_cashier" || role == "billing_shift_reviewer" || role == "billing_invoice_officer" || role == "billing_invoice_void_reviewer" || financeRole(role) || supplyRole(role) || workforceRole(role)
 }
 
 // Finance roles always require MFA, including development when the legacy
@@ -227,16 +227,26 @@ func roleValid(role string) bool {
 func financeRole(role string) bool {
 	return role == "finance_viewer" || role == "finance_maker" || role == "finance_reviewer" || role == "finance_poster"
 }
+func supplyRole(role string) bool {
+	return role == "supply_maker" || role == "supply_reviewer" || role == "ipsrs_technician" || role == "ipsrs_reviewer"
+}
+func workforceRole(role string) bool {
+	return role == "hr_maker" || role == "hr_reviewer" || role == "payroll_maker" || role == "payroll_reviewer"
+}
+
 func roleRequiresMFA(role string) bool {
-	return financeRole(role) || role == "admin" || role == "billing_viewer" || role == "billing_return_maker" || role == "billing_return_reviewer" || role == "billing_cashier" || role == "billing_shift_reviewer" || role == "billing_invoice_officer" || role == "billing_invoice_void_reviewer"
+	return financeRole(role) || supplyRole(role) || workforceRole(role) || role == "admin" || role == "billing_viewer" || role == "billing_return_maker" || role == "billing_return_reviewer" || role == "billing_cashier" || role == "billing_shift_reviewer" || role == "billing_invoice_officer" || role == "billing_invoice_void_reviewer"
 }
 func (s *Service) requiresMFA(role string) bool {
-	return financeRole(role) || (s.cfg.RequireAdminMFA && roleRequiresMFA(role))
+	return financeRole(role) || workforceRole(role) || (s.cfg.RequireAdminMFA && roleRequiresMFA(role))
 }
 
 // Hospital roles may inherit a viewer, clinician or admin base. Resolve the
 // account's actual grants before applying the same policy at login and on use.
 func (s *Service) requiresPrincipalMFA(p Principal) bool {
+	if workforceRole(p.Role) {
+		return true
+	}
 	if p.localDemoPasswordOnly && s.localDemoAccount(p.Email) {
 		return false
 	}
@@ -247,7 +257,7 @@ func (s *Service) requiresPrincipalMFA(p Principal) bool {
 		return false // only the built-in admin follows the local admin switch
 	}
 	for _, grant := range p.Permissions {
-		if strings.HasPrefix(grant, "finance.") || (s.cfg.RequireAdminMFA && strings.HasPrefix(grant, "billing.")) {
+		if strings.HasPrefix(grant, "finance.") || (s.cfg.RequireAdminMFA && (strings.HasPrefix(grant, "billing.") || strings.HasPrefix(grant, "supply.procurement.") || strings.HasPrefix(grant, "supply.equipment."))) {
 			return true
 		}
 	}
@@ -256,7 +266,23 @@ func (s *Service) requiresPrincipalMFA(p Principal) bool {
 func permissions(role string) []string {
 	switch role {
 	case "admin":
-		return []string{"identity.users.read", "identity.users.write", "audit.read", "break_glass.review", "scope.read", "files.read", "files.write", "integrations.read", "integrations.manage", "master.read", "master.write", "catalog.read", "catalog.write", "catalog.review", "pharmacy.read", "pharmacy.write", "pharmacy.review", "people.read", "people.write", "people.review", "clinical.privilege.check", "governance.read", "governance.write", "governance.review", "quality.report", "quality.read", "quality.manage", "mpi.read", "mpi.write", "mpi.review", "mpi.merge", "mpi.recover", "revenue.read", "revenue.write", "revenue.review", "revenue.quote", "revenue.charge.test", "revenue.charge.reverse", "finance.read", "finance.write", "finance.review", "finance.account.retire", "frontdesk.read", "frontdesk.schedule.write", "frontdesk.write", "frontdesk.queue", "frontdesk.display", "emr.read", "emr.write", "emr.finalize", "emr.consent", "emr.export", "emr.order", "emr.critical.ack", "supply.read", "supply.write", "supply.review", "diagnostics.read", "diagnostics.write", "diagnostics.review", "pharmacy.dispensing.read", "pharmacy.dispensing.write", "pharmacy.dispensing.review", "billing.read", "billing.write", "billing.review", "billing.procedure.charge", "claims.read", "claims.write", "claims.review", "pilot.read", "pilot.write", "pilot.review", "episodes.read", "episodes.write", "episodes.clinical", "episodes.review", "adt.read", "adt.write", "adt.review", "care.read", "care.write", "care.assign", "care.mar.write", "care.mar.review"}
+		return []string{"identity.users.read", "identity.users.write", "audit.read", "break_glass.review", "scope.read", "files.read", "files.write", "integrations.read", "integrations.manage", "master.read", "master.write", "catalog.read", "catalog.write", "catalog.review", "pharmacy.read", "pharmacy.write", "pharmacy.review", "people.read", "people.write", "people.review", "clinical.privilege.check", "governance.read", "governance.write", "governance.review", "quality.report", "quality.read", "quality.manage", "mpi.read", "mpi.write", "mpi.review", "mpi.merge", "mpi.recover", "revenue.read", "revenue.write", "revenue.review", "revenue.quote", "revenue.charge.test", "revenue.charge.reverse", "finance.read", "finance.write", "finance.review", "finance.account.retire", "frontdesk.read", "frontdesk.schedule.write", "frontdesk.write", "frontdesk.queue", "frontdesk.display", "emr.read", "emr.write", "emr.finalize", "emr.consent", "emr.export", "emr.order", "emr.critical.ack", "supply.read", "supply.write", "supply.review", "supply.procurement.read", "supply.procurement.write", "supply.procurement.review", "supply.equipment.read", "supply.equipment.write", "supply.equipment.review", "diagnostics.read", "diagnostics.write", "diagnostics.review", "pharmacy.dispensing.read", "pharmacy.dispensing.write", "pharmacy.dispensing.review", "billing.read", "billing.write", "billing.review", "billing.procedure.charge", "claims.read", "claims.write", "claims.review", "pilot.read", "pilot.write", "pilot.review", "episodes.read", "episodes.write", "episodes.clinical", "episodes.review", "adt.read", "adt.write", "adt.review", "care.read", "care.write", "care.assign", "care.mar.write", "care.mar.review"}
+	case "hr_maker":
+		return []string{"people.attendance.read", "people.attendance.write"}
+	case "hr_reviewer":
+		return []string{"people.attendance.read", "people.attendance.review"}
+	case "payroll_maker":
+		return []string{"people.attendance.read", "people.payroll.read", "people.payroll.write"}
+	case "payroll_reviewer":
+		return []string{"people.attendance.read", "people.payroll.read", "people.payroll.review"}
+	case "ipsrs_technician":
+		return []string{"supply.read", "supply.equipment.read", "supply.equipment.write"}
+	case "ipsrs_reviewer":
+		return []string{"supply.read", "supply.equipment.read", "supply.equipment.review"}
+	case "supply_maker":
+		return []string{"supply.read", "supply.write", "supply.procurement.read", "supply.procurement.write"}
+	case "supply_reviewer":
+		return []string{"supply.read", "supply.review", "supply.procurement.read", "supply.procurement.review"}
 	case "finance_viewer":
 		return []string{"finance.read"}
 	case "finance_maker":
@@ -409,7 +435,7 @@ func (s *Service) login(ctx context.Context, email, password, code, recovery, ip
 		if err != nil {
 			return err
 		}
-		demo := s.localDemoAccount(u.Email) && !verifyMFA && code == "" && recovery == ""
+		demo := !workforceRole(p.Role) && s.localDemoAccount(u.Email) && !verifyMFA && code == "" && recovery == ""
 		tokenHash := hash(token)
 		action := "identity.login"
 		mfaOK := !s.requiresPrincipalMFA(p)

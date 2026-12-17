@@ -1,0 +1,293 @@
+openapi: 3.1.0
+info:
+  title: Aluraya Supply — Anggaran dan pemilihan pemasok
+  version: 1.0.0
+  description: >-
+    Semua operasi memakai fasilitas sesi, supply.read dan supply.procurement.read.
+    POST memerlukan Origin tepercaya, token CSRF dan kunci idempotensi per pelaku serta tindakan.
+    Pagu, penetapan dan penolakan memerlukan supply.review dan supply.procurement.review.
+    Permintaan, penawaran dan konversi memerlukan supply.write dan supply.procurement.write.
+    Gunakan tahun berjalan WIB sampai PO dibuat. Penolakan juga tersedia sesudah tahun berakhir.
+    Pemeriksa permintaan harus berbeda dari pengaju maupun pencatat penawaran.
+    Semua nilai uang dan kuantitas berupa string desimal dengan maksimal empat angka pecahan.
+security: [{sessionCookie: []}]
+paths:
+  /api/v1/supply/budgets:
+    get:
+      operationId: listPurchaseBudgets
+      summary: Cari pagu berdasarkan kode atau nama pusat biaya
+      parameters:
+        - {name: id, in: query, schema: {$ref: './t18-procurement.yaml#/components/schemas/ID'}}
+        - {name: q, in: query, schema: {type: string, maxLength: 120}}
+        - {$ref: './t18-procurement.yaml#/components/parameters/Limit'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Hasil di fasilitas aktif, terbaru dahulu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: './t18-procurement.yaml#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Budget'}}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+    post:
+      operationId: createPurchaseBudget
+      summary: Tetapkan pagu tahun ini atau berikutnya dan daftarkan pusat biaya bila belum ada
+      parameters:
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, center_code, center_name, year, ceiling, evidence_ref]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                center_code: {$ref: './t18-procurement.yaml#/components/schemas/Code'}
+                center_name: {type: string, minLength: 2, maxLength: 120}
+                year: {type: integer}
+                ceiling: {$ref: './t18-procurement.yaml#/components/schemas/Positive'}
+                evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+      responses:
+        '201': {$ref: '#/components/responses/Budget'}
+        '200': {$ref: '#/components/responses/Budget'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/requisitions:
+    get:
+      operationId: listPurchaseRequisitions
+      summary: Cari permintaan berdasarkan nomor permintaan, PO, kode pusat biaya atau barang
+      parameters:
+        - {name: id, in: query, schema: {$ref: './t18-procurement.yaml#/components/schemas/ID'}}
+        - {name: q, in: query, schema: {type: string, maxLength: 120}}
+        - {$ref: './t18-procurement.yaml#/components/parameters/Limit'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Hasil di fasilitas aktif, terbaru dahulu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: './t18-procurement.yaml#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Requisition'}}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+    post:
+      operationId: createPurchaseRequisition
+      summary: Cadangkan perkiraan biaya satu barang pada anggaran aktif
+      description: >-
+        Untuk pengisian stok dari t18-reorder.yaml, kirim kedua referensi aturan
+        dengan kind inventory dan jumlah usulan terkini. Lokasi tujuan ditetapkan oleh
+        aturan dan dipertahankan sampai penerimaan PO. Perubahan kebutuhan atau versi
+        ditolak. Permintaan manual tidak memakai referensi aturan.
+      parameters:
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, request_number, budget_id, item_id, kind, quantity, estimated_price, reason]
+              dependentRequired:
+                reorder_rule_id: [reorder_version]
+                reorder_version: [reorder_rule_id]
+              properties:
+                reorder_rule_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+                reorder_version: {type: integer, minimum: 1}
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                request_number: {$ref: './t18-procurement.yaml#/components/schemas/Code'}
+                budget_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+                item_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+                kind: {$ref: './t18-procurement.yaml#/components/schemas/Kind'}
+                quantity: {$ref: './t18-procurement.yaml#/components/schemas/Positive'}
+                estimated_price: {$ref: './t18-procurement.yaml#/components/schemas/Positive'}
+                reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+      responses:
+        '201': {$ref: '#/components/responses/Requisition'}
+        '200': {$ref: '#/components/responses/Requisition'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/requisitions/{id}/quotes:
+    post:
+      operationId: addPurchaseQuote
+      summary: Catat penawaran satu kali per pemasok, maksimal sepuluh pemasok
+      parameters:
+        - {name: id, in: path, required: true, schema: {$ref: './t18-procurement.yaml#/components/schemas/ID'}}
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, version, supplier_id, unit_price, evidence_ref]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                version: {$ref: '#/components/schemas/Version'}
+                supplier_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+                unit_price: {$ref: './t18-procurement.yaml#/components/schemas/Positive'}
+                evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+      responses:
+        '201': {$ref: '#/components/responses/Requisition'}
+        '200': {$ref: '#/components/responses/Requisition'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/requisitions/{id}/award:
+    post:
+      operationId: awardPurchaseQuote
+      summary: Pilih dari dua penawaran atau lebih dengan harga terpilih paling tinggi sebesar perkiraan
+      parameters:
+        - {name: id, in: path, required: true, schema: {$ref: './t18-procurement.yaml#/components/schemas/ID'}}
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, version, quote_id, reason]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                version: {$ref: '#/components/schemas/Version'}
+                quote_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+                reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+      responses:
+        '201': {$ref: '#/components/responses/Requisition'}
+        '200': {$ref: '#/components/responses/Requisition'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/requisitions/{id}/decline:
+    post:
+      operationId: declinePurchaseRequisition
+      summary: Tolak permintaan sebelum PO dan lepaskan cadangan
+      parameters:
+        - {name: id, in: path, required: true, schema: {$ref: './t18-procurement.yaml#/components/schemas/ID'}}
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, version, reason]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                version: {$ref: '#/components/schemas/Version'}
+                reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+      responses:
+        '201': {$ref: '#/components/responses/Requisition'}
+        '200': {$ref: '#/components/responses/Requisition'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/requisitions/{id}/order:
+    post:
+      operationId: orderPurchaseRequisition
+      summary: Ajukan satu PO dengan pemasok, barang, jumlah dan harga sesuai penetapan
+      parameters:
+        - {name: id, in: path, required: true, schema: {$ref: './t18-procurement.yaml#/components/schemas/ID'}}
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, version, po_number, evidence_ref]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                version: {$ref: '#/components/schemas/Version'}
+                po_number: {$ref: './t18-procurement.yaml#/components/schemas/Code'}
+                evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+      responses:
+        '201': {$ref: './t18-procurement.yaml#/components/responses/Order'}
+        '200': {$ref: './t18-procurement.yaml#/components/responses/Order'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+components:
+  securitySchemes:
+    sessionCookie: {$ref: './t18-procurement.yaml#/components/securitySchemes/sessionCookie'}
+  responses:
+    Budget:
+      description: Hasil transaksi atau hasil tersimpan untuk pengulangan
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item]
+            properties:
+              item: {$ref: '#/components/schemas/Budget'}
+    Requisition:
+      description: Hasil transaksi atau hasil tersimpan untuk pengulangan
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item]
+            properties:
+              item: {$ref: '#/components/schemas/Requisition'}
+  schemas:
+    Version: {type: integer, minimum: 1}
+    Budget:
+      type: object
+      required: [id, center_code, center_name, year, ceiling, evidence_ref, reserved, committed, received, available]
+      properties:
+        id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        center_code: {$ref: './t18-procurement.yaml#/components/schemas/Code'}
+        center_name: {type: string, minLength: 2, maxLength: 120}
+        year: {type: integer}
+        ceiling: {$ref: './t18-procurement.yaml#/components/schemas/Positive'}
+        evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+        reserved: {$ref: './t18-procurement.yaml#/components/schemas/Decimal'}
+        committed: {$ref: './t18-procurement.yaml#/components/schemas/Decimal'}
+        received: {$ref: './t18-procurement.yaml#/components/schemas/Decimal'}
+        available: {$ref: './t18-procurement.yaml#/components/schemas/Decimal'}
+    Quote:
+      type: object
+      required: [id, supplier_id, unit_price, evidence_ref, supplier_code, supplier_name, amount, created_at]
+      properties:
+        id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        supplier_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        unit_price: {$ref: './t18-procurement.yaml#/components/schemas/Positive'}
+        evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+        supplier_code: {$ref: './t18-procurement.yaml#/components/schemas/Code'}
+        supplier_name: {type: string}
+        amount: {$ref: './t18-procurement.yaml#/components/schemas/Positive'}
+        created_at: {type: string, format: date-time}
+    Requisition:
+      type: object
+      required: [id, version, request_number, budget_id, item_id, kind, quantity, estimated_price, reason, center_code, center_name, year, item_code, item_name, base_unit, estimated_amount, created_at, mine, can_review, status, quotes]
+      properties:
+        id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        version: {$ref: '#/components/schemas/Version'}
+        reorder_rule_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        destination_code: {type: string}
+        request_number: {$ref: './t18-procurement.yaml#/components/schemas/Code'}
+        budget_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        item_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        kind: {$ref: './t18-procurement.yaml#/components/schemas/Kind'}
+        quantity: {$ref: './t18-procurement.yaml#/components/schemas/Positive'}
+        estimated_price: {$ref: './t18-procurement.yaml#/components/schemas/Positive'}
+        reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+        center_code: {$ref: './t18-procurement.yaml#/components/schemas/Code'}
+        center_name: {type: string}
+        year: {type: integer}
+        item_code: {type: string}
+        item_name: {type: string}
+        base_unit: {type: string}
+        estimated_amount: {$ref: './t18-procurement.yaml#/components/schemas/Positive'}
+        created_at: {type: string, format: date-time}
+        mine: {type: boolean}
+        can_review: {type: boolean}
+        status: {type: string, enum: [submitted, awarded, declined, ordered, received, cancelled]}
+        quotes: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/Quote'}}
+        awarded_quote_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        decision_reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+        po_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        po_number: {$ref: './t18-procurement.yaml#/components/schemas/Code'}

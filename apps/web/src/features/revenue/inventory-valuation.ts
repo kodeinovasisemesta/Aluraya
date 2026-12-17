@@ -22,6 +22,9 @@ export const accountRules = {
 export type Dimension = keyof typeof accountRules;
 export type Account = { code: string; name: string; category: string; normal_balance: string; status: string };
 export type Valuation = {
+  count_id?: string; count_actual?: string; count_expected?: string; disposal_id?: string; disposal_number?: string;
+  return_reference?: string; return_receipt_id?: string;
+  po_number?: string; receipt_number?: string; supplier_name?: string; purchase_amount?: string; unit_price?: string;
   movement_id: string; item_code: string; item_name: string; base_unit: string;
   batch_code: string; location_code: string; kind: keyof typeof movementLabels;
   source_domain: string; delta: string; occurred_at: string; status: keyof typeof valuationStatuses;
@@ -51,7 +54,7 @@ export function stockQuantity(value: string) {
 }
 
 export function needsAcquisitionValue(row: Valuation) {
-  return row.kind === "receipt" || row.kind === "opening" || (row.kind === "adjustment" && !row.delta.startsWith("-"));
+  return (row.kind === "receipt" && !row.po_number) || row.kind === "opening" || (row.kind === "adjustment" && !row.delta.startsWith("-"));
 }
 
 export function acceptsAccount(dimension: Dimension | { category: string; normal: string }, account: Account) {
@@ -75,12 +78,12 @@ export function valuationInput(row: Valuation, decision: Decision, fields: Valua
   if (size < 10 || size > 200) throw new Error("Isi referensi atau alasan sepanjang 10–200 karakter.");
   if (decision !== "submit") return { version: row.version, review_ref: reference };
   const manual = needsAcquisitionValue(row);
-  const amount = manual ? fields.amount.trim() : row.amount ?? "";
+  const amount = row.po_number ? row.purchase_amount ?? "" : manual ? fields.amount.trim() : row.amount ?? "";
   if (!decimal.test(amount) || (manual && !/[1-9]/.test(amount))) {
     throw new Error(manual ? "Isi nilai perolehan total yang positif, maksimal empat angka desimal." : "Nilai otomatis belum tersedia. Muat ulang mutasi.");
   }
   const inventory = (row.inventory_locked || row.kind === "return") ? row.inventory_account : fields.inventory;
-  const offset = row.kind === "return" ? row.offset_account : fields.offset;
+  const offset = row.kind === "return" || row.source_domain === "supply.purchase_return" ? row.offset_account : fields.offset;
   if (!inventory || !offset || inventory.toLowerCase() === offset.toLowerCase()) {
     throw new Error("Periksa akun persediaan dan akun lawan. Keduanya harus berbeda.");
   }

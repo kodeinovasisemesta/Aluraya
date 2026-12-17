@@ -155,6 +155,7 @@ components:
         binding_kind: {type: string, enum: [none, receipt, refund]}
         binding_id: {type: string, format: uuid, nullable: true}
         transfer_status: {type: string, enum: [submitted, confirmed], description: Mutasi terkunci untuk transfer penjamin}
+        payroll_status: {type: string, enum: [submitted, approved], description: Mutasi keluar terkunci untuk pembayaran gaji}
         supplier_status: {type: string, enum: [submitted, approved], description: Mutasi keluar terkunci untuk pembayaran pemasok}
         status: {type: string, enum: [draft, submitted, approved, cancelled, voided]}
         version: {type: integer, format: int64}

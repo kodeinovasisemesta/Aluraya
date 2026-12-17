@@ -165,7 +165,9 @@ paths:
                           other_periods: { type: integer }
                           missing_journals: { type: integer }
                           pending_reversals: { type: integer }
+                          pending_payroll: { type: integer, description: Gaji yang belum diakru dan dibukukan atau dokumen pembayaran yang tertunda sampai akhir periode. }
                           pending_suppliers: { type: integer }
+                          pending_purchase_receipts: { type: integer, description: Penerimaan PO sampai akhir periode tanpa valuasi atau kartu aset yang disetujui. }
                           pending_assets: { type: integer }
                           depreciation_due: { type: integer }
                           unposted: { type: integer }

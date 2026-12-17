@@ -21,9 +21,12 @@ const statementWithTransfer = `bank_statement_lines.*,
  (SELECT t.status FROM finance.payer_remittances t WHERE t.facility_id=bank_statement_lines.facility_id
  AND t.statement_id=bank_statement_lines.id AND t.status<>'rejected') AS transfer_status,
  (SELECT d.status FROM finance.supplier_documents d WHERE d.facility_id=bank_statement_lines.facility_id
- AND d.statement_id=bank_statement_lines.id AND d.kind='supplier_payment' AND d.status<>'returned') AS supplier_status`
+ AND d.statement_id=bank_statement_lines.id AND d.kind='supplier_payment' AND d.status<>'returned') AS supplier_status,
+ (SELECT d.status FROM finance.payroll_documents d WHERE d.facility_id=bank_statement_lines.facility_id
+ AND d.statement_id=bank_statement_lines.id AND d.status<>'returned') AS payroll_status`
 
 type BankStatementLine struct {
+	PayrollStatus    string     `json:"payroll_status,omitempty" gorm:"->;-:migration"`
 	SupplierStatus   string     `json:"supplier_status,omitempty" gorm:"->;-:migration"`
 	TransferStatus   string     `json:"transfer_status,omitempty" gorm:"->;-:migration"`
 	ID               string     `json:"id"`

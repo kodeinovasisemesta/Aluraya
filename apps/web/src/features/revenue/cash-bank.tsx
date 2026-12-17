@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Box, Button, Field, Grid, HStack, Input, NativeSelect, Table, Text, Textarea } from "@chakra-ui/react";
 import { Notice, PageIntro, useSession } from "@/components/platform/shell";
@@ -23,11 +25,12 @@ const statusLabels: Record<string, string> = { draft: "Draft", submitted: "Menun
 const actionLabels: Record<string, string> = { created: "Draft dibuat", updated: "Draft diperbarui", submit: "Diajukan", approve: "Disetujui", return: "Dikembalikan" };
 const validAmount = /^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$/;
 
-function CashBank() {
+type BankSelection = { initialAccount?: string; initialStatement?: string };
+function CashBank({ initialAccount, initialStatement }: BankSelection) {
   const session = useSession();
   const canWrite = session.permissions.includes("finance.write"), canReview = session.permissions.includes("finance.review");
   const [search, setSearch] = useState(""), [query, setQuery] = useState(""), [status, setStatus] = useState("");
-  const [selectedID, setSelectedID] = useState(""), [revision, setRevision] = useState(0), [receiptReset, setReceiptReset] = useState(0), [refundReset, setRefundReset] = useState(0), [activityRevision, setActivityRevision] = useState(0), [cutoffReset, setCutoffReset] = useState(0), [statementReset, setStatementReset] = useState(0);
+  const [selectedID, setSelectedID] = useState(initialAccount ?? ""), [revision, setRevision] = useState(0), [receiptReset, setReceiptReset] = useState(0), [refundReset, setRefundReset] = useState(0), [activityRevision, setActivityRevision] = useState(0), [cutoffReset, setCutoffReset] = useState(0), [statementReset, setStatementReset] = useState(0);
   const [mode, setMode] = useState<Mode | null>(null), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false), [receiptDirty, setReceiptDirty] = useState(false), [receiptBusy, setReceiptBusy] = useState(false), [refundDirty, setRefundDirty] = useState(false), [refundBusy, setRefundBusy] = useState(false), [cutoffDirty, setCutoffDirty] = useState(false), [cutoffBusy, setCutoffBusy] = useState(false), [statementDirty, setStatementDirty] = useState(false), [statementBusy, setStatementBusy] = useState(false);
   const [transferDirty, setTransferDirty] = useState(false), [transferBusy, setTransferBusy] = useState(false), [transferReset, setTransferReset] = useState(0);
   const [transferRevision, setTransferRevision] = useState(0);
@@ -104,6 +107,7 @@ function CashBank() {
   return <>
     <PageIntro eyebrow="FINANCE / CASH & BANK" title="Kas dan rekening yang tercatat rapi." description="Kelola identitas kas dan rekening serta catatan saldo awal yang ditinjau Finance." />
     <RevenueNav />
+    <Button size="sm" mb="4" variant="outline" asChild><Link href="/revenue/accounting?tab=payroll">Pembayaran gaji</Link></Button>
     <Notice>Saldo awal adalah catatan berdasarkan bukti yang ditelaah. Persetujuan belum membuat jurnal, saldo buku besar, transaksi bank, ataupun rekonsiliasi rekening koran.</Notice>
     <Panel title="Daftar kas dan rekening">
       <HStack gap="3" flexWrap="wrap" mb="4">{canWrite && <Button size="sm" colorPalette="brand" disabled={busy} onClick={() => begin({ kind: "create" })}>Tambah kas / rekening</Button>}<Button size="sm" variant="outline" disabled={busy} loading={list.loading} onClick={() => { if (discard()) { setSelectedID(""); list.reload(); } }}>Muat ulang</Button></HStack>
@@ -115,7 +119,7 @@ function CashBank() {
     {row && <><Panel title="Rincian kas / rekening"><Grid templateColumns={{ base: "1fr", md: "repeat(3,1fr)" }} gap="4"><Datum label="Kode / nama" value={`${row.code} · ${row.name}`} /><Datum label="Jenis" value={row.kind === "cash" ? "Kas" : "Bank"} /><Datum label="Status / versi" value={`${statusLabels[row.status] ?? row.status} · v${row.version}`} /><Datum label="Akun COA" value={selectedCoa.data ? `${selectedCoa.data.item.code} · ${selectedCoa.data.item.name} (${selectedCoa.data.item.status})` : selectedCoa.error ? "Tidak dapat memuat akun COA" : "Memuat akun COA…"} />{row.kind === "bank" && <><Datum label="Bank" value={row.bank_name} /><Datum label="Akhir nomor rekening" value={`•••• ${row.account_last4}`} /></>}<Datum label="Tanggal saldo awal" value={dayLabel(row.opening_date)} /><Box><Text fontSize="10px" color="fg.muted">Saldo awal tercatat</Text><Money value={row.opening_amount} /></Box><Datum label="Referensi bukti saldo awal" value={row.opening_evidence} /><Datum label="Waktu review" value={timeLabel(row.reviewed_at)} /></Grid>{row.status === "submitted" && selfReview && <Notice>Reviewer harus berbeda dari pembuat, editor terakhir dan pengaju.</Notice>}<HStack mt="5" gap="3" flexWrap="wrap">{row.status === "draft" && canWrite && <><Button size="sm" variant="outline" disabled={busy} onClick={() => begin({ kind: "edit", row })}>Ubah draft</Button><Button size="sm" colorPalette="brand" disabled={busy} onClick={() => begin({ kind: "submit", row })}>Ajukan review</Button></>}{row.status === "submitted" && canReview && <><Button size="sm" colorPalette="brand" disabled={busy || !!selfReview} onClick={() => begin({ kind: "approve", row })}>Tinjau persetujuan</Button><Button size="sm" variant="outline" disabled={busy || !!selfReview} onClick={() => begin({ kind: "return", row })}>Kembalikan untuk perbaikan</Button></>}<Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (discard()) setSelectedID(""); }}>Tutup rincian</Button></HStack></Panel>
     <Panel title="Riwayat"><Text fontSize="sm" color="fg.muted" mb="3">Perubahan dan keputusan tetap tersimpan.</Text>{history.error && <Notice error>{history.error}</Notice>}{history.loading ? <Text role="status">Memuat riwayat…</Text> : history.items.map(item => <Box key={item.id} borderTopWidth="1px" py="3"><Text fontSize="sm">v{item.version} · {actionLabels[item.action] ?? item.action} · {timeLabel(item.created_at)}</Text><Text fontSize="xs" color="fg.muted">Petugas {shortID(item.actor_id)}</Text>{item.reason && <Text fontSize="sm">{item.reason}</Text>}</Box>)}<Pagination offset={history.offset} count={history.items.length} busy={history.loading || busy} change={next => { if (discard()) history.setOffset(next); }} /></Panel></>}
     {row && row.id === selectedID && row.kind === "bank" && <Notice>Penerimaan tunai invoice ditelaah pada master kas. Bukti rekening koran di bawah diperiksa secara manual dan belum merupakan rekonsiliasi keseluruhan.</Notice>}
-    {row && row.id === selectedID && row.kind === "bank" && row.status === "active" && <BankReconciliationWorklist key={`reconciliation:${row.id}`} accountID={row.id} revision={activityRevision} />}
+    {row && row.id === selectedID && row.kind === "bank" && row.status === "active" && <BankReconciliationWorklist initialStatement={selectedID === initialAccount ? initialStatement : undefined} key={`reconciliation:${row.id}`} accountID={row.id} revision={activityRevision} />}
     {row && row.id === selectedID && row.kind === "bank" && row.status === "active" && <Box id="bank-statement-panel"><BankStatementLines key={`statement:${row.id}:${statementReset}`} accountID={row.id} transferRevision={transferRevision} onDirty={setStatementDirty} onBusy={setStatementBusy} onChanged={() => setActivityRevision(v => v + 1)} /></Box>}
     {row && row.id === selectedID && row.kind === "bank" && row.status === "active" && <Box id="payer-remittance-panel"><PayerRemittance key={row.id + ":" + transferReset} accountID={row.id}
       onDirty={setTransferDirty} onBusy={setTransferBusy} onChanged={() => { setActivityRevision(v => v + 1); setTransferRevision(v => v + 1); }} /></Box>}
@@ -132,4 +136,4 @@ function CashBank() {
     </Panel>}
   </>;
 }
-export function CashBankPage() { return <FinanceGate><CashBank /></FinanceGate>; }
+export function CashBankPage(props: BankSelection) { return <FinanceGate><CashBank {...props} /></FinanceGate>; }

@@ -28,8 +28,20 @@ type InventoryCost struct {
 }
 
 type inventoryValuation struct {
+	ReturnReference string `json:"return_reference,omitempty"`
+	ReturnReceiptID string `json:"return_receipt_id,omitempty"`
+	PoNumber        string `json:"po_number,omitempty"`
+	ReceiptNumber   string `json:"receipt_number,omitempty"`
+	SupplierName    string `json:"supplier_name,omitempty"`
+	PurchaseAmount  string `json:"purchase_amount,omitempty"`
+	UnitPrice       string `json:"unit_price,omitempty"`
 	EffectiveAmount string `json:"effective_amount,omitempty"`
 	InventoryCost   `gorm:"embedded"`
+	CountID         string    `json:"count_id,omitempty"`
+	DisposalID      string    `json:"disposal_id,omitempty"`
+	DisposalNumber  string    `json:"disposal_number,omitempty"`
+	CountExpected   string    `json:"count_expected,omitempty"`
+	CountActual     string    `json:"count_actual,omitempty"`
 	MovementID      string    `json:"movement_id"`
 	ItemCode        string    `json:"item_code"`
 	ItemName        string    `json:"item_name"`
@@ -65,7 +77,11 @@ type inventorySummary struct {
 
 func inventoryRows(tx *gorm.DB, p identityapi.Principal) *gorm.DB {
 	return tx.Table("finance.inventory_valuation_worklist AS v").
-		Select("v.*, coalesce(v.submitted_by=?,false) AS mine, s.id AS settlement_id, CASE WHEN e.id IS NOT NULL THEN 'posted' ELSE j.status END AS journal_status", p.ID).
+		Select("v.*,sc.id AS count_id,sc.expected_quantity::text AS count_expected,sc.counted_quantity::text AS count_actual,ds.id AS disposal_id,ds.document_number AS disposal_number, rt.reference AS return_reference,rt.receipt_id AS return_receipt_id,po.po_number, po.receipt_number, po.supplier_name, po.amount AS purchase_amount, po.unit_price, coalesce(v.submitted_by=?,false) AS mine, s.id AS settlement_id, CASE WHEN e.id IS NOT NULL THEN 'posted' ELSE j.status END AS journal_status", p.ID).
+		Joins("LEFT JOIN supply.counts sc ON sc.facility_id=v.facility_id AND sc.movement_id=v.movement_id AND sc.status='approved'").
+		Joins("LEFT JOIN supply.disposals ds ON ds.facility_id=v.facility_id AND ds.movement_id=v.movement_id AND ds.status='approved'").
+		Joins("LEFT JOIN supply.purchase_returns rt ON rt.facility_id=v.facility_id AND rt.movement_id=v.movement_id").
+		Joins("LEFT JOIN supply.procurement_receipts po ON po.facility_id=v.facility_id AND po.receipt_id=v.movement_id").
 		Joins("LEFT JOIN finance.settlement_intents s ON s.facility_id=v.facility_id AND s.source_id=v.movement_id AND s.kind='inventory_cost'").
 		Joins("LEFT JOIN finance.journals j ON j.facility_id=s.facility_id AND j.source_id=s.id AND j.source_kind='settlement' AND j.status NOT IN ('withdrawn','cancelled')").
 		Joins("LEFT JOIN finance.native_ledger_entries e ON e.facility_id=s.facility_id AND e.source_kind='settlement' AND e.source_id=s.id").
@@ -94,11 +110,25 @@ func (s *Service) listInventoryValuations(w http.ResponseWriter, r *http.Request
 	summary := inventorySummary{InventoryValue: "0.0000", NetCOGS: "0.0000", UnitExpense: "0.0000", PostedInventoryValue: "0.0000", InventoryDifference: "0.0000"}
 	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 		q := inventoryRows(tx, p)
+		if movement := r.URL.Query().Get("movement_id"); movement != "" {
+			if !finUUID.MatchString(movement) || r.URL.Query().Get("receipt_id") != "" {
+				return invalid("Pilih satu mutasi stok yang valid.")
+			}
+			q = q.Where("v.movement_id=?", movement)
+		}
+		if receipt := r.URL.Query().Get("receipt_id"); receipt != "" {
+			if !finUUID.MatchString(receipt) {
+				return invalid("ID penerimaan tidak valid.")
+			}
+			q = q.Where("(po.receipt_id=? OR rt.receipt_id=?)", receipt, receipt)
+		}
 		switch status {
 		case "", "open":
 			q = q.Where("v.status<>'approved'")
 		case "pending", "submitted", "returned", "approved", "blocked":
 			q = q.Where("v.status=?", status)
+		case "corrections":
+			q = q.Where("(sc.id IS NOT NULL OR ds.id IS NOT NULL) AND v.status<>'approved'")
 		case "unposted":
 			q = q.Where("v.status='approved' AND v.amount>0 AND e.id IS NULL")
 		case "all":
@@ -106,7 +136,7 @@ func (s *Service) listInventoryValuations(w http.ResponseWriter, r *http.Request
 			return invalid("Filter status valuasi tidak valid.")
 		}
 		if search != "" {
-			q = q.Where("(strpos(lower(v.item_code),lower(?))>0 OR strpos(lower(v.batch_code),lower(?))>0)", search, search)
+			q = q.Where("(strpos(lower(v.item_code),lower(?))>0 OR strpos(lower(v.batch_code),lower(?))>0 OR strpos(lower(po.po_number),lower(?))>0 OR strpos(lower(po.receipt_number),lower(?))>0 OR strpos(lower(rt.reference),lower(?))>0 OR strpos(lower(ds.document_number),lower(?))>0)", search, search, search, search, search, search)
 		}
 		if e := q.Order("v.position").Limit(limit + 1).Offset(offset).Find(&rows).Error; e != nil {
 			return e
@@ -202,6 +232,9 @@ func (in *valuationRequest) normalize(action string) error {
 func (in valuationRequest) submit(tx *gorm.DB, p identityapi.Principal, row inventoryValuation, hash string) error {
 	if row.Status != "pending" && row.Status != "returned" {
 		return conflict("Selesaikan mutasi sebelumnya atau periksa status valuasi.")
+	}
+	if row.PurchaseAmount != "" && in.Amount != row.PurchaseAmount {
+		return conflict("Nilai penerimaan harus sama dengan kuantitas diterima dikalikan harga PO.")
 	}
 	if strings.HasPrefix(row.Delta, "-") || row.Kind == "return" {
 		if in.Amount != row.Amount {

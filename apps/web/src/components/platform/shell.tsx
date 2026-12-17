@@ -9,7 +9,7 @@ import { ApiError, type Session } from "@/lib/api/types";
 import { apiRequest } from "@/lib/api/client";
 import { TaskProvider } from "@/features/platform/task-feed";
 import { TaskBell } from "@/features/platform/task-panel";
-import { isBillingRole, isFinanceRole, roleLabel } from "@/lib/role-navigation";
+import { isBillingRole, isFinanceRole, isSupplyRole, roleLabel } from "@/lib/role-navigation";
 import { PrivacyProvider, usePrivacy } from "./privacy";
 
 const SessionContext = createContext<Session | null>(null);
@@ -40,14 +40,18 @@ const sections: NavSection[] = [
     { href: "/diagnostics?kind=lab", label: "Laboratorium", icon: FlaskConical, permission: ["diagnostics.read", "lab.read"], keywords: "lab spesimen hasil" },
     { href: "/diagnostics?kind=radiology", label: "Radiologi", icon: ScanLine, permission: ["diagnostics.read", "radiology.read"], keywords: "rontgen ct usg" },
     { href: "/dispensing", label: "Farmasi", icon: Pill, permission: "pharmacy.dispensing.read", keywords: "apotek resep dispensing obat" },
-    { href: "/supply", label: "Stok & gudang", icon: Boxes, permission: "supply.read", keywords: "persediaan batch logistik" },
+    { href: "/supply", label: "Stok & gudang", icon: Boxes, permission: "supply.read", keywords: "persediaan batch transfer distribusi stok opname recall pemusnahan reorder stok minimum logistik pengadaan pemasok PO anggaran pusat biaya permintaan penawaran retur alat medis IPSRS pemeliharaan kalibrasi aset" },
   ] },
   { key: "keuangan", title: "Keuangan", items: [
     { href: "/billing", label: "Billing & kasir", icon: Wallet, permission: "billing.read", keywords: "tagihan invoice bayar kwitansi" },
     { href: "/claims", label: "Klaim & casemix", icon: FileCheck2, permission: "claims.read", keywords: "bpjs inacbg" },
     { href: "/revenue", label: "Tarif & penjamin", icon: ReceiptText, permission: "revenue.read", keywords: "harga paket kontrak" },
-    { href: "/revenue/accounting", label: "Akuntansi", icon: Landmark, permission: "finance.read", keywords: "jurnal coa buku besar" },
+    { href: "/revenue/accounting", label: "Akuntansi", icon: Landmark, permission: "finance.read", keywords: "jurnal coa buku besar gaji payroll" },
     { href: "/revenue/cash-bank", label: "Kas & bank", icon: Landmark, permission: "finance.read", keywords: "rekonsiliasi" },
+  ] },
+  { key: "sdm", title: "SDM", items: [
+    { href: "/people/attendance", label: "Roster & presensi", icon: CalendarDays, permission: "people.attendance.read", keywords: "shift jadwal staf absensi kehadiran izin cuti lembur koreksi" },
+    { href: "/people/payroll", label: "Payroll & slip", icon: ReceiptText, permission: "people.payroll.read", keywords: "penggajian gaji remunerasi jasa medis potongan" },
   ] },
   { key: "mutu", title: "Mutu & regulasi", items: [
     { href: "/quality", label: "Laporan mutu & insiden", icon: ClipboardList, permission: "quality.read", keywords: "keselamatan pasien ikp" },
@@ -115,6 +119,7 @@ export function navigationFor(session: Session) {
     if (session.mfa_setup_required) return item.href === "/security";
     if (item.href === "/workspace") return true;
     if (isFinanceRole(session.user.role) && !["/revenue/accounting", "/revenue/cash-bank", "/security"].includes(item.href)) return false;
+    if (isSupplyRole(session.user.role) && !["/supply", "/security"].includes(item.href)) return false;
     if (isBillingRole(session.user.role) && !["/billing", "/security"].includes(item.href)) return false;
     return !item.permission || [item.permission].flat().some(code => session.permissions.includes(code));
   };
@@ -186,6 +191,7 @@ export function Shell({ session, children }: { session: Session; children: React
   function toggleSection(key: string) { setCollapsed(current => { const next = { ...current, [key]: !current[key] }; try { window.localStorage.setItem("aluraya.nav.collapsed", JSON.stringify(next)); } catch { /* abaikan */ } return next; }); }
   function toggleMini() { setMini(current => { const next = !current; try { window.localStorage.setItem("aluraya.nav.mini", next ? "1" : "0"); } catch { /* abaikan */ } return next; }); }
   function activeLink(href: string) {
+    if (href === "/people") return pathname === href;
     if (href === "/revenue" && (pathname === "/revenue/accounting" || pathname.startsWith("/revenue/accounting/") || pathname === "/revenue/cash-bank" || pathname.startsWith("/revenue/cash-bank/"))) return false;
     if (href.startsWith("/diagnostics?")) {
       if (!(pathname === "/diagnostics" || pathname.startsWith("/diagnostics/"))) return false;

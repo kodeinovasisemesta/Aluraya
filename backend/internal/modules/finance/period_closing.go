@@ -20,17 +20,19 @@ func lockCalendar(tx *gorm.DB, facility string) error {
 }
 
 type bookSummary struct {
-	Native           bool            `json:"native"`
-	Ended            bool            `json:"ended"`
-	OtherPeriods     int64           `json:"other_periods"`
-	MissingJournals  int64           `json:"missing_journals"`
-	PendingReversals int64           `json:"pending_reversals"`
-	PendingSuppliers int64           `json:"pending_suppliers"`
-	PendingAssets    int64           `json:"pending_assets"`
-	DepreciationDue  int64           `json:"depreciation_due"`
-	Unposted         int64           `json:"unposted"`
-	DocumentCount    int64           `json:"document_count"`
-	Totals           json.RawMessage `json:"totals" gorm:"type:jsonb"`
+	PendingPayroll          int64           `json:"pending_payroll"`
+	Native                  bool            `json:"native"`
+	Ended                   bool            `json:"ended"`
+	OtherPeriods            int64           `json:"other_periods"`
+	MissingJournals         int64           `json:"missing_journals"`
+	PendingReversals        int64           `json:"pending_reversals"`
+	PendingSuppliers        int64           `json:"pending_suppliers"`
+	PendingPurchaseReceipts int64           `json:"pending_purchase_receipts"`
+	PendingAssets           int64           `json:"pending_assets"`
+	DepreciationDue         int64           `json:"depreciation_due"`
+	Unposted                int64           `json:"unposted"`
+	DocumentCount           int64           `json:"document_count"`
+	Totals                  json.RawMessage `json:"totals" gorm:"type:jsonb"`
 }
 
 type bookReview struct {
@@ -57,8 +59,11 @@ const bookChecksSQL = sourceJournalQueueCTE + `,
  (SELECT count(*) FROM finance.reversal_proposals p WHERE p.facility_id=s.facility AND p.accounting_date<=s.last_day
     AND p.status<>'cancelled' AND NOT EXISTS (SELECT 1 FROM finance.reversal_proposal_executions x
       WHERE x.facility_id=p.facility_id AND x.proposal_id=p.id)) AS pending_reversals,
+ (SELECT count(*) FROM finance.payroll_pending d WHERE d.facility_id=s.facility AND d.accounting_date<=s.last_day) AS pending_payroll,
  (SELECT count(*) FROM finance.supplier_documents d WHERE d.facility_id=s.facility AND d.status='submitted'
      AND d.occurred_at<s.cutoff) AS pending_suppliers,
+ (SELECT count(*) FROM finance.pending_purchase_receipts r WHERE r.facility_id=s.facility
+     AND r.occurred_at<s.cutoff) AS pending_purchase_receipts,
  (SELECT count(*) FROM finance.fixed_asset_documents a WHERE a.facility_id=s.facility AND a.status='submitted'
      AND a.accounting_date<=s.last_day) AS pending_assets,
  (SELECT count(*) FROM finance.fixed_asset_schedule a WHERE a.facility_id=s.facility AND a.next_due<=s.last_day) AS depreciation_due
@@ -90,8 +95,14 @@ func (c bookSummary) blockers(reopen bool) []string {
 	if c.PendingReversals > 0 {
 		out = append(out, "Selesaikan usulan pembalikan yang masih aktif.")
 	}
+	if c.PendingPayroll > 0 {
+		out = append(out, "Selesaikan akrual dan jurnal penggajian atau pembayaran yang masih diajukan.")
+	}
 	if c.PendingSuppliers > 0 {
 		out = append(out, "Tinjau dokumen pemasok yang masih diajukan.")
+	}
+	if c.PendingPurchaseReceipts > 0 {
+		out = append(out, "Selesaikan penerimaan PO, retur pembelian dan nota kredit yang tertunda.")
 	}
 	if c.PendingAssets > 0 {
 		out = append(out, "Tinjau dokumen aset tetap yang masih diajukan.")

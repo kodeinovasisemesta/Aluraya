@@ -1,0 +1,107 @@
+openapi: 3.1.0
+info:
+  title: Aluraya T18 · Stok minimum per lokasi
+  version: 1.0.0
+  description: >-
+    Fasilitas mengikuti sesi staf. Pembacaan memerlukan supply.read serta supply.write
+    atau supply.review. Penetapan batas memerlukan supply.read dan supply.review,
+    Origin tepercaya, CSRF dan kunci idempotensi. Semua angka stok memakai satuan dasar.
+    Usulan dihitung saat dibaca. Pengajuan terpisah melalui t18-planning.yaml
+    memeriksa ulang versi, tujuan, jumlah kebutuhan dan sisa anggaran.
+security: [{sessionCookie: []}]
+paths:
+  /api/v1/supply/reorder-rules:
+    get:
+      operationId: listReorderRules
+      summary: Hitung proyeksi dan usulan pengisian untuk setiap barang dan tujuan
+      parameters:
+        - {name: id, in: query, schema: {$ref: './t18-procurement.yaml#/components/schemas/ID'}}
+        - {name: q, in: query, description: Kode atau nama barang atau lokasi, schema: {type: string, maxLength: 120}}
+        - name: status
+          in: query
+          description: low untuk usulan positif, incoming untuk kiriman atau pengajuan tersisa, inactive untuk aturan atau referensi nonaktif.
+          schema: {type: string, enum: [all, low, incoming, inactive], default: all}
+        - {$ref: './t18-procurement.yaml#/components/parameters/Limit'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Usulan positif didahulukan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: './t18-procurement.yaml#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Rule'}}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+    post:
+      operationId: saveReorderRule
+      summary: Buat atau perbarui batas untuk satu pasangan barang dan lokasi
+      description: >-
+        Saat membuat aturan gunakan versi 0 dan active bernilai true. Untuk perubahan
+        kirim versi yang terakhir dibaca. Target harus lebih besar dari minimum.
+        Kedua batas harus bulat untuk barang berseri. Perubahan tidak mencadangkan pagu.
+      parameters:
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, item_id, location_id, version, minimum, target, active, evidence_ref]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                item_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+                location_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+                version: {type: integer, minimum: 0}
+                minimum: {$ref: './t18-procurement.yaml#/components/schemas/Decimal'}
+                target: {$ref: './t18-procurement.yaml#/components/schemas/Positive'}
+                active: {type: boolean}
+                evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+      responses:
+        '201': {$ref: '#/components/responses/Saved'}
+        '200': {$ref: '#/components/responses/Saved'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+components:
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: aluraya_session}
+  responses:
+    Saved:
+      description: Aturan tersimpan atau hasil pengulangan permintaan identik
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item]
+            properties:
+              item: {$ref: '#/components/schemas/Rule'}
+  schemas:
+    Rule:
+      type: object
+      required: [id, version, item_id, item_code, item_name, serial_tracked, base_unit, location_id, location_code, location_name, minimum, target, active, enabled, available, excluded, in_transit, outstanding, projected, suggested, evidence_ref, updated_at]
+      properties:
+        id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        version: {type: integer, minimum: 1}
+        item_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        item_code: {type: string}
+        item_name: {type: string}
+        serial_tracked: {type: boolean}
+        base_unit: {type: string}
+        location_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        location_code: {type: string}
+        location_name: {type: string}
+        minimum: {$ref: './t18-procurement.yaml#/components/schemas/Decimal'}
+        target: {$ref: './t18-procurement.yaml#/components/schemas/Positive'}
+        active: {type: boolean}
+        enabled: {type: boolean, description: Aturan dan semua referensi aktif}
+        available: {type: string, description: Stok layak dikurangi reservasi}
+        excluded: {type: string, description: Bagian stok fisik yang tidak siap dipakai}
+        in_transit: {type: string, description: Kiriman layak menuju lokasi ini}
+        outstanding: {type: string, description: Sisa permintaan tahun berjalan atau PO terikat setelah penerimaan}
+        projected: {type: string, description: Jumlah available dan in_transit serta outstanding}
+        suggested: {type: string, description: Target dikurangi proyeksi jika enabled dan proyeksi tidak melebihi minimum. Selain itu nol.}
+        evidence_ref: {type: string}
+        updated_at: {type: string, format: date-time}

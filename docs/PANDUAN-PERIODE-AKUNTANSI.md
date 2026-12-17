@@ -11,6 +11,12 @@ Penutupan periode mengunci jurnal dan pembalikan baru pada rentang tanggal itu. 
 3. Periode yang disetujui tidak boleh bertumpang tindih dengan periode terbuka atau tertutup di fasilitas yang sama. Kalender baru tidak dapat dibuka mundur melewati periode yang telah ditutup.
 4. Jika penetapan terbuka keliru dan belum digunakan, pemeriksa independen dapat membatalkannya dengan alasan. Jurnal aktif, pembalikan, pekerjaan aset terkait atau permintaan tutup buku menghalangi pembatalan. Kode dan riwayat keputusan tetap tersimpan.
 
+## Pemeriksaan penggajian
+
+Buka [Penggajian](http://localhost:3100/revenue/accounting?tab=payroll) bila ada penggajian yang belum selesai. Penggajian final harus memiliki jurnal beban yang sudah dibukukan pada akhir bulan. Pembayaran yang diajukan atau disetujui tetapi belum dibukukan juga menahan penutupan pada tanggal mutasinya. Kembalikan dokumen yang keliru untuk diperbaiki. Utang gaji yang sudah diakui tanpa pembayaran dapat dibawa ke periode berikutnya.
+
+Koordinasikan jadwal pengesahan dengan SDM. Draf yang masih di payroll tidak menahan penutupan. Setelah buku ditutup, pengesahan payroll untuk bulan tersebut akan ditolak. Lihat [latihan penggajian dua staf](PANDUAN-SDM-PAYROLL.md).
+
 ## Uji manual di lokal
 
 Untuk fasilitas demo yang sudah memiliki data dasar, `make demo-finance` menyiapkan empat akun aset dan satu periode latihan bulan lalu. Perintah mempertahankan kalender yang sudah disetujui dan tidak membuka ulang periode tertutup. Gunakan [akun demo](PANDUAN-DEMO-RAWAT-JALAN.md#akun-pengujian) dan [masuk dengan verifikasi](http://localhost:3100/login?verify=1) untuk pengajuan dan pemeriksaan. Sesi kata sandi saja tetap dapat membaca sesuai izin.

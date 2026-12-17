@@ -189,6 +189,241 @@ func TestSupplyInventoryIntegration(t *testing.T) {
 		})
 		return
 	}
+	procurementUser := func(role string) *session {
+		t.Helper()
+		staffID := id()
+		must(db.Exec(`INSERT INTO iam.users(id,email,name,password_hash,role,facility_id,unit_id) VALUES(?,?,?, ?,?,?,?)`,
+			staffID, staffID+"@example.test", "Synthetic Procurement Actor", string(hash), role, facility, unit).Error)
+		return login(staffID)
+	}
+	t.Run("planning reserves once and locks an independent award to the PO", func(t *testing.T) {
+		type obj = map[string]any
+		const evidence = "Bukti perencanaan sintetis"
+		maker, reviewer := procurementUser("supply_maker"), procurementUser("supply_reviewer")
+		object(call("GET", "budgets", nil, v), 403)
+		body := obj{"idempotency_key": id(), "center_code": "CC-001", "center_name": "Instalasi Gizi", "year": planningYear(now), "ceiling": "100", "evidence_ref": evidence}
+		object(call("POST", "budgets", body, maker), 403)
+		plan := item(call("POST", "budgets", body, reviewer), 201)
+		object(call("POST", "budgets", body, reviewer), 200)
+		body["idempotency_key"] = id()
+		object(call("POST", "budgets", body, reviewer), 409)
+		body["year"] = planningYear(now) + 1
+		future := item(call("POST", "budgets", body, reviewer), 201)
+		check := func(reserved, committed, received, available string) {
+			t.Helper()
+			rows := object(call("GET", "budgets?q=gizi&id="+plan["id"].(string), nil, maker), 200)["items"].([]any)
+			if len(rows) != 1 {
+				t.Fatal("missing budget")
+			}
+			row := rows[0].(obj)
+			if row["reserved"] != reserved || row["committed"] != committed || row["received"] != received || row["available"] != available {
+				t.Fatalf("incorrect balance %+v", row)
+			}
+		}
+		check("0.0000", "0.0000", "0.0000", "100.0000")
+		request := func(number string) obj {
+			return obj{"idempotency_key": id(), "request_number": number, "budget_id": plan["id"], "item_id": stockItem["id"], "kind": "inventory", "quantity": "4", "estimated_price": "25", "reason": evidence}
+		}
+		tooEarly := request("PR-FUTURE")
+		tooEarly["budget_id"] = future["id"]
+		object(call("POST", "requisitions", tooEarly, maker), 409)
+		// Two users competing for the same last rupiah cannot both reserve it.
+		competition := make(chan *httptest.ResponseRecorder, 2)
+		for _, number := range []string{"PR-A", "PR-B"} {
+			body := request(number)
+			go func() { competition <- call("POST", "requisitions", body, a) }()
+		}
+		first, second := <-competition, <-competition
+		if first.Code != 201 {
+			first, second = second, first
+		}
+		r := item(first, 201)
+		object(second, 409)
+		check("100.0000", "0.0000", "0.0000", "0.0000")
+		path := "requisitions/" + r["id"].(string) + "/"
+		supplier := func(code string) any {
+			return item(call("POST", "suppliers", obj{"idempotency_key": id(), "code": code, "name": "Pemasok " + code, "evidence_ref": evidence}, maker), 201)["id"]
+		}
+		vendor1, vendor2 := supplier("V-1"), supplier("V-2")
+		bid := func(vendor any, price string, version int) obj {
+			return obj{"idempotency_key": id(), "supplier_id": vendor, "unit_price": price, "version": version, "evidence_ref": evidence}
+		}
+		quote1 := item(call("POST", path+"quotes", bid(vendor1, "27", 1), b), 201)["quotes"].([]any)[0].(obj)
+		award := func(q obj, version int) obj {
+			return obj{"idempotency_key": id(), "version": version, "quote_id": q["id"], "reason": evidence}
+		}
+		object(call("POST", path+"award", award(quote1, 2), reviewer), 409)
+		object(call("POST", path+"quotes", bid(vendor1, "22", 2), maker), 409)
+		object(call("POST", path+"quotes", bid(vendor2, "22", 1), maker), 409)
+		quote2 := item(call("POST", path+"quotes", bid(vendor2, "22.50", 2), maker), 201)["quotes"].([]any)[0].(obj)
+		if quote2["supplier_id"] != vendor2 || quote2["amount"] != "90.0000" {
+			t.Fatal("comparison not sorted by exact amount")
+		}
+		object(call("POST", path+"award", award(quote1, 3), reviewer), 409)
+		object(call("POST", path+"award", award(quote2, 3), a), 403)
+		object(call("POST", path+"award", award(quote2, 3), b), 403)
+		object(call("POST", path+"award", award(quote2, 3), reviewer), 201)
+		check("90.0000", "0.0000", "0.0000", "10.0000")
+		convert := obj{"idempotency_key": id(), "version": 4, "po_number": "PO-PR", "evidence_ref": evidence, "unit_price": "1"}
+		object(call("POST", path+"order", convert, maker), 422)
+		delete(convert, "unit_price")
+		po := item(call("POST", path+"order", convert, maker), 201)
+		if po["requisition_id"] != r["id"] || po["request_number"] != r["request_number"] || po["center_code"] != "CC-001" || po["supplier_id"] != vendor2 || po["total"] != "90.0000" {
+			t.Fatalf("invalid planned order %+v", po)
+		}
+		object(call("POST", path+"order", convert, maker), 200)
+		convert["idempotency_key"], convert["version"] = id(), 5
+		object(call("POST", path+"order", convert, maker), 409)
+		decision := func(v int) obj { return obj{"idempotency_key": id(), "version": v, "reason": evidence} }
+		object(call("POST", path+"decline", decision(5), reviewer), 409)
+		check("0.0000", "90.0000", "0.0000", "10.0000")
+		poPath := "purchase-orders/" + po["id"].(string) + "/"
+		object(call("POST", poPath+"approve", decision(1), reviewer), 201)
+		delivery := obj{"idempotency_key": id(), "version": 2, "line_id": po["lines"].([]any)[0].(obj)["id"], "batch_id": newBatch(stockItem, expiry, "released")["id"], "location_id": loc["id"], "quantity": "1", "receipt_number": "RECV-PR", "occurred_at": now, "evidence_ref": evidence}
+		object(call("POST", poPath+"receive", delivery, maker), 201)
+		check("0.0000", "67.5000", "22.5000", "10.0000")
+		object(call("POST", poPath+"cancel", decision(3), reviewer), 201)
+		check("0.0000", "0.0000", "22.5000", "77.5000")
+		rows := object(call("GET", "requisitions?q=PO-PR&id="+r["id"].(string), nil, reviewer), 200)["items"].([]any)
+		if len(rows) != 1 || rows[0].(obj)["status"] != "cancelled" || rows[0].(obj)["po_id"] != po["id"] {
+			t.Fatal("lost PO trace")
+		}
+		retry := request("PR-DECLINE")
+		retry["estimated_price"] = "10"
+		other := item(call("POST", "requisitions", retry, maker), 201)
+		check("40.0000", "0.0000", "22.5000", "37.5000")
+		object(call("POST", "requisitions/"+other["id"].(string)+"/decline", decision(1), reviewer), 201)
+		check("0.0000", "0.0000", "22.5000", "77.5000")
+		if err := db.Exec("UPDATE supply.purchase_budgets SET ceiling=1000 WHERE id=?", plan["id"]).Error; err == nil {
+			t.Fatal("runtime changed a budget")
+		}
+	})
+	t.Run("PO review partial receipts duplicate serial safeguards and cancellation", func(t *testing.T) {
+		a, b := procurementUser("supply_maker"), procurementUser("supply_reviewer")
+		warehouseUser := procurementUser("gudang")
+		object(call("GET", "items", nil, warehouseUser), 200)
+		object(call("GET", "suppliers", nil, warehouseUser), 403)
+		object(call("GET", "purchase-orders", nil, warehouseUser), 403)
+		object(call("POST", "purchase-orders", nil, warehouseUser), 403)
+		object(call("POST", "purchase-orders", nil, b), 403)
+		object(call("GET", "purchase-orders", nil, v), 403)
+		object(call("POST", "suppliers", nil, v), 403)
+		vendorInput := map[string]any{"idempotency_key": id(), "code": "sup-1", "name": "Pemasok Uji", "evidence_ref": "Dokumen pemasok sintetis"}
+		vendor := item(call("POST", "suppliers", vendorInput, a), 201)
+		if vendor["code"] != "SUP-1" {
+			t.Fatal("supplier code must be canonical")
+		}
+		vendorInput["idempotency_key"] = id()
+		object(call("POST", "suppliers", vendorInput, a), 409)
+		serialItem := newItem(true)
+		stockBatch := newBatch(stockItem, expiry, "released")
+		assetBatch := newBatch(serialItem, expiry, "released")
+		stockSerial := newBatch(serialItem, expiry, "released")
+		receive(stockSerial, loc, "1")
+		inventoryLine := map[string]any{"item_id": stockItem["id"], "kind": "inventory", "quantity": "2.5", "unit_price": "12.5"}
+		assetLine := map[string]any{"item_id": serialItem["id"], "kind": "asset", "quantity": "2", "unit_price": "2400"}
+		create := map[string]any{"idempotency_key": id(), "supplier_id": vendor["id"], "po_number": "po-1",
+			"evidence_ref": "Dokumen order sintetis", "lines": []any{inventoryLine, assetLine}}
+		inventoryLine["kind"] = "asset"
+		object(call("POST", "purchase-orders", create, a), 422)
+		inventoryLine["kind"] = "inventory"
+		inventoryLine["unit_price"] = "0.0001"
+		object(call("POST", "purchase-orders", create, a), 422)
+		inventoryLine["unit_price"] = "12.5"
+		order := item(call("POST", "purchase-orders", create, a), 201)
+		if order["total"] != "4831.2500" || order["status"] != "submitted" || order["mine"] != true {
+			t.Fatalf("invalid PO total/status: %v", order)
+		}
+		create["idempotency_key"] = id()
+		object(call("POST", "purchase-orders", create, a), 409)
+		poID := order["id"].(string)
+		path := "purchase-orders/" + poID + "/"
+		getOrder := func(status string) map[string]any {
+			t.Helper()
+			rows := object(call("GET", "purchase-orders?status="+status+"&id="+poID+"&q=pemasok", nil, b), 200)["items"].([]any)
+			if len(rows) != 1 {
+				t.Fatalf("missing order for status %s", status)
+			}
+			return rows[0].(map[string]any)
+		}
+		if getOrder("submitted")["mine"] != false {
+			t.Fatal("reviewer cannot be the order maker")
+		}
+		lines := order["lines"].([]any)
+		delivery := func(n string, version, index int, lot map[string]any, quantity string) map[string]any {
+			return map[string]any{"idempotency_key": id(), "version": version, "line_id": lines[index].(map[string]any)["id"],
+				"batch_id": lot["id"], "location_id": loc["id"], "quantity": quantity, "receipt_number": n,
+				"evidence_ref": "Dokumen penerimaan sintetis", "occurred_at": now.Format(time.RFC3339)}
+		}
+		decision := func(version int) map[string]any {
+			return map[string]any{"idempotency_key": id(), "version": version, "reason": "Pemeriksaan pesanan sintetis"}
+		}
+		object(call("POST", path+"receive", delivery("r1", 1, 0, stockBatch, "1"), a), 409)
+		object(call("POST", path+"approve", decision(1), a), 403)
+		object(call("POST", path+"receive", delivery("r1", 1, 0, stockBatch, "1"), b), 403)
+		object(call("POST", path+"approve", decision(1), b), 201)
+		object(call("POST", path+"receive", delivery("r1", 2, 0, stockBatch, "3"), a), 409)
+		object(call("POST", path+"receive", delivery("r1", 2, 0, assetBatch, "1"), a), 409)
+		object(call("POST", path+"receive", delivery("r1", 2, 0, newBatch(stockItem, expiry, "quarantine"), "1"), a), 409)
+		badDay := delivery("r1", 2, 0, stockBatch, "1")
+		badDay["occurred_at"] = now.Add(-24 * time.Hour)
+		object(call("POST", path+"receive", badDay, a), 422)
+		first := delivery("r1", 2, 0, stockBatch, "1.2")
+		partial := item(call("POST", path+"receive", first, a), 201)
+		object(call("POST", path+"receive", first, a), 200)
+		if partial["status"] != "partial" || partial["version"] != float64(3) || partial["lines"].([]any)[0].(map[string]any)["remaining"] != "1.3000" {
+			t.Fatalf("bad progress: %v", partial)
+		}
+		object(call("POST", path+"receive", delivery("R1", 3, 0, stockBatch, "1.2"), a), 409)
+		if balance(stockBatch, loc)["on_hand"] != "1.2000" {
+			t.Fatal("duplicate delivery changed stock")
+		}
+		object(call("POST", path+"receive", delivery("r2", 3, 1, assetBatch, "2"), a), 422)
+		object(call("POST", path+"receive", delivery("r2", 3, 1, stockSerial, "1"), a), 409)
+		object(call("POST", path+"receive", delivery("r1", 3, 1, assetBatch, "1"), a), 201)
+		object(call("POST", path+"receive", delivery("r2", 4, 1, assetBatch, "1"), a), 409)
+		object(call("POST", "receipts", receiptBody(assetBatch, loc, "1"), a), 409)
+		var stockCount int64
+		must(db.Table("supply.movements").Where("batch_id=?", assetBatch["id"]).Count(&stockCount).Error)
+		if stockCount != 0 {
+			t.Fatal("capital asset generated a stock entry")
+		}
+		object(call("POST", path+"cancel", decision(3), b), 409)
+		object(call("POST", path+"cancel", decision(4), a), 403)
+		object(call("POST", path+"cancel", decision(4), b), 201)
+		result := getOrder("cancelled")
+		cancelled := result["lines"].([]any)[0].(map[string]any)
+		if cancelled["cancelled"] != "1.3000" || cancelled["remaining"] != "0.0000" || len(result["receipts"].([]any)) != 2 {
+			t.Fatalf("cancellation changed delivered quantities: %v", result)
+		}
+		object(call("POST", path+"receive", delivery("r2", 5, 0, stockBatch, "1"), a), 409)
+		// A creator with both grants still cannot decide their own order.
+		// Two receivers racing the same final quantity can post only one entry.
+		admin := procurementUser("admin")
+		create["idempotency_key"], create["po_number"], create["lines"] = id(), "PO-FINAL", []any{inventoryLine}
+		order = item(call("POST", "purchase-orders", create, admin), 201)
+		lines = order["lines"].([]any)
+		path = "purchase-orders/" + order["id"].(string) + "/"
+		object(call("POST", path+"approve", decision(1), admin), 403)
+		object(call("POST", path+"approve", decision(1), b), 201)
+		competition := make(chan int, 2)
+		for _, number := range []string{"F-1", "F-2"} {
+			payload := delivery(number, 2, 0, stockBatch, "2.5")
+			go func() { competition <- call("POST", path+"receive", payload, a).Code }()
+		}
+		one, two := <-competition, <-competition
+		if !((one == 201 && two == 409) || (one == 409 && two == 201)) || balance(stockBatch, loc)["on_hand"] != "3.7000" {
+			t.Fatalf("concurrent delivery results %d %d", one, two)
+		}
+		object(call("POST", path+"cancel", decision(3), b), 409)
+		if err := db.Exec("UPDATE supply.purchase_order_lines SET unit_price=1 WHERE po_id=?", poID).Error; err == nil {
+			t.Fatal("runtime edited approved PO price")
+		}
+		if err := db.Exec("DELETE FROM supply.purchase_receipts WHERE facility_id=?", facility).Error; err == nil {
+			t.Fatal("runtime removed delivery evidence")
+		}
+	})
+
 	t.Run("facility search and object scope", func(t *testing.T) {
 		foreignFacility, foreignID := id(), id()
 		foreignItem := Item{ID: foreignID, FacilityID: foreignFacility, Code: "SYN_FOREIGN", Name: "Synthetic Foreign Supply Marker", Kind: "consumable", BaseUnit: "SYN_UNIT", DispenseUnit: "SYN_UNIT", ConversionFactor: "1.000000", SourceSnapshot: json.RawMessage(`{}`), Active: true, Version: 1, CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
@@ -209,6 +444,10 @@ func TestSupplyInventoryIntegration(t *testing.T) {
 			t.Fatal("source units/conversion not retained exactly")
 		}
 		object(call("PATCH", "items/"+drug["id"].(string), map[string]any{"idempotency_key": id(), "version": 1, "name": "Synthetic Linked Drug", "active": true, "base_unit": "tamper"}, a), 422)
+		medication := newBatch(drug, expiry, "quarantine")
+		receive(medication, loc, "1")
+		medBalance := balance(medication, loc)
+		object(call("POST", "disposals", map[string]any{"idempotency_key": id(), "document_number": "SYN-RX", "batch_id": medication["id"], "location_id": loc["id"], "balance_version": medBalance["version"], "batch_version": medBalance["batch_version"], "base_quantity": "1", "witness_ref": "Synthetic witness", "reason": "Drug belongs to pharmacy workflow", "evidence_ref": "Synthetic document"}, a), 409)
 		huge := newBatch(stockItem, expiry, "released")
 		body := receiptBody(huge, loc, "9007199254740993.1234")
 		first := object(call("POST", "receipts", body, a), 201)
@@ -441,14 +680,34 @@ func TestSupplyInventoryIntegration(t *testing.T) {
 		countBatch := newBatch(stockItem, expiry, "released")
 		receive(countBatch, loc, "10")
 		transfer := map[string]any{"idempotency_key": id(), "batch_id": countBatch["id"], "from_location_id": loc["id"], "to_location_id": otherLoc["id"], "base_quantity": "2.5000", "source_key": id(), "evidence_ref": "SYN_TRANSFER", "reason": "Synthetic actual physical transfer evidence"}
-		result := object(call("POST", "transfers", transfer, a), 201)
-		if len(result["movements"].([]any)) != 2 || balance(countBatch, loc)["on_hand"] != "7.5000" || balance(countBatch, otherLoc)["on_hand"] != "2.5000" {
-			t.Fatal("transfer double entry not atomic/balanced")
+		req := item(call("POST", "transfers", transfer, a), 201)
+		if req["status"] != "requested" || balance(countBatch, loc)["on_hand"] != "10.0000" {
+			t.Fatal("request moved stock")
 		}
+		handoff := func(v any) map[string]any {
+			return map[string]any{"idempotency_key": id(), "version": v, "reason": "Synthetic transfer evidence", "evidence_ref": "SYN_RECEIPT"}
+		}
+		path := "transfers/" + req["id"].(string) + "/"
+		object(call("POST", path+"dispatch", handoff(1), a), 403)
+		sent := item(call("POST", path+"dispatch", handoff(1), b), 201)
+		if sent["status"] != "in_transit" || sent["out_movement_id"] == nil || sent["in_movement_id"] != nil || balance(countBatch, loc)["on_hand"] != "7.5000" {
+			t.Fatal("dispatch did not isolate transit stock")
+		}
+		object(call("POST", path+"receive", handoff(2), b), 403)
+		proof := handoff(2)
+		received := item(call("POST", path+"receive", proof, a), 201)
+		if received["status"] != "received" || received["in_movement_id"] == nil || balance(countBatch, otherLoc)["on_hand"] != "2.5000" {
+			t.Fatal("receipt missing its transfer leg")
+		}
+		object(call("POST", path+"receive", proof, a), 200)
 		object(call("POST", "transfers", transfer, a), 200)
 		stockCount := func(quantity string) map[string]any {
 			row := balance(countBatch, loc)
-			return item(call("POST", "counts", map[string]any{"idempotency_key": id(), "batch_id": countBatch["id"], "location_id": loc["id"], "balance_version": row["version"], "counted_quantity": quantity, "counted_at": now.Format(time.RFC3339), "reason": "Synthetic witnessed physical stock count", "evidence_ref": "SYN_COUNT"}, a), 201)
+			cutoff := item(call("POST", "counts", map[string]any{"idempotency_key": id(), "batch_id": countBatch["id"], "location_id": loc["id"], "balance_version": row["version"], "reason": "Synthetic cutoff before count", "evidence_ref": "SYN_CUTOFF"}, a), 201)
+			if cutoff["status"] != "cutoff" || cutoff["counted_quantity"] != nil {
+				t.Fatalf("counted before cutoff: %v", cutoff)
+			}
+			return item(call("POST", "counts/"+cutoff["id"].(string)+"/submit", map[string]any{"idempotency_key": id(), "version": cutoff["version"], "counted_quantity": quantity, "reason": "Synthetic witnessed physical stock count", "evidence_ref": "SYN_COUNT"}, a), 201)
 		}
 		count := stockCount("7")
 		approval := map[string]any{"idempotency_key": id(), "version": count["version"], "reason": "Synthetic independent count review", "evidence_ref": "SYN_REVIEW"}
@@ -458,6 +717,7 @@ func TestSupplyInventoryIntegration(t *testing.T) {
 		must(err)
 		approval["idempotency_key"] = id()
 		object(call("POST", "counts/"+count["id"].(string)+"/approve", approval, b), 409)
+		item(call("POST", "counts/"+count["id"].(string)+"/reject", approval, b), 201)
 		tooLow := stockCount("0")
 		approval["idempotency_key"] = id()
 		approval["version"] = tooLow["version"]
@@ -468,6 +728,7 @@ func TestSupplyInventoryIntegration(t *testing.T) {
 			_, err := svc.Release(ctx, tx, facility, actor, reserveCmd, "count-release")
 			return err
 		}))
+		item(call("POST", "counts/"+tooLow["id"].(string)+"/cancel", approval, a), 201)
 		validCount := stockCount("7")
 		approval["idempotency_key"] = id()
 		approval["version"] = validCount["version"]
@@ -477,19 +738,26 @@ func TestSupplyInventoryIntegration(t *testing.T) {
 		}
 		var beforeMovements int64
 		must(db.Table("supply.movements").Where("facility_id=?", facility).Count(&beforeMovements).Error)
+		transfer["idempotency_key"] = id()
+		transfer["source_key"] = id()
+		transfer["base_quantity"] = "1"
+		req = item(call("POST", "transfers", transfer, a), 201)
+		path = "transfers/" + req["id"].(string) + "/"
 		var writes atomic.Int64
 		const failSecondTransferEvent = "synthetic_supply_transfer_second_event"
 		must(db.Callback().Raw().Before("gorm:raw").Register(failSecondTransferEvent, func(tx *gorm.DB) {
 			if strings.Contains(tx.Statement.SQL.String(), "INSERT INTO platform.outbox_events") && writes.Add(1) == 2 {
-				tx.AddError(errors.New("synthetic failure after first transfer leg and evidence"))
+				tx.AddError(errors.New("synthetic failure after transfer movement and evidence"))
 			}
 		}))
-		transfer["idempotency_key"] = id()
-		transfer["source_key"] = id()
-		transfer["base_quantity"] = "1"
-		failedTransfer := call("POST", "transfers", transfer, a)
+		failedTransfer := call("POST", path+"dispatch", handoff(1), b)
 		must(db.Callback().Raw().Remove(failSecondTransferEvent))
 		object(failedTransfer, 503)
+		rejected := item(call("POST", path+"reject", handoff(1), b), 201)
+		if rejected["status"] != "rejected" || rejected["out_movement_id"] != nil {
+			t.Fatal("blocked rollback/rejection")
+		}
+		object(call("POST", path+"receive", handoff(2), a), 409)
 		var afterMovements int64
 		must(db.Table("supply.movements").Where("facility_id=?", facility).Count(&afterMovements).Error)
 		if beforeMovements != afterMovements || balance(countBatch, loc)["on_hand"] != "7.0000" || balance(countBatch, otherLoc)["on_hand"] != "2.5000" {
@@ -500,6 +768,154 @@ func TestSupplyInventoryIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("cutoff author stale batch and zero delta", func(t *testing.T) {
+		type obj = map[string]any
+		const proof = "Synthetic physical inventory"
+		lot := newBatch(stockItem, expiry, "released")
+		receive(lot, loc, "4")
+		snapshot := func() obj {
+			return obj{"idempotency_key": id(), "batch_id": lot["id"], "location_id": loc["id"], "balance_version": balance(lot, loc)["version"], "reason": proof, "evidence_ref": proof}
+		}
+		decision := func(ver any) obj {
+			return obj{"idempotency_key": id(), "version": ver, "reason": proof, "evidence_ref": proof}
+		}
+		input := snapshot()
+		cutoff := item(call("POST", "counts", input, a), 201)
+		if item(call("POST", "counts", input, a), 200)["id"] != cutoff["id"] {
+			t.Fatal("replayed cutoff duplicated")
+		}
+		object(call("POST", "counts", snapshot(), a), 409)
+		bad := snapshot()
+		bad["counted_quantity"] = "1"
+		object(call("POST", "counts", bad, a), 422)
+		path := "counts/" + cutoff["id"].(string) + "/"
+		object(call("POST", path+"approve", decision(1), b), 409)
+		submit := decision(1)
+		submit["counted_quantity"] = "4"
+		object(call("POST", path+"submit", submit, b), 403)
+		change := decision(lot["version"])
+		change["status"] = "quarantine"
+		item(call("POST", "batches/"+lot["id"].(string)+"/status", change, b), 201)
+		object(call("POST", path+"submit", submit, a), 409)
+		rows := object(call("GET", "counts?status=cutoff&id="+cutoff["id"].(string), nil, b), 200)["items"].([]any)
+		if len(rows) != 1 || rows[0].(obj)["stale"] != true || rows[0].(obj)["counted_quantity"] != nil {
+			t.Fatalf("stale snapshot not shown: %v", rows)
+		}
+		item(call("POST", path+"cancel", decision(1), a), 201)
+		cutoff = item(call("POST", "counts", snapshot(), a), 201)
+		path = "counts/" + cutoff["id"].(string) + "/"
+		submit["idempotency_key"] = id()
+		pending := item(call("POST", path+"submit", submit, a), 201)
+		if pending["expected_quantity"] != "4.0000" || pending["counted_quantity"] != "4.0000" || pending["counted_at"] == nil {
+			t.Fatalf("missing physical result %v", pending)
+		}
+		approved := item(call("POST", path+"approve", decision(pending["version"]), b), 201)
+		if approved["status"] != "approved" || approved["movement_id"] != nil || balance(lot, loc)["version"] != cutoff["balance_version"] {
+			t.Fatal("zero variance caused artificial movement")
+		}
+		rows = object(call("GET", "counts?q="+lot["code"].(string)+"&status=approved", nil, b), 200)["items"].([]any)
+		if len(rows) != 1 || rows[0].(obj)["delta"] != "0.0000" || rows[0].(obj)["stale"] != false {
+			t.Fatalf("invalid zero variance %v", rows)
+		}
+		if events := object(call("GET", path+"history", nil, b), 200)["items"].([]any); len(events) != 3 {
+			t.Fatalf("history lost %v", events)
+		}
+	})
+
+	t.Run("recall impact and independent disposal", func(t *testing.T) {
+		type obj = map[string]any
+		const proof = "Synthetic disposal document"
+		lot := newBatch(stockItem, expiry, "released")
+		receive(lot, loc, "4.5")
+		receive(lot, otherLoc, "1")
+		maker, checker := procurementUser("supply_maker"), procurementUser("supply_reviewer")
+		decision := func(ver any) obj {
+			return obj{"idempotency_key": id(), "version": ver, "reason": proof, "evidence_ref": proof}
+		}
+		request := func(batch obj, qty string) obj {
+			row := balance(batch, loc)
+			return obj{"idempotency_key": id(), "document_number": "DEST-" + id(), "batch_id": batch["id"], "location_id": loc["id"], "balance_version": row["version"], "batch_version": row["batch_version"], "base_quantity": qty, "witness_ref": "Synthetic witness", "reason": proof, "evidence_ref": proof}
+		}
+		object(call("POST", "disposals", request(lot, "1"), maker), 409)
+		hold := command(lot, loc, "1")
+		held, e := reserve(hold)
+		must(e)
+		change := decision(lot["version"])
+		change["status"] = "recalled"
+		batchPath := "batches/" + lot["id"].(string)
+		item(call("POST", batchPath+"/status", change, checker), 201)
+		impact := object(call("GET", batchPath, nil, maker), 200)["impact"].(obj)
+		if impact["on_hand"] != "5.5000" || impact["reserved"] != "1.0000" || impact["active_reservations"] != float64(1) || impact["location_count"] != float64(2) {
+			t.Fatalf("incorrect recall impact: %v", impact)
+		}
+		impacted := object(call("GET", "balances?control=recall&q="+lot["code"].(string), nil, maker), 200)["items"].([]any)
+		if len(impacted) != 2 || impacted[0].(obj)["item_kind"] != "consumable" || impacted[0].(obj)["available"] != "0.0000" {
+			t.Fatalf("incorrect recall stock %v", impacted)
+		}
+		object(call("POST", "disposals", request(lot, "3.5001"), maker), 409)
+		missing := request(lot, "1")
+		delete(missing, "witness_ref")
+		object(call("POST", "disposals", missing, maker), 422)
+		body := request(lot, "3.5")
+		object(call("POST", "disposals", body, checker), 403)
+		proposed := item(call("POST", "disposals", body, maker), 201)
+		if proposed["status"] != "pending" || balance(lot, loc)["on_hand"] != "4.5000" {
+			t.Fatal("stock destroyed before approval")
+		}
+		if item(call("POST", "disposals", body, maker), 200)["id"] != proposed["id"] {
+			t.Fatal("request replay mismatch")
+		}
+		object(call("POST", "disposals", request(lot, "1"), maker), 409)
+		object(call("POST", "counts", obj{"idempotency_key": id(), "batch_id": lot["id"], "location_id": loc["id"], "balance_version": body["balance_version"], "reason": proof, "evidence_ref": proof}, maker), 409)
+		path := "disposals/" + proposed["id"].(string) + "/"
+		object(call("POST", path+"approve", decision(1), maker), 403)
+		object(call("POST", path+"cancel", decision(1), a), 403)
+		object(call("POST", path+"approve", decision(2), checker), 409)
+		// Releasing a reservation also invalidates a proposed disposal.
+		must(db.Transaction(func(tx *gorm.DB) error {
+			_, err := svc.Release(ctx, tx, facility, actor, supplyapi.Command{SourceDomain: "pharmacy.dispensing", SourceKey: hold.SourceKey, SourceRevision: 2, ReservationID: held.ReservationID, ExpectedVersion: held.Version, Reason: proof}, "disposal-release")
+			return err
+		}))
+		object(call("POST", path+"approve", decision(1), checker), 409)
+		item(call("POST", path+"reject", decision(1), checker), 201)
+		body = request(lot, "3.5")
+		proposed = item(call("POST", "disposals", body, a), 201)
+		path = "disposals/" + proposed["id"].(string) + "/"
+		object(call("POST", path+"approve", decision(1), a), 403)
+		approve := decision(1)
+		completed := make(chan *httptest.ResponseRecorder, 2)
+		for range 2 {
+			go func() { completed <- call("POST", path+"approve", approve, checker) }()
+		}
+		first, second := <-completed, <-completed
+		if first.Code == 200 {
+			first, second = second, first
+		}
+		result := item(first, 201)
+		if replay := item(second, 200); result["movement_id"] == nil || replay["movement_id"] != result["movement_id"] || balance(lot, loc)["on_hand"] != "1.0000" {
+			t.Fatal("destruction not exactly once")
+		}
+		if err := db.Exec("UPDATE supply.disposals SET version=version+1,base_quantity=1 WHERE id=?", result["id"]).Error; err == nil {
+			t.Fatal("approved document modified")
+		}
+		rows := object(call("GET", "disposals?status=approved&q="+body["document_number"].(string), nil, a), 200)["items"].([]any)
+		if len(rows) != 1 || rows[0].(obj)["delta"] != "-3.5000" || rows[0].(obj)["movement_id"] != result["movement_id"] {
+			t.Fatalf("incomplete disposal details %v", rows)
+		}
+		if events := object(call("GET", path+"history", nil, checker), 200)["items"].([]any); len(events) != 2 {
+			t.Fatalf("invalid disposal history %v", events)
+		}
+		if summary := object(call("GET", batchPath, nil, maker), 200)["impact"].(obj); summary["destroyed"] != "3.5000" || summary["on_hand"] != "2.0000" {
+			t.Fatalf("wrong aggregate impact %v", summary)
+		}
+		duplicate := request(lot, "1")
+		duplicate["document_number"] = strings.ToLower(body["document_number"].(string))
+		object(call("POST", "disposals", duplicate, a), 409)
+		if rows := object(call("GET", "reconciliation?batch_id="+lot["id"].(string), nil, a), 200); rows["consistent"] != true {
+			t.Fatal("unbalanced stock ledger after disposal")
+		}
+
+	})
 	t.Run("caller transaction active actor audit outbox and immutable SQL", func(t *testing.T) {
 		atomicBatch := newBatch(stockItem, expiry, "released")
 		receive(atomicBatch, loc, "4")

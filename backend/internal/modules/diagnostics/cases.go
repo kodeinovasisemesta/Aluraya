@@ -126,6 +126,15 @@ func (s *Service) caseAction(ctx context.Context, tx *gorm.DB, p identityapi.Pri
 			if e = tx.Where("facility_id=? AND case_id=?", p.FacilityID, c.ID).Take(&study).Error; e != nil {
 				return nil, conflict("Jadwal studi belum tersedia.")
 			}
+			if e = study.checkEquipment(ctx, tx); e != nil {
+				return nil, e
+			}
+			if study.EquipmentID != nil {
+				now = s.now()
+				if now.Before(study.StartsAt) || !now.Before(study.EndsAt) {
+					return nil, conflict("Mulai pemeriksaan dalam slot alat yang disetujui atau jadwalkan ulang.")
+				}
+			}
 		}
 		if e = s.task(ctx, tx, p, &c, "started", req); e != nil {
 			return nil, e

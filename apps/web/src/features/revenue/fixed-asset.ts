@@ -5,10 +5,32 @@ export const assetAccounts = {
   accumulated_account: { label: "Akumulasi penyusutan", category: "asset", normal: "credit" },
 } as const;
 
+export const purchasedAssetAccounts = {
+  ...assetAccounts,
+  opening_account: { label: "Penampung pembelian", category: "liability", normal: "credit" },
+} as const;
+
+export type AssetPurchase = {
+  receipt_id: string; receipt_number: string; po_number: string; supplier_code: string; supplier_name: string;
+  item_code: string; item_name: string; serial_number: string; location_code: string; amount: string; accounting_date: string;
+};
+
+export function assetPurchaseFields(row: AssetPurchase) {
+  return { receipt_id: row.receipt_id, accounting_date: row.accounting_date, cost: row.amount };
+}
+
+export function assetSourceLabel(kind: string | undefined, lines: { dimension: string }[]) {
+  if (kind === "asset_depreciation") return "Penyusutan aset tetap";
+  return lines.some(line => line.dimension === "purchase_clearing") ? "Pembelian aset tetap" : "Saldo awal aset tetap";
+}
+
 export const assetLabels = { asset_opening: "Saldo awal", asset_depreciation: "Penyusutan" };
 export const reviewLabels = { submitted: "Menunggu pemeriksaan", approved: "Disetujui", returned: "Dikembalikan" };
 
 export type Asset = {
+  equipment_id?: string; equipment_status?: string; equipment_available?: boolean; equipment_location?: string;
+  maintenance_due?: string; calibration_due?: string;
+  receipt_id?: string; receipt_number?: string; po_number?: string; supplier_code?: string; serial_number?: string; location_code?: string;
   id: string; kind: keyof typeof assetLabels; status: keyof typeof reviewLabels; mine: boolean; version: number;
   code: string; name: string; accounting_date: string; amount: string; cost: string; residual: string;
   life_months: number; installment: number; evidence_ref: string; review_ref?: string;
@@ -39,4 +61,3 @@ export function canDepreciate(row: Asset) {
     row.due === true && row.posted_count < row.life_months && !!row.next_due && !!row.next_amount &&
     decimal.test(row.next_amount) && scaled(row.next_amount) > BigInt(0);
 }
-

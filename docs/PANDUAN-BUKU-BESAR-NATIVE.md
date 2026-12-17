@@ -38,6 +38,10 @@ Perintah pembukuan menyimpan entri, ikatan pemilik, bukti permintaan dan audit d
 3. Centang konfirmasi setelah mencocokkan dokumen. Pilih **Bukukan jurnal**. Jika respons terputus, periksa entri terkait sebelum mencoba kembali. Pengiriman ulang dari formulir yang sama menggunakan kunci yang sama.
 4. Pilih **Buka entri buku besar** untuk menelusuri entri dan koreksi. Untuk kasus yang sudah dikoreksi oleh Billing, gunakan jurnal koreksi sumber agar transaksi tidak dikurangi dua kali.
 
+## Menelusuri dua jurnal penggajian
+
+Dari [Penggajian](http://localhost:3100/revenue/accounting?tab=payroll), buka sumber jurnal beban akhir bulan. Cocokkan debit beban gaji bruto dengan kredit utang gaji bersih serta utang potongan bila ada. Setelah jurnal ini dibukukan dan bukti bank diverifikasi, buka sumber pembayaran. Periksa debit utang gaji dan kredit bank pada tanggal buku mutasi. Sesudah kedua jurnal dibukukan, utang gaji untuk rekap itu kembali nol. [Panduan SDM dan payroll](PANDUAN-SDM-PAYROLL.md) menjelaskan sisa utang potongan dan kontrol persetujuan.
+
 ## Neraca saldo
 
 Pilih periode terbuka. Saldo awal merupakan nilai neto entri dan pembalikan periode terdahulu per akun. Mutasi mengikuti tanggal akuntansi dalam periode pilihan. Total mencakup semua halaman. Saldo awal administratif pada Kas & Bank tidak membuat entri buku besar.

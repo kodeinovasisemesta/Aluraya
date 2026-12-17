@@ -15,9 +15,11 @@ paths:
       parameters:
         - name: status
           in: query
-          description: open mencakup semua mutasi yang belum disetujui. unposted menampilkan valuasi positif disetujui yang belum dibukukan.
-          schema: {type: string, default: open, enum: [open, all, pending, submitted, returned, blocked, approved, unposted]}
-        - {name: q, in: query, description: Potongan kode barang atau batch, schema: {type: string, maxLength: 64}}
+          description: open mencakup semua mutasi yang belum disetujui. corrections membatasi hasil tersebut pada selisih opname dan pemusnahan gudang. unposted menampilkan valuasi positif disetujui yang belum dibukukan.
+          schema: {type: string, default: open, enum: [open, all, pending, submitted, returned, blocked, approved, unposted, corrections]}
+        - {name: movement_id, in: query, description: Tidak dapat digabung dengan receipt_id. Gunakan status all untuk melihat mutasi yang telah disetujui., schema: {type: string, format: uuid}}
+        - {name: receipt_id, in: query, schema: {type: string, format: uuid}}
+        - {name: q, in: query, description: Potongan kode barang atau batch atau nomor PO atau penerimaan atau dokumen pemusnahan, schema: {type: string, maxLength: 64}}
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
         - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
       responses:
@@ -159,6 +161,18 @@ components:
           required: [movement_id, item_code, item_name, base_unit, batch_code, location_code, kind, source_domain, delta, occurred_at, offset_dimension, inventory_locked, mine]
           properties:
             movement_id: {type: string, format: uuid}
+            count_id: {type: string, format: uuid}
+            count_expected: {type: string}
+            count_actual: {type: string}
+            disposal_id: {type: string, format: uuid}
+            disposal_number: {type: string}
+            po_number: {type: string}
+            receipt_number: {type: string}
+            supplier_name: {type: string}
+            unit_price: {type: string}
+            return_reference: {type: string}
+            return_receipt_id: {type: string, format: uuid}
+            purchase_amount: {type: string, description: Nilai wajib untuk valuasi penerimaan PO}
             item_code: {type: string}
             item_name: {type: string}
             base_unit: {type: string}

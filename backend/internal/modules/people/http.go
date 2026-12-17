@@ -14,6 +14,8 @@ import (
 )
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux, access identityapi.Access) {
+	s.registerAttendance(mux, access)
+	s.registerPayroll(mux, access)
 	for _, kind := range []string{"staff", "assignments", "credentials", "privileges"} {
 		mux.Handle("GET /api/v1/people/"+kind, access.Require("people.read")(http.HandlerFunc(s.list(kind))))
 		mux.Handle("POST /api/v1/people/"+kind, access.Require("people.write")(http.HandlerFunc(s.create(kind))))
@@ -56,11 +58,14 @@ func failure(w http.ResponseWriter, err error) {
 	response(w, 503, map[string]any{"error": map[string]string{"code": "PEOPLE_UNAVAILABLE", "message": "Layanan staf belum tersedia. Coba lagi."}})
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeLimit(w, r, v, 32<<10)
+}
+func decodeLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		failure(w, &problem{415, "JSON_REQUIRED", "Gunakan data JSON."})
 		return false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if d.Decode(v) != nil || !errors.Is(d.Decode(new(any)), io.EOF) {

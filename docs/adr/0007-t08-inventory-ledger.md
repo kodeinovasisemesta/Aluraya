@@ -20,13 +20,13 @@ Setiap perubahan fisik mempunyai movement bertanda positif/negatif, sumber, bukt
 
 Batch quarantine/recalled atau expired tidak tersedia untuk reservasi/issue/transfer keluar. On-hand dan reserved tetap terlihat; blocked tidak disulap menjadi stok hilang. Reservasi lama pada batch yang kemudian diblokir dapat dilepas, tetapi tidak dapat dikonsumsi. Sistem tidak membatalkan pesanan klinis diam-diam. Recalled tidak dirilis kembali pada increment ini; petugas merekonsiliasi komitmen terdampak.
 
-Transfer T08 mencatat perpindahan fisik dengan bukti eksplisit, langsung menghasilkan debit/kredit stok pada dua lokasi dalam satu transaksi. Ini bukan permintaan barang ataupun simulasi barang sudah diterima. Workflow distribusi dengan transit/serah-terima terpisah dapat ditambahkan tanpa mengganti ledger ketika scope operasionalnya disahkan.
+**Pembaruan Sprint 7, 17 Desember 2026.** Migrasi 112 menggantikan transfer langsung dengan permintaan, pengiriman dan penerimaan atau pengembalian. Transfer lama tetap tersimpan. Pengiriman dan penutupan memakai dua transaksi dengan satu identitas kelompok. Stok serial tetap dimiliki saat transit dan tidak tersedia di lokasi mana pun sampai serah terima. Lihat [arsitektur SOP-12](../ARSITEKTUR-ALUR-PELAYANAN-ALURAYA.md) dan [kontrak transfer](../../contracts/openapi/t18-transfers.yaml).
 
 ## Saldo awal dan adjustment
 
 Saldo awal memerlukan cutoff, waktu kejadian, sumber dan bukti yang ditelaah. Opening hanya sekali untuk batch/lokasi sebelum ada movement; receipt setelahnya tidak boleh dibukukan pada atau sebelum cutoff tersebut. Penerimaan biasa mempunyai sumber stabil dan tidak berarti PO/vendor invoice sudah tersedia. T18 tetap pemilik siklus pengadaan lengkap. T08 menyediakan input penerimaan terotorisasi, bukan bulk import file otomatis.
 
-Stock count menyimpan jumlah hasil hitung, expected balance/version, waktu hitung, alasan dan bukti. Pengajuan count belum mengubah saldo. Approval oleh akun lain memeriksa ulang versi saldo dan reservasi; movement yang terjadi setelah snapshot membuat count stale dan harus dihitung ulang. Approval membuat selisih yang dapat direkonsiliasi atau bukti tanpa perubahan bila selisih nol; tidak menimpa histori. Approval count tidak merilis batch quarantine.
+Sejak migrasi 113, opname menyimpan saldo acuan dan versi batch sebelum petugas mencatat hasil hitung, waktu, alasan dan bukti. Pengajuan count belum mengubah saldo. Approval oleh akun lain memeriksa ulang versi saldo dan reservasi; movement yang terjadi setelah snapshot membuat count stale dan harus dihitung ulang. Approval membuat selisih yang dapat direkonsiliasi atau bukti tanpa perubahan bila selisih nol; tidak menimpa histori. Approval count tidak merilis batch quarantine.
 
 ## Kontrak konsumen dan retur
 

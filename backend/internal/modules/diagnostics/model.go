@@ -84,20 +84,24 @@ type Specimen struct {
 func (Specimen) TableName() string { return "diagnostics.specimens" }
 
 type Study struct {
-	ID               string    `json:"id"`
-	FacilityID       string    `json:"facility_id"`
-	CaseID           string    `json:"case_id"`
-	Modality         string    `json:"modality"`
-	StartsAt         time.Time `json:"starts_at"`
-	EndsAt           time.Time `json:"ends_at"`
-	Status           string    `json:"status"`
-	StudyInstanceUID string    `json:"study_instance_uid"`
-	ArchiveCode      string    `json:"archive_code"`
-	EvidenceRef      string    `json:"evidence_ref"`
-	Reason           string    `json:"reason"`
-	Version          int64     `json:"version"`
-	CreatedBy        string    `json:"created_by"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	EquipmentID       *string   `json:"equipment_id,omitempty"`
+	EquipmentCode     string    `json:"equipment_code,omitempty" gorm:"-"`
+	EquipmentLocation string    `json:"equipment_location,omitempty" gorm:"-"`
+	EquipmentIssue    string    `json:"equipment_issue,omitempty" gorm:"-"`
+	ID                string    `json:"id"`
+	FacilityID        string    `json:"facility_id"`
+	CaseID            string    `json:"case_id"`
+	Modality          string    `json:"modality"`
+	StartsAt          time.Time `json:"starts_at"`
+	EndsAt            time.Time `json:"ends_at"`
+	Status            string    `json:"status"`
+	StudyInstanceUID  string    `json:"study_instance_uid"`
+	ArchiveCode       string    `json:"archive_code"`
+	EvidenceRef       string    `json:"evidence_ref"`
+	Reason            string    `json:"reason"`
+	Version           int64     `json:"version"`
+	CreatedBy         string    `json:"created_by"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 func (Study) TableName() string { return "diagnostics.studies" }

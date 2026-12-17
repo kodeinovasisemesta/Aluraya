@@ -1,0 +1,302 @@
+openapi: 3.1.0
+info:
+  title: Aluraya T18 — Stok opname, penarikan dan pemusnahan
+  version: 1.0.0
+  description: >-
+    Setiap pembacaan memerlukan supply.read. Pengajuan, hitung fisik dan pembatalan
+    memerlukan supply.write. Keputusan pemeriksa memerlukan supply.review.
+    Perubahan menggunakan sesi staf, Origin tepercaya, CSRF, versi dokumen dan
+    kunci idempotensi per pelaku dan operasi. Saldo dan versi batch dikunci saat
+    transaksi. Dokumen terbuka mempertahankan salinan saldo dan tidak menghentikan
+    transaksi klinis. Perubahan saldo, reservasi atau batch memerlukan penolakan
+    atau pembatalan lalu pengajuan baru. Satu dokumen aktif per batch dan lokasi.
+    Lihat t08.yaml untuk filter control pada balances, status pada batches, dampak
+    agregat pada detail batch dan perubahan status recalled yang tidak dapat dibalik.
+servers: [{url: /api/v1/supply}]
+security: [{session: []}]
+paths:
+  /counts:
+    get:
+      operationId: listStockCounts
+      parameters:
+        - {$ref: '#/components/parameters/IDFilter'}
+        - {$ref: '#/components/parameters/Batch'}
+        - {$ref: '#/components/parameters/Location'}
+        - {$ref: '#/components/parameters/Search'}
+        - {$ref: '#/components/parameters/Status'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Saldo acuan dan hasil hitung fisik dalam cakupan fasilitas.
+          content: {application/json: {schema: {$ref: '#/components/schemas/CountList'}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: captureStockCutoff
+      description: Bekukan saldo acuan dan waktu server sebelum menghitung. Belum ada kuantitas fisik.
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/Cutoff'}}}
+      responses:
+        '201': {$ref: '#/components/responses/Count'}
+        '200': {$ref: '#/components/responses/Count'}
+        default: {$ref: '#/components/responses/Error'}
+  /counts/{id}/submit:
+    post:
+      operationId: submitPhysicalCount
+      description: Hanya pembuat saldo acuan dapat mengajukan hasil hitung. Waktu dicatat oleh server.
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PhysicalCount'}}}
+      responses:
+        '201': {$ref: '#/components/responses/Count'}
+        '200': {$ref: '#/components/responses/Count'}
+        default: {$ref: '#/components/responses/Error'}
+  /disposals:
+    get:
+      operationId: listWarehouseDisposals
+      parameters:
+        - {$ref: '#/components/parameters/IDFilter'}
+        - {$ref: '#/components/parameters/Batch'}
+        - {$ref: '#/components/parameters/Location'}
+        - {$ref: '#/components/parameters/Search'}
+        - {$ref: '#/components/parameters/Status'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Daftar usulan dan keputusan pemusnahan.
+          content: {application/json: {schema: {$ref: '#/components/schemas/DisposalList'}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: requestWarehouseDisposal
+      description: >-
+        Barang non-obat yang ditarik, dikarantina atau masa berlakunya telah lewat
+        menurut tanggal WIB. Jumlah maksimum sama dengan saldo fisik dikurangi
+        reservasi. Untuk obat gunakan alur pemusnahan farmasi.
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/DisposalRequest'}}}
+      responses:
+        '201': {$ref: '#/components/responses/Disposal'}
+        '200': {$ref: '#/components/responses/Disposal'}
+        default: {$ref: '#/components/responses/Error'}
+  /counts/{id}/approve:
+    post:
+      operationId: approveWarehouseCount
+      description: Pemeriksa berbeda menyetujui selisih. Mutasi adjustment hanya dibuat bila selisih tidak nol.
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses:
+        '201': {$ref: '#/components/responses/Count'}
+        '200': {$ref: '#/components/responses/Count'}
+        default: {$ref: '#/components/responses/Error'}
+  /counts/{id}/reject:
+    post:
+      operationId: rejectWarehouseCount
+      description: Pemeriksa berbeda menolak dokumen tanpa mengubah saldo.
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses:
+        '201': {$ref: '#/components/responses/Count'}
+        '200': {$ref: '#/components/responses/Count'}
+        default: {$ref: '#/components/responses/Error'}
+  /counts/{id}/cancel:
+    post:
+      operationId: cancelWarehouseCount
+      description: Hanya pembuat dapat membatalkan dokumen terbuka.
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses:
+        '201': {$ref: '#/components/responses/Count'}
+        '200': {$ref: '#/components/responses/Count'}
+        default: {$ref: '#/components/responses/Error'}
+  /counts/{id}/history:
+    get:
+      operationId: warehouseCountHistory
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}]
+      responses:
+        '200': {$ref: '#/components/responses/History'}
+        default: {$ref: '#/components/responses/Error'}
+  /disposals/{id}/approve:
+    post:
+      operationId: approveWarehouseDisposal
+      description: Pemeriksa berbeda menyetujui bukti dan saksi. Satu mutasi destruction dicatat untuk stok bebas.
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses:
+        '201': {$ref: '#/components/responses/Disposal'}
+        '200': {$ref: '#/components/responses/Disposal'}
+        default: {$ref: '#/components/responses/Error'}
+  /disposals/{id}/reject:
+    post:
+      operationId: rejectWarehouseDisposal
+      description: Pemeriksa berbeda menolak dokumen tanpa mengubah saldo.
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses:
+        '201': {$ref: '#/components/responses/Disposal'}
+        '200': {$ref: '#/components/responses/Disposal'}
+        default: {$ref: '#/components/responses/Error'}
+  /disposals/{id}/cancel:
+    post:
+      operationId: cancelWarehouseDisposal
+      description: Hanya pembuat dapat membatalkan dokumen terbuka.
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses:
+        '201': {$ref: '#/components/responses/Disposal'}
+        '200': {$ref: '#/components/responses/Disposal'}
+        default: {$ref: '#/components/responses/Error'}
+  /disposals/{id}/history:
+    get:
+      operationId: warehouseDisposalHistory
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}]
+      responses:
+        '200': {$ref: '#/components/responses/History'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: aluraya_session}
+  parameters:
+    CSRF: {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+    ID: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    IDFilter: {name: id, in: query, schema: {type: string, format: uuid}}
+    Batch: {name: batch_id, in: query, schema: {type: string, format: uuid}}
+    Location: {name: location_id, in: query, schema: {type: string, format: uuid}}
+    Search: {name: q, in: query, schema: {type: string, maxLength: 100}}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    Offset: {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000}}
+    Status: {name: status, in: query, schema: {type: string, enum: [all, cutoff, pending, approved, rejected, cancelled]}}
+  requestBodies:
+    Decision:
+      required: true
+      content: {application/json: {schema: {$ref: '#/components/schemas/Decision'}}}
+  responses:
+    Error:
+      description: Sesi atau izin tidak sesuai, sumber tidak berlaku, versi usang, stok tidak cukup atau data tidak valid.
+    Count:
+      description: Dokumen opname tersimpan atau hasil permintaan sebelumnya dengan kunci yang sama.
+      content: {application/json: {schema: {type: object, properties: {item: {$ref: '#/components/schemas/Count'}}}}}
+    Disposal:
+      description: Usulan pemusnahan tersimpan atau hasil permintaan sebelumnya dengan kunci yang sama.
+      content: {application/json: {schema: {type: object, properties: {item: {$ref: '#/components/schemas/Disposal'}}}}}
+    History:
+      description: Riwayat menurut versi terbaru.
+      content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: './t08.yaml#/components/schemas/History'}}, limit: {type: integer}, offset: {type: integer}}}}}
+  schemas:
+    Proof:
+      type: object
+      required: [idempotency_key, reason, evidence_ref]
+      properties:
+        idempotency_key: {type: string, minLength: 8, maxLength: 128}
+        reason: {type: string, minLength: 10, maxLength: 1000}
+        evidence_ref: {type: string, minLength: 3, maxLength: 500}
+    Versioned:
+      allOf:
+        - {$ref: '#/components/schemas/Proof'}
+        - type: object
+          required: [version]
+          properties: {version: {type: integer, minimum: 1}}
+    Decision:
+      allOf: [{$ref: '#/components/schemas/Versioned'}]
+      unevaluatedProperties: false
+    PhysicalCount:
+      allOf:
+        - {$ref: '#/components/schemas/Versioned'}
+        - type: object
+          required: [counted_quantity]
+          properties:
+            counted_quantity: {type: string, pattern: '^[0-9]{1,16}([.][0-9]{1,4})?$'}
+      unevaluatedProperties: false
+    BalanceRef:
+      allOf:
+        - {$ref: '#/components/schemas/Proof'}
+        - type: object
+          required: [batch_id, location_id, balance_version]
+          properties:
+            batch_id: {type: string, format: uuid}
+            location_id: {type: string, format: uuid}
+            balance_version: {type: integer, minimum: 1}
+    Cutoff:
+      allOf: [{$ref: '#/components/schemas/BalanceRef'}]
+      unevaluatedProperties: false
+    DisposalRequest:
+      allOf:
+        - {$ref: '#/components/schemas/BalanceRef'}
+        - type: object
+          required: [batch_version, base_quantity, witness_ref, document_number]
+          properties:
+            batch_version: {type: integer, minimum: 1}
+            base_quantity: {type: string, pattern: '^[0-9]{1,16}([.][0-9]{1,4})?$', description: Harus lebih besar dari nol.}
+            witness_ref: {type: string, minLength: 3, maxLength: 500}
+            document_number: {type: string, pattern: '^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,63}$'}
+      unevaluatedProperties: false
+    Document:
+      type: object
+      required: [id, facility_id, batch_id, location_id, balance_version, expected_quantity, status, version, created_by, created_at, reason, evidence_ref]
+      properties:
+        id: {type: string, format: uuid}
+        facility_id: {type: string, format: uuid}
+        batch_id: {type: string, format: uuid}
+        location_id: {type: string, format: uuid}
+        balance_version: {type: integer}
+        batch_version: {type: integer}
+        expected_quantity: {type: string}
+        reserved_quantity: {type: [string, "null"]}
+        status: {type: string, enum: [cutoff, pending, approved, cancelled, rejected]}
+        version: {type: integer}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        reason: {type: string}
+        evidence_ref: {type: string}
+        approved_by: {type: string, format: uuid}
+        approved_at: {type: string, format: date-time}
+        decided_by: {type: string, format: uuid}
+        decided_at: {type: string, format: date-time}
+        decision_reason: {type: string}
+        decision_evidence_ref: {type: string}
+        movement_id: {type: string, format: uuid}
+        item_id: {type: string, format: uuid, readOnly: true}
+        item_name: {type: string, readOnly: true}
+        item_kind: {type: string, readOnly: true}
+        item_code: {type: string, readOnly: true}
+        batch_code: {type: string, readOnly: true}
+        batch_status: {type: string, readOnly: true}
+        serial_number: {type: string, readOnly: true}
+        expires_on: {type: [string, "null"], format: date, readOnly: true}
+        location_code: {type: string, readOnly: true}
+        base_unit: {type: string, readOnly: true}
+        stale: {type: boolean, readOnly: true}
+        delta: {type: [string, "null"], readOnly: true}
+    Count:
+      allOf:
+        - {$ref: '#/components/schemas/Document'}
+        - type: object
+          properties:
+            counted_quantity: {type: [string, "null"]}
+            counted_at: {type: [string, "null"], format: date-time}
+    Disposal:
+      allOf:
+        - {$ref: '#/components/schemas/Document'}
+        - type: object
+          properties:
+            status: {type: string, enum: [pending, approved, cancelled, rejected]}
+            base_quantity: {type: string}
+            witness_ref: {type: string}
+            document_number: {type: string}
+    CountList:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Count'}}
+        limit: {type: integer}
+        offset: {type: integer}
+    DisposalList:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Disposal'}}
+        limit: {type: integer}
+        offset: {type: integer}

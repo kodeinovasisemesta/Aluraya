@@ -1,11 +1,14 @@
 openapi: 3.1.0
 info:
   title: Aluraya Finance — Aset tetap dan penyusutan
-  version: 1.0.0
+  version: 1.1.0
   description: >-
     Semua operasi memerlukan finance.read pada fasilitas sesi. Perubahan memerlukan izin tindakan,
     MFA terverifikasi serta token CSRF. Tanggal mengikuti waktu Jakarta. Angka dalam string desimal IDR.
     Jurnal diproses terpisah dari persetujuan dokumen dan harus bertanggal sama dengan dokumen.
+    Kartu pembelian memakai asset_opening dengan receipt_id. Jumlah dan tanggal mengikuti penerimaan
+    satu unit berseri. Sumber jurnal mendebit aset tetap dan mengkredit penampung pembelian yang akan
+    dipakai lagi pada faktur pemasok. Tanpa receipt_id kartu mencatat saldo awal dengan akun ekuitas.
 security: [{sessionCookie: []}]
 paths:
   /api/v1/finance/fixed-assets:
@@ -14,10 +17,18 @@ paths:
       summary: Daftar aset, jadwal penyusutan dan ringkasan dari jurnal dibukukan
       parameters:
         - in: query
+          name: asset_id
+          description: Batasi hasil ke kartu pembukaan ini dan riwayat penyusutannya. Tidak tersedia bersama filter purchases.
+          schema: {type: string, format: uuid}
+        - in: query
           name: filter
-          schema: {type: string, enum: [all, register, depreciation, due, submitted, returned, unposted]}
-          description: register memuat saldo awal selain yang dikembalikan. due memuat aset dengan penyusutan jatuh tempo dan siap diajukan.
-        - {in: query, name: q, description: Cari kode atau nama aset, schema: {type: string, maxLength: 120}}
+          schema: {type: string, enum: [all, register, purchases, depreciation, due, submitted, returned, unposted]}
+          description: >-
+            purchases memuat penerimaan aset dari PO yang belum terikat kartu aktif.
+            register memuat kartu pembelian dan saldo awal selain yang dikembalikan.
+            due memuat aset dengan penyusutan jatuh tempo dan siap diajukan.
+        - {in: query, name: receipt_id, description: Batasi daftar ke satu penerimaan PO di fasilitas sesi, schema: {type: string, format: uuid}}
+        - {in: query, name: q, description: Cari kode atau nama aset maupun referensi PO dan nomor seri, schema: {type: string, maxLength: 120}}
         - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
         - {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
       responses:
@@ -32,7 +43,13 @@ paths:
                   limit: {type: integer}
                   offset: {type: integer}
                   has_more: {type: boolean}
-                  items: {type: array, items: {$ref: '#/components/schemas/Document'}}
+                  items:
+                    type: array
+                    description: PurchaseReceipt untuk filter purchases. Document untuk filter lainnya.
+                    items:
+                      oneOf:
+                        - {$ref: '#/components/schemas/Document'}
+                        - {$ref: '#/components/schemas/PurchaseReceipt'}
                   summary:
                     type: object
                     required: [count, cost, depreciated, book_value, due]
@@ -47,7 +64,7 @@ paths:
         '422': {description: Parameter tidak valid}
     post:
       operationId: submitFixedAssetDocument
-      summary: Ajukan saldo awal atau penyusutan berikutnya dengan finance.write
+      summary: Ajukan saldo awal, perolehan dari PO atau penyusutan berikutnya dengan finance.write
       parameters:
         - {$ref: '#/components/parameters/CSRF'}
       requestBody:
@@ -62,7 +79,7 @@ paths:
         '200': {$ref: '#/components/responses/Result'}
         '401': {description: Sesi diperlukan}
         '403': {description: Akses atau MFA tidak memenuhi syarat}
-        '409': {description: Periksa periode terbuka, kode unik, akun, pemilik buku besar dan jadwal terbaru}
+        '409': {description: Periksa periode terbuka, kode unik, akun, pemilik buku besar, kecocokan penerimaan dan jadwal terbaru}
         '422': {description: Isi permintaan tidak valid}
   /api/v1/finance/fixed-assets/{id}/approve:
     post:
@@ -128,12 +145,34 @@ components:
     Code: {type: string, pattern: '^[A-Za-z0-9_.-]{1,64}$'}
     Reference: {type: string, minLength: 10, maxLength: 200}
     Amount: {type: string, pattern: '^[0-9]{1,16}(\.[0-9]{1,4})?$'}
+    PurchaseReceipt:
+      type: object
+      required: [receipt_id, receipt_number, po_number, supplier_code, supplier_name, item_code, item_name, serial_number, location_code, accounting_date, amount]
+      properties:
+        receipt_id: {type: string, format: uuid}
+        receipt_number: {type: string}
+        po_number: {type: string}
+        supplier_code: {type: string}
+        supplier_name: {type: string}
+        item_code: {type: string}
+        item_name: {type: string}
+        serial_number: {type: string}
+        location_code: {type: string}
+        accounting_date: {type: string, format: date, description: Tanggal penerimaan dalam WIB}
+        amount: {$ref: '#/components/schemas/Amount'}
     Opening:
       type: object
       additionalProperties: false
       required: [kind, request_key, accounting_date, code, name, cost, residual, life_months, asset_account, opening_account, expense_account, accumulated_account, evidence_ref]
       properties:
         kind: {const: asset_opening}
+        receipt_id:
+          type: string
+          format: uuid
+          description: >-
+            Isi untuk pembelian aset. Salin amount ke cost dan accounting_date dari PurchaseReceipt.
+            Gunakan akun liabilitas normal kredit sebagai opening_account. Hanya satu pengajuan aktif
+            atau kartu disetujui per penerimaan. Pengembalian melepaskan penerimaan.
         request_key: {type: string, format: uuid}
         accounting_date: {type: string, format: date}
         code: {$ref: '#/components/schemas/Code'}
@@ -154,7 +193,7 @@ components:
         kind: {const: asset_depreciation}
         request_key: {type: string, format: uuid}
         accounting_date: {type: string, format: date, description: Salin next_due}
-        asset_id: {type: string, format: uuid, description: ID dokumen saldo awal}
+        asset_id: {type: string, format: uuid, description: ID kartu aset yang telah dibukukan}
         amount: {$ref: '#/components/schemas/Amount', description: Salin next_amount}
         evidence_ref: {$ref: '#/components/schemas/Reference'}
     Document:
@@ -162,6 +201,18 @@ components:
       required: [id, kind, code, name, version, status, amount, accounting_date, cost, residual, life_months, installment, mine, due, posted_count, evidence_ref, created_at, asset_account, opening_account, expense_account, accumulated_account]
       properties:
         id: {type: string, format: uuid}
+        receipt_id: {type: string, format: uuid, description: Asal penerimaan bagi kartu pembelian dan penyusutannya}
+        receipt_number: {type: string}
+        po_number: {type: string}
+        serial_number: {type: string}
+        location_code: {type: string}
+        supplier_code: {type: string}
+        equipment_id: {type: string, format: uuid}
+        equipment_available: {type: boolean, description: Kelayakan saat ini termasuk lokasi dan status batch}
+        equipment_status: {type: string, enum: [review, available, overdue, damaged, planned, working]}
+        equipment_location: {type: string, description: Lokasi operasional terkini dalam register IPSRS}
+        maintenance_due: {type: string, format: date}
+        calibration_due: {type: string, format: date}
         asset_id: {type: string, format: uuid}
         code: {$ref: '#/components/schemas/Code'}
         name: {type: string}

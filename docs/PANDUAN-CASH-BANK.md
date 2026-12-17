@@ -114,10 +114,16 @@ Biaya untuk grup refund, pajak dan selisih lain berada di luar alur ini. Lihat [
 
 Catat pembayaran dari **Akuntansi → Utang pemasok → Catat pembayaran** pada faktur yang disetujui. Untuk bank, siapkan mutasi keluar tanpa kaitan yang sudah disetujui. Pengajuan pembayaran menahan mutasi selama pemeriksaan. Pengembalian melepas mutasi, sedangkan persetujuan menetapkan kaitan ke sumber jurnal. Buka daftar rekonsiliasi bank atau rincian mutasi untuk menelusuri dokumen pemasok. Untuk kas, gunakan bukti kas keluar dan waktu pembayaran. Ikuti [panduan utang pemasok](PANDUAN-UTANG-PEMASOK.md).
 
+## Menelusuri pembayaran gaji
+
+Buka **Pembayaran gaji** untuk melihat rekap yang telah disahkan. Setelah jurnal beban dibukukan, pilih satu mutasi keluar setelah cutoff yang sudah diperiksa, belum terpakai dan nilainya tepat sebesar gaji bersih. Tanggal buku mutasi tidak boleh lebih awal dari akhir bulan gaji. Pengajuan menahan mutasi selama pemeriksaan sehingga tidak tersedia untuk membayar pemasok. Pengembalian melepas mutasi tersebut.
+
+Setelah disetujui, periksa kaitan di antrean rekonsiliasi dan aktivitas rekening. Angka **Gaji dibukukan** baru mengurangi saldo tertaut ketika jurnal pelunasan sudah dibukukan. Aplikasi mencatat bukti yang telah ada dan tidak mengirim instruksi transfer. Ikuti [latihan dua staf](PANDUAN-SDM-PAYROLL.md).
+
 ## Memeriksa saldo tertaut
 
 Buka **Pemeriksaan sumber kas** atau **Pemeriksaan sumber bank**. Saldo muncul bila COA aktif, sumber yang diperiksa sesuai dan cutoff yang disetujui telah berlaku. Perhitungan menggunakan seluruh halaman meski daftar difilter.
 
-Mulai dari saldo awal administratif, tambahkan penerimaan yang sudah dibukukan lalu kurangi refund yang sudah dibukukan, **Biaya diperhitungkan** dan **Pembayaran pemasok dibukukan**. Angka pembayaran pemasok disetujui mencakup dokumen yang masih menunggu pembukuan. Hanya kaitan aktif ke kas atau rekening tersebut dengan waktu sumber tepat pada atau sesudah cutoff yang dihitung. Entri yang dibalik, transaksi yang belum dibukukan dan penerapan deposit ke invoice tidak ditambahkan. Perubahan kaitan aktif dapat mengubah hasil.
+Mulai dari saldo awal administratif, tambahkan penerimaan yang sudah dibukukan lalu kurangi refund yang sudah dibukukan, **Biaya diperhitungkan**, **Pembayaran pemasok dibukukan** dan, untuk rekening bank, **Gaji dibukukan**. Angka pembayaran pemasok disetujui mencakup dokumen yang masih menunggu pembukuan. Hanya kaitan aktif ke kas atau rekening tersebut dengan waktu sumber tepat pada atau sesudah cutoff yang dihitung. Entri yang dibalik, transaksi yang belum dibukukan dan penerapan deposit ke invoice tidak ditambahkan. Perubahan kaitan aktif dapat mengubah hasil.
 
 Tinjau jumlah sumber yang belum tertaut dan cocokkan bukti rekening koran. Biaya penyedia untuk semua grup disetujui pada rekening itu ditampilkan terpisah tanpa filter tanggal. Biaya baru mengurangi saldo sekali jika jurnal biayanya serta seluruh penerimaan grup sudah dibukukan, belum dibalik, dan waktu sumbernya termasuk sejak cutoff. Waktu sumber biaya mengikuti persetujuan grup. Saldo tertaut tidak mencakup pengeluaran di luar alur ini dan tidak menggantikan saldo buku besar, kas fisik atau saldo bank.

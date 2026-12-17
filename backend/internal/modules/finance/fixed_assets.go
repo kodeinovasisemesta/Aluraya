@@ -17,7 +17,33 @@ import (
 	"gorm.io/gorm"
 )
 
+type assetPurchase struct {
+	ReceiptID      string `json:"receipt_id"`
+	ReceiptNumber  string `json:"receipt_number"`
+	PONumber       string `json:"po_number" gorm:"column:po_number"`
+	SupplierCode   string `json:"supplier_code"`
+	SupplierName   string `json:"supplier_name"`
+	ItemCode       string `json:"item_code"`
+	ItemName       string `json:"item_name"`
+	SerialNumber   string `json:"serial_number"`
+	LocationCode   string `json:"location_code"`
+	AccountingDate string `json:"accounting_date"`
+	Amount         string `json:"amount"`
+}
+
 type assetDocument struct {
+	EquipmentID        string     `json:"equipment_id,omitempty"`
+	EquipmentAvailable *bool      `json:"equipment_available,omitempty"`
+	EquipmentStatus    string     `json:"equipment_status,omitempty"`
+	EquipmentLocation  string     `json:"equipment_location,omitempty"`
+	MaintenanceDue     string     `json:"maintenance_due,omitempty"`
+	CalibrationDue     string     `json:"calibration_due,omitempty"`
+	ReceiptID          string     `json:"receipt_id,omitempty"`
+	ReceiptNumber      string     `json:"receipt_number,omitempty"`
+	PONumber           string     `json:"po_number,omitempty" gorm:"column:po_number"`
+	SupplierCode       string     `json:"supplier_code,omitempty"`
+	SerialNumber       string     `json:"serial_number,omitempty"`
+	LocationCode       string     `json:"location_code,omitempty"`
 	ID                 string     `json:"id"`
 	AssetID            string     `json:"asset_id,omitempty"`
 	Code               string     `json:"code"`
@@ -51,6 +77,8 @@ type assetDocument struct {
 }
 
 type assetSubmission struct {
+	// Omit empty fields from the digest to replay pre-purchase requests.
+	ReceiptID      string `json:"receipt_id,omitempty"`
 	RequestKey     string `json:"request_key"`
 	Kind           string `json:"kind"`
 	EvidenceRef    string `json:"evidence_ref"`
@@ -87,6 +115,10 @@ func (in *assetSubmission) normalize(now time.Time) error {
 	}
 	switch in.Kind {
 	case "asset_opening":
+		in.ReceiptID = strings.ToLower(in.ReceiptID)
+		if in.ReceiptID != "" && !finUUID.MatchString(in.ReceiptID) {
+			return invalid("Pilih penerimaan PO aset yang sah.")
+		}
 		in.Code = strings.TrimSpace(in.Code)
 		in.Name = strings.TrimSpace(in.Name)
 		if !accountCode.MatchString(in.Code) || !supplierText(in.Name, 2, 150) || in.AssetID != "" || in.Amount != "" || in.LifeMonths < 1 || in.LifeMonths > 600 {
@@ -95,7 +127,7 @@ func (in *assetSubmission) normalize(now time.Time) error {
 		cost, err := decimal.Parse(strings.TrimSpace(in.Cost))
 		residual, err2 := decimal.Parse(strings.TrimSpace(in.Residual))
 		if err != nil || err2 != nil || residual.Sign() < 0 || cost.Cmp(residual) <= 0 {
-			return invalid("Nilai sisa harus nol atau positif dan lebih kecil dari saldo awal aset.")
+			return invalid("Nilai sisa harus nol atau positif dan lebih kecil dari nilai aset.")
 		}
 		basis, _ := cost.Sub(residual)
 		minimum, _ := decimal.MustParse("0.0001").Mul(decimal.MustParse(strconv.Itoa(in.LifeMonths)))
@@ -105,14 +137,14 @@ func (in *assetSubmission) normalize(now time.Time) error {
 		in.Cost = cost.String()
 		in.Residual = residual.String()
 		if !distinctAccountCodes(in.AssetAccount, in.OpeningAccount, in.ExpenseAccount, in.AccumulatedAccount) {
-			return invalid("Pilih empat akun berbeda untuk aset, saldo awal, beban dan akumulasi penyusutan.")
+			return invalid("Pilih empat akun berbeda untuk aset, akun lawan, beban dan akumulasi penyusutan.")
 		}
 	case "asset_depreciation":
 		in.AssetID = strings.ToLower(in.AssetID)
 		amount, err := decimal.Parse(strings.TrimSpace(in.Amount))
-		if !finUUID.MatchString(in.AssetID) || err != nil || amount.Sign() <= 0 || in.Code != "" || in.Name != "" || in.Cost != "" || in.Residual != "" ||
+		if in.ReceiptID != "" || !finUUID.MatchString(in.AssetID) || err != nil || amount.Sign() <= 0 || in.Code != "" || in.Name != "" || in.Cost != "" || in.Residual != "" ||
 			in.LifeMonths != 0 || in.AssetAccount != "" || in.OpeningAccount != "" || in.ExpenseAccount != "" || in.AccumulatedAccount != "" {
-			return invalid("Gunakan aset dan nominal dari jadwal penyusutan tanpa mengubah data saldo awal.")
+			return invalid("Gunakan aset dan nominal dari jadwal penyusutan tanpa mengubah data perolehan.")
 		}
 		in.Amount = amount.String()
 	default:
@@ -123,22 +155,47 @@ func (in *assetSubmission) normalize(now time.Time) error {
 
 func assetRows(tx *gorm.DB, p identityapi.Principal) *gorm.DB {
 	return tx.Table("finance.fixed_asset_documents d").
-		Select(`d.id,d.asset_id,d.code,d.name,d.kind,d.status,d.version,d.cost,d.residual,d.amount,
+		Select(`r.receipt_id,r.receipt_number,r.po_number,r.supplier_code,coalesce(eq.serial_number,r.serial_number) AS serial_number,r.location_code,
+      eq.id AS equipment_id,eq.available AS equipment_available,eq.status AS equipment_status,eq.location_code AS equipment_location,
+      eq.maintenance_due::text AS maintenance_due,eq.calibration_due::text AS calibration_due,
+      d.id,d.asset_id,d.code,d.name,d.kind,d.status,d.version,d.cost,d.residual,d.amount,
       d.accounting_date::text AS accounting_date,d.life_months,d.installment,d.evidence_ref,d.review_ref,
       d.created_at,d.reviewed_at,d.created_by=? AS mine,a.code AS asset_account,o.code AS opening_account,
       ex.code AS expense_account,ac.code AS accumulated_account,s.id AS settlement_id,
       CASE WHEN e.id IS NOT NULL THEN 'posted' ELSE j.status END AS journal_status,
       x.posted_count,x.posted_amount,x.book_value,x.next_due::text AS next_due,x.next_amount,
       coalesce(x.next_due<=(now() AT TIME ZONE 'Asia/Jakarta')::date,false) AS due`, p.ID).
+		Joins("LEFT JOIN finance.fixed_asset_documents parent ON parent.facility_id=d.facility_id AND parent.id=d.asset_id").
+		Joins("LEFT JOIN supply.procurement_receipts r ON r.facility_id=d.facility_id AND r.receipt_id=coalesce(d.receipt_id,parent.receipt_id)").
 		Joins("JOIN finance.accounts a ON a.facility_id=d.facility_id AND a.id=d.asset_account_id").
 		Joins("JOIN finance.accounts o ON o.facility_id=d.facility_id AND o.id=d.opening_account_id").
 		Joins("JOIN finance.accounts ex ON ex.facility_id=d.facility_id AND ex.id=d.expense_account_id").
 		Joins("JOIN finance.accounts ac ON ac.facility_id=d.facility_id AND ac.id=d.accumulated_account_id").
+		Joins("LEFT JOIN supply.equipment_register eq ON eq.facility_id=d.facility_id AND eq.asset_id=coalesce(d.asset_id,d.id)").
 		Joins("LEFT JOIN finance.fixed_asset_schedule x ON x.facility_id=d.facility_id AND x.id=d.id").
 		Joins("LEFT JOIN finance.settlement_intents s ON s.facility_id=d.facility_id AND s.kind=d.kind AND s.source_id=d.id").
 		Joins("LEFT JOIN finance.native_ledger_entries e ON e.facility_id=d.facility_id AND e.source_kind='settlement' AND e.source_id=s.id").
 		Joins("LEFT JOIN finance.journals j ON j.facility_id=d.facility_id AND j.source_kind='settlement' AND j.source_id=s.id AND j.status NOT IN ('withdrawn','cancelled')").
 		Where("d.facility_id=?", p.FacilityID)
+}
+
+// Only unclaimed, serialized deliveries can become new cards. A returned
+// proposal releases its receipt for resubmission without erasing the audit.
+func availableAssetPurchases(tx *gorm.DB, facilityID, search, receiptID string) *gorm.DB {
+	q := tx.Table("supply.procurement_receipts r").
+		Select(`r.receipt_id,r.receipt_number,r.po_number,r.supplier_code,r.supplier_name,r.item_code,r.item_name,
+        r.serial_number,r.location_code,r.amount,(r.occurred_at AT TIME ZONE 'Asia/Jakarta')::date::text AS accounting_date`).
+		Where(`r.facility_id=? AND r.kind='asset' AND NOT EXISTS (
+        SELECT FROM finance.fixed_asset_documents d WHERE d.facility_id=r.facility_id
+          AND d.receipt_id=r.receipt_id AND d.status<>'returned')`, facilityID)
+	if search != "" {
+		q = q.Where(`strpos(lower(concat_ws(' ',r.po_number,r.receipt_number,r.item_code,r.item_name,r.serial_number,
+        r.supplier_code,r.supplier_name)),lower(?))>0`, search)
+	}
+	if receiptID != "" {
+		q = q.Where("r.receipt_id=?", receiptID)
+	}
+	return q.Order("r.occurred_at DESC,r.receipt_id")
 }
 
 func assetAudit(r *http.Request, tx *gorm.DB, p identityapi.Principal, action, id string) error {
@@ -158,14 +215,35 @@ func (s *Service) listFixedAssets(w http.ResponseWriter, r *http.Request) {
 		failure(w, invalid("Periksa pencarian kode atau nama aset."))
 		return
 	}
+	assetID := strings.ToLower(r.URL.Query().Get("asset_id"))
+	if assetID != "" && (!finUUID.MatchString(assetID) || r.URL.Query().Get("filter") == "purchases") {
+		failure(w, invalid("Periksa ID kartu aset."))
+		return
+	}
+	receiptID := strings.ToLower(r.URL.Query().Get("receipt_id"))
+	if receiptID != "" && !finUUID.MatchString(receiptID) {
+		failure(w, invalid("Periksa ID penerimaan PO."))
+		return
+	}
 	result := map[string]any{"limit": limit, "offset": offset}
 	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 		q := assetRows(tx, p)
-		if search != "" {
-			q = q.Where("(strpos(lower(d.code),lower(?))>0 OR strpos(lower(d.name),lower(?))>0)", search, search)
+		if assetID != "" {
+			q = q.Where("(d.id=? OR d.asset_id=?)", assetID, assetID)
 		}
-		switch filter := r.URL.Query().Get("filter"); filter {
+		if receiptID != "" {
+			q = q.Where("r.receipt_id=?", receiptID)
+		}
+		if search != "" {
+			q = q.Where("strpos(lower(concat_ws(' ',d.code,d.name,r.po_number,r.receipt_number,r.serial_number,r.supplier_code,eq.serial_number,eq.location_code)),lower(?))>0", search)
+		}
+		filter := r.URL.Query().Get("filter")
+		switch filter {
 		case "", "all":
+		case "purchases":
+			if e := supplierPage[assetPurchase](availableAssetPurchases(tx, p.FacilityID, search, receiptID), result, limit, offset); e != nil {
+				return e
+			}
 		case "register":
 			q = q.Where("d.kind='asset_opening' AND d.status<>'returned'")
 		case "due":
@@ -179,8 +257,10 @@ func (s *Service) listFixedAssets(w http.ResponseWriter, r *http.Request) {
 		default:
 			return invalid("Filter aset tidak dikenal.")
 		}
-		if e := supplierPage[assetDocument](q.Order("d.created_at DESC,d.id"), result, limit, offset); e != nil {
-			return e
+		if filter != "purchases" {
+			if e := supplierPage[assetDocument](q.Order("d.created_at DESC,d.id"), result, limit, offset); e != nil {
+				return e
+			}
 		}
 		var summary struct {
 			Count       int64  `json:"count"`
@@ -215,15 +295,15 @@ func (in assetSubmission) create(tx *gorm.DB, p identityapi.Principal, id, hash 
 	return tx.Exec(`INSERT INTO finance.fixed_asset_documents
     (id,facility_id,kind,status,version,code,name,accounting_date,cost,residual,life_months,installment,amount,
     asset_account_id,opening_account_id,expense_account_id,accumulated_account_id,
-    created_by,evidence_ref,request_key,request_hash)
+    created_by,evidence_ref,request_key,request_hash,receipt_id)
    VALUES(?,?,?,'submitted',1,?,?,?,?,?,?,0,?,
     (SELECT id FROM finance.accounts WHERE facility_id=? AND code=?),
     (SELECT id FROM finance.accounts WHERE facility_id=? AND code=?),
     (SELECT id FROM finance.accounts WHERE facility_id=? AND code=?),
-    (SELECT id FROM finance.accounts WHERE facility_id=? AND code=?),?,?,?,?)`,
+    (SELECT id FROM finance.accounts WHERE facility_id=? AND code=?),?,?,?,?,nullif(?,'')::uuid)`,
 		id, p.FacilityID, in.Kind, in.Code, in.Name, in.AccountingDate, in.Cost, in.Residual, in.LifeMonths, in.Cost,
 		p.FacilityID, in.AssetAccount, p.FacilityID, in.OpeningAccount, p.FacilityID, in.ExpenseAccount, p.FacilityID, in.AccumulatedAccount,
-		p.ID, in.EvidenceRef, in.RequestKey, hash).Error
+		p.ID, in.EvidenceRef, in.RequestKey, hash, in.ReceiptID).Error
 }
 
 func (in assetReview) decide(tx *gorm.DB, p identityapi.Principal, id, action, hash string) error {
@@ -265,6 +345,10 @@ func assetProblem(err error) error {
 			return conflict("Tetapkan Aluraya sebagai pemilik buku besar sebelum mengajukan aset.")
 		case "asset_schedule", "asset_month_once":
 			return conflict("Periksa jadwal, nominal dan jurnal sebelumnya. Muat ulang kartu aset.")
+		case "asset_receipt_once":
+			return conflict("Penerimaan sudah terhubung ke kartu aset. Periksa daftar aset.")
+		case "asset_receipt_match", "asset_receipt_fk":
+			return conflict("Periksa penerimaan aset, tanggal WIB dan nilai perolehan pada PO.")
 		case "asset_once":
 			return conflict("Kode aset sudah dipakai. Periksa kartu aset yang tersedia.")
 		}

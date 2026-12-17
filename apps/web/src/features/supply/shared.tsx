@@ -35,7 +35,7 @@ export function Select({ name, label, options, value, initial, onChange, require
 export function Confirmation({ children }: { children: ReactNode }) { return <Box as="label" display="flex" alignItems="start" gap="3" fontSize="12px" my="5"><input type="checkbox" required /><span>{children}</span></Box>; }
 export function Check({ name, children, checked = false }: { name: string; children: ReactNode; checked?: boolean }) { return <Box as="label" display="flex" alignItems="start" gap="3" fontSize="12px" mt="4"><input type="checkbox" name={name} defaultChecked={checked} /><span>{children}</span></Box>; }
 export function Pagination({ offset, count, loading, change }: { offset: number; count: number; loading: boolean; change: (offset: number) => void }) { return <HStack justify="space-between" mt="5"><Button size="sm" variant="outline" disabled={loading || offset === 0} onClick={() => change(Math.max(0, offset - 20))}>Sebelumnya</Button><Text fontSize="11px" color="fg.muted">Halaman {offset / 20 + 1}</Text><Button size="sm" variant="outline" disabled={loading || count < 20} onClick={() => change(offset + 20)}>Berikutnya</Button></HStack>; }
-export const statusLabels: Record<string, string> = { released: "Dirilis", blocked: "Kelayakan diblokir", quarantine: "Karantina", recalled: "Recall", active: "Aktif", consumed: "Dikonsumsi sumber", pending: "Menunggu review", approved: "Disetujui", opening: "Saldo awal", receipt: "Penerimaan", transfer_out: "Transfer keluar", transfer_in: "Transfer masuk", adjustment: "Penyesuaian", issue: "Pengeluaran sumber", return: "Retur karantina", expired: "Kedaluwarsa" };
+export const statusLabels: Record<string, string> = { released: "Dirilis", blocked: "Kelayakan diblokir", quarantine: "Karantina", recalled: "Recall", active: "Aktif", consumed: "Dikonsumsi sumber", pending: "Menunggu review", approved: "Disetujui", opening: "Saldo awal", receipt: "Penerimaan", transfer_out: "Transfer keluar", transfer_in: "Transfer masuk", destruction: "Pemusnahan", adjustment: "Penyesuaian", issue: "Pengeluaran sumber", return: "Retur karantina", expired: "Kedaluwarsa" };
 export function Status({ value }: { value: string }) { const warning = ["quarantine", "recalled", "pending", "expired", "blocked"].includes(value); return <Text as="span" fontSize="11px" borderRadius="full" px="2" py="1" display="inline-block" bg={warning ? "#FEF3E2" : "#ECF0F3"} color={warning ? "#B45309" : "brand.700"}>{statusLabels[value] ?? value}</Text>; }
 export function BaseHint() { return <Text fontSize="12px" color="fg.muted" my="4">Semua kuantitas memakai satuan dasar item, dengan titik untuk pecahan. Satuan dan faktor sumber ditampilkan untuk ditelaah; jumlah tidak dikonversi otomatis.</Text>; }
 export function FormButtons({ busy, label = "Simpan", cancel, disabled = false }: { busy: boolean; label?: string; cancel: () => void; disabled?: boolean }) { const setDirty = useContext(SupplyDirty); return <HStack gap="3" flexWrap="wrap"><Button type="submit" size="sm" colorPalette="brand" loading={busy} disabled={disabled}>{label}</Button><Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { cancel(); setDirty(false); }}>Batal</Button></HStack>; }
@@ -51,7 +51,7 @@ export function useList<T>(resource: string, filters = "") {
   }, [resource, offset, filters, revision]);
   return { items, offset, loading, error, reload, setOffset: (value: number) => { setLoading(true); setOffset(value); } };
 }
-export function useMutation(onSuccess: () => void) {
+export function useMutation(onSuccess?: () => void) {
   const session = useSession(), [busy, setBusy] = useState(false), [error, setError] = useState(""), [message, setMessage] = useState("");
   const activity = useContext(SupplyActivity);
   const previous = useRef<{ signature: string; key: string } | null>(null);
@@ -59,7 +59,7 @@ export function useMutation(onSuccess: () => void) {
     if (busy) return null;
     setBusy(true); activity(true); setError(""); setMessage("");
     try { const signature = JSON.stringify({ path, method, body }); if (!previous.current || previous.current.signature !== signature) previous.current = { signature, key: crypto.randomUUID() };
-      const result = await apiRequest<T>(`supply/${path}`, { method, body: JSON.stringify({ ...body, idempotency_key: previous.current.key }) }, session.csrf_token); previous.current = null; setMessage(message); onSuccess(); return result;
+      const result = await apiRequest<T>(`supply/${path}`, { method, body: JSON.stringify({ ...body, idempotency_key: previous.current.key }) }, session.csrf_token); previous.current = null; setMessage(message); onSuccess?.(); return result;
     } catch (error) { setError(messageOf(error)); return null; } finally { setBusy(false); activity(false); }
   }
   return { run, busy, error, message, setError, clear: () => { setError(""); setMessage(""); } };

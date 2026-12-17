@@ -107,3 +107,44 @@ test("finance proxy allows only known report and book actions", () => {
     assert.equal(allowed(path),false,path);
   }
 });
+
+test("IPSRS and scheduling alerts follow operator permissions and local route filters", () => {
+  const rows = [task("equipment_review"), task("equipment_due", { count: 2 }), task("equipment_damaged"), task("equipment_blocked")];
+  const links = (...grants) => feed(rows, ...grants).items.map(row => row.href);
+  const read = ["supply.read", "supply.equipment.read"];
+  assert.deepEqual(links("supply.read", "frontdesk.read"), []);
+  assert.deepEqual(links("supply.equipment.read", "supply.equipment.review"), []);
+  assert.deepEqual(links(...read, "supply.equipment.review"), [`/supply?tab=equipment&equipment=${id}`]);
+  assert.deepEqual(links(...read, "supply.equipment.write"), ["/supply?tab=equipment&filter=due", `/supply?tab=equipment&equipment=${id}`]);
+  assert.deepEqual(links("frontdesk.read", "frontdesk.schedule.write"), ["/frontdesk/schedules?equipment=blocked"]);
+  assert.equal(permittedPath(["frontdesk","schedule-equipment"]),true);
+  assert.equal(permittedPath(["frontdesk","schedule-equipment",id]),false);
+});
+
+test("warehouse custody, stock reviews and valuation tasks stay with the authorized team", () => {
+  const rows=["transfer_dispatch","transfer_receive","stock_count_enter","stock_count_review","stock_disposal_review",
+    "stock_reorder","stock_cost_prepare","stock_cost_review"].map(key=>task(key));
+  const links=(...grants)=>feed(rows,...grants).items.map(row=>row.href);
+  assert.deepEqual(links("supply.read","supply.equipment.review"),[]);
+  assert.deepEqual(links("supply.read","supply.write"),[
+    `/supply?tab=transfers&transfer=${id}`, `/supply?tab=counts&count=${id}`, `/supply?tab=reorder&rule=${id}`]);
+  assert.deepEqual(links("supply.read","supply.review"),[
+    `/supply?tab=transfers&transfer=${id}`, `/supply?tab=counts&count=${id}`, `/supply?tab=disposals&disposal=${id}`]);
+  for(const grant of ["finance.write","finance.review"]) {
+    assert.deepEqual(links("finance.read",grant),[`/revenue/accounting?tab=inventory-valuations&movement=${id}`]);
+  }
+  assert.equal(feed([task("stock_reorder",{count:3})],"supply.read","supply.write").items[0].href,"/supply?tab=reorder&filter=low");
+  assert.equal(permittedPath(["supply","reorder-rules"]),true);
+  assert.equal(permittedPath(["supply","reorder-rules",id]),false);
+});
+
+test("Attendance and payroll notifications keep salary details in People and bank actions in Finance", () => {
+  const rows = ["attendance_enter","attendance_review","payroll_revise","payroll_review","payroll_finance_prepare","payroll_finance_review"].map(key => task(key));
+  const links = (...grants) => feed(rows, ...grants).items.map(row => row.href);
+  assert.deepEqual(links("people.read","people.review","finance.read"), []);
+  for (const action of ["write", "review"]) {
+    assert.deepEqual(links("people.attendance.read", "people.attendance."+action), [`/people/attendance?shift=${id}`]);
+    assert.deepEqual(links("people.attendance.read", "people.payroll.read", "people.payroll."+action), [`/people/payroll?run=${id}`]);
+    assert.deepEqual(links("finance.read", "finance."+action), [`/revenue/accounting?tab=payroll&run=${id}`]);
+  }
+});

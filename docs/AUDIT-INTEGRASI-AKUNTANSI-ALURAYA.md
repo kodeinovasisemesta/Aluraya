@@ -1,6 +1,6 @@
 # Hasil implementasi audit integrasi akuntansi Aluraya
 
-15 Desember 2026 · Cabang `staging` · Perubahan sejak `8393543` · Migrasi 87–99
+17 Desember 2026 · Cabang `staging` · Migrasi 87–117
 
 ## Apa yang berubah bagi petugas
 
@@ -12,15 +12,17 @@
 | Jurnal → buku besar | Baris diambil dari biaya, penerimaan atau koreksi. Petugas independen membukukan jurnal yang disetujui dan dapat melaksanakan usulan pembalikan yang sudah disetujui. | Khusus pemilik buku besar Aluraya. Persetujuan tidak mengirim data ke ERP. |
 | Transfer penjamin → Billing | Satu mutasi masuk dapat dialokasikan ke 2–50 invoice. Pemeriksa lain menyetujui seluruh pengajuan atau menolaknya. Setiap alokasi yang disetujui mendapat kuitansi dan sumber jurnal. | Nominal mutasi harus terbagi seluruhnya. Tagihan per invoice boleh dibayar sebagian. Pengajuan yang dikonfirmasi tidak dapat dibatalkan di kasir. |
 | Biaya penyedia → buku besar | Setiap grup penerimaan digital yang disetujui dan berbiaya menghasilkan satu sumber jurnal. Saldo tertaut memperhitungkan biaya setelah biaya dan semua penerimaan grup dibukukan. | Pembalikan mengeluarkan biaya dari perhitungan. Saldo tertaut dihitung dari transaksi tercatat dan dapat berbeda dari rekening koran. |
+| SDM → Payroll → Kas & bank → Buku besar | Pengesahan payroll meneruskan total per fasilitas. Jurnal beban mendahului pencocokan satu mutasi debit senilai neto. Pembayaran terhubung ke rekonsiliasi, arus kas dan tutup buku. | [Uji dua staf](PANDUAN-SDM-PAYROLL.md) memakai rekap jasa manual, tanpa transfer dana atau pelunasan potongan. |
+| Gudang → Valuasi → Buku besar | Persetujuan selisih opname dan pemusnahan terhubung ke mutasi sumber dan valuasi. Transfer internal dan selisih nol tidak menghasilkan jurnal. | Cocokkan bukti, akun selisih atau kerugian dan persetujuan jurnal. [Latihan gudang](PANDUAN-GUDANG-ANTARUNIT.md) menguji empat jurnal termasuk penerimaan. |
 | Persediaan → Finance | Pemakaian obat stok unit diperiksa berdasarkan jumlah neto setelah retur. Pengaju dan pemeriksa terpisah. | Kasus yang perlu ditagih masih harus diperiksa Billing. Persetujuan klasifikasi tidak mengubah beban unit. |
 | Supply, Farmasi dan Care → Buku besar | **Valuasi persediaan** menghitung HPP, beban unit dan retur, lalu membandingkan nilai yang disetujui dengan sumber persediaan yang sudah dibukukan. | Rata-rata bergerak per batch perlu divalidasi Finance RS. Koreksi nilai penerimaan memerlukan dua petugas dan hanya tersedia sebelum faktur atau valuasi lanjutan. |
-| Penerimaan → Utang pemasok | Satu faktur dapat menampung 1–50 penerimaan dengan akun penampung yang sama. Petugas dapat meninjau nominal, jatuh tempo dan selisih terhadap buku besar. | Kode pemasok diisi dari bukti. Verifikasi pemasok dan PO dilakukan petugas. Satu penerimaan harus masuk secara utuh. |
+| Penerimaan → Utang pemasok | Satu faktur dapat menampung 1–50 penerimaan dengan akun penampung yang sama. Petugas dapat meninjau nominal, jatuh tempo dan selisih terhadap buku besar. | Penerimaan PO memakai pemasok dan harga dari pesanan. Penerimaan tanpa PO tetap diverifikasi manual dan dipisahkan. Satu penerimaan harus masuk secara utuh. |
 | Utang pemasok → Kas & Bank | Alur pembayaran mendukung pelunasan dan cicilan. Sumber kas atau mutasi keluar bank terkait dapat ditelusuri hingga jurnal. Saldo tertaut berkurang setelah pembukuan. | Pencatatan berdasarkan bukti, tanpa transfer dana eksternal. Satu pembayaran untuk satu faktur. Pembatalan setelah disetujui belum tersedia. |
 | Laporan | **Neraca saldo** menampilkan saldo awal, mutasi, saldo akhir, hasil periode dan posisi keuangan sebelum tutup buku. **Umur piutang** memakai sisa invoice terbit per pihak. | Tanggal dan sumber kedua laporan berbeda. Rekonsiliasi sebelum menggunakan angka. |
 
 ## Urutan pengujian
 
-1. Gunakan database uji dengan migrasi sampai versi 99. Periksa mapping lama di **Mapping akun** dan **Mapping kas**, termasuk akun piutang, pendapatan, kas, bank, kewajiban deposit dan diskon. Selesaikan perbaikan melalui revisi yang ditelaah sebelum menerima transaksi baru.
+1. Gunakan database uji dengan migrasi sampai versi 108. Periksa mapping lama di **Mapping akun** dan **Mapping kas**, termasuk akun piutang, pendapatan, kas, bank, kewajiban deposit dan diskon. Selesaikan perbaikan melalui revisi yang ditelaah sebelum menerima transaksi baru.
 2. Siapkan akun berbeda pada satu fasilitas untuk `finance_maker`, `finance_reviewer` dan `finance_poster`. Aktifkan MFA masing-masing. Migrasi tidak membuat kredensial atau memberi admin hak pembukuan. Lihat [panduan akses](PANDUAN-ROLE-FINANCE.md).
 3. Pembuat menyiapkan **Pemilik buku besar** dengan pilihan Aluraya native dan **Periode akuntansi**. Pemeriksa menyetujui keduanya. Setelah pembukuan pertama, keputusan pemilik terikat.
 4. Uji kasus IGD dengan penjamin, lanjutkan ke rawat inap, lalu pindahkan kelas. Lengkapi tarif tindakan terdahulu dan cocokkan kelas, waktu layanan dan porsi pembayaran di Billing. Ulangi dengan pasien umum serta penjamin yang belum dikonfirmasi. Periksa [SOP pelayanan](SOP-ALUR-PELAYANAN-ALURAYA.md).
@@ -43,7 +45,11 @@
 - Transfer langsung menggunakan bukti yang diperiksa manual. Sisa mutasi yang belum teralokasi ditampilkan saat pratinjau dan menghalangi pengajuan. Koreksi setelah konfirmasi yang sekaligus memulihkan piutang dan menyesuaikan klaim belum tersedia. Pembalikan jurnal sendiri hanya mengubah buku besar.
 - Migrasi 96–97 mengurutkan mutasi lama tanpa mengisi harga. Persetujuan bernilai positif menghasilkan satu sumber per mutasi. Periksa bukti, akun dan potensi duplikasi jurnal lama sebelum menyetujui. Persetujuan tidak langsung membukukan jurnal. Pembalikan manual sumber persediaan diblokir.
 - Migrasi 98–99 menambahkan koreksi harga penerimaan, faktur dan pembayaran pemasok beserta sumber jurnal. Tidak ada utang otomatis dari data lama. Koreksi harga hanya mencakup penerimaan yang belum dipakai oleh faktur aktif atau valuasi berikutnya yang diajukan atau disetujui. Periksa harga lama, nota pendukung dan kemungkinan duplikasi sebelum mengajukan.
-- Pekerjaan lanjutan meliputi master pemasok dan pencocokan PO, nota kredit, pembatalan terkontrol, koreksi harga setelah pengeluaran, aset dan penyusutan, payroll, arus kas lengkap, penutupan dan pembukaan kembali periode serta pengiriman jurnal ke ERP.
+- Migrasi 100–101 menyediakan penyusutan dan penutupan periode. Migrasi 102–105 menyambungkan [PO, penerimaan dan aset](PANDUAN-PENGADAAN.md) dengan faktur dan pembayaran. Pengujian `make test-procurement` memeriksa penyelesaian saldo penampung pembelian dan utang dengan lima jurnal.
+- Migrasi 106–108 menghubungkan [pagu pengadaan dan retur](PANDUAN-ANGGARAN-DAN-RETUR.md) dengan penawaran, PO, persediaan, utang dan buku besar. Uji pembelian senilai 90 dan retur 22,50 menghasilkan kas keluar 67,50 dengan saldo utang serta penampung nol. Nota kredit dicatat terpisah dari pembayaran.
+- Pekerjaan lanjutan meliputi retur aset, refund pemasok atas faktur lunas, koreksi harga setelah pengeluaran, pemisahan aktivitas arus kas faktur campuran, pembagian jasa otomatis, koreksi penggajian final, penyetoran potongan dan pengiriman jurnal ke ERP.
+
+- Migrasi 115–117 menambahkan dua sumber jurnal gaji. Uji ulang permintaan menghasilkan satu jurnal beban Rp1.835.000 dan satu jurnal pembayaran Rp1.815.000. Saldo utang gaji kembali nol dan utang potongan Rp20.000 tetap terbuka.
 
 ## Verifikasi lokal
 

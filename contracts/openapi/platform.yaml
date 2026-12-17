@@ -84,7 +84,7 @@ paths:
                       properties:
                         key:
                           type: string
-                          enum: [check_in, queue, assessment, consultation, lab_order, lab_case, radiology_order, radiology_case, lab_result, radiology_result, prescription, dispensing_case, missing_tariff, unbilled, invoice_draft, payment_due, journal_prepare, journal_review, journal_post, book_review, asset_review, supplier_review, depreciation_due]
+                          enum: [check_in, queue, assessment, consultation, lab_order, lab_case, radiology_order, radiology_case, lab_result, radiology_result, prescription, dispensing_case, missing_tariff, unbilled, invoice_draft, payment_due, journal_prepare, journal_review, journal_post, book_review, asset_review, supplier_review, depreciation_due, equipment_blocked, equipment_due, equipment_damaged, equipment_review, transfer_dispatch, transfer_receive, stock_count_enter, stock_count_review, stock_disposal_review, stock_reorder, stock_cost_prepare, stock_cost_review, attendance_enter, attendance_review, payroll_revise, payroll_review, payroll_finance_prepare, payroll_finance_review]
                         count: { type: integer, minimum: 1 }
                         updated_at: { type: string, format: date-time }
                         target_id: { type: string, format: uuid }

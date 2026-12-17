@@ -43,13 +43,15 @@ paths:
                   position:
                     type: object
                     nullable: true
-                    description: Kosong hingga cutoff berlaku, COA aktif dan semua sumber dalam cakupan sesuai. Saldo tertaut menambahkan penerimaan dan mengurangi refund, biaya serta pembayaran pemasok yang sudah diperhitungkan.
+                    description: Kosong hingga cutoff berlaku, COA aktif dan semua sumber dalam cakupan sesuai. Saldo tertaut menambahkan penerimaan dan mengurangi refund, biaya, gaji serta pembayaran pemasok yang sudah diperhitungkan.
                     properties:
                       opening: {type: string}
                       receipts: {type: string}
                       refunds: {type: string}
                       linked_balance: {type: string}
                       approved_fees: {type: string, description: Seluruh biaya grup disetujui}
+                      approved_payroll_payments: {type: string, description: Gaji neto disetujui yang tertaut ke bank sejak cutoff}
+                      applied_payroll_payments: {type: string, description: Gaji neto yang sudah dibukukan sejak cutoff}
                       approved_supplier_payments: {type: string, description: Total pembayaran pemasok disetujui yang tertaut ke kas atau bank ini sejak cutoff}
                       applied_supplier_payments: {type: string, description: Bagian dari pembayaran pemasok disetujui sejak cutoff yang sudah dibukukan dan belum dibalik}
                       applied_fees: {type: string, description: Biaya yang dibukukan bersama seluruh penerimaan terkait sejak cutoff dan belum dibalik}

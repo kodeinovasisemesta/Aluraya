@@ -1,0 +1,299 @@
+openapi: 3.1.0
+info:
+  title: Aluraya People · Roster, presensi dan lembur
+  version: 1.0.0
+  description: >-
+    SOP-16. Semua operasi memerlukan sesi MFA dengan people.attendance.read.
+    Fasilitas berasal dari sesi. Perubahan memerlukan Origin tepercaya, token
+    CSRF, kunci idempotensi per akun dan fasilitas, alasan serta referensi bukti.
+    Respons bersifat private, no-store. Satu shift dihitung pada bulan tanggal
+    mulai menurut WIB, termasuk seluruh lembur yang disetujui. Jam shift dan
+    presensi menggunakan tanggal dan zona waktu RFC3339 dengan ketelitian menit.
+    Periode payroll terkunci menolak shift baru, presensi, koreksi dan keputusan.
+    Selesaikan semua presensi terbuka sebelum menonaktifkan penugasan rutin.
+servers: [{url: /api/v1/people}]
+security: [{session: []}]
+paths:
+  /attendance-assignments:
+    get:
+      operationId: listAttendanceAssignments
+      summary: Cari penugasan staf dengan unit dan staf aktif
+      description: >-
+        Tanggal berlaku ditampilkan untuk pencatatan historis. Seluruh jadwal
+        dan jam kerja aktual harus tercakup saat pengajuan dan persetujuan.
+      parameters:
+        - {$ref: '#/components/parameters/Search'}
+        - {$ref: '#/components/parameters/FilterID'}
+        - {$ref: '#/components/parameters/Staff'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Penugasan pada fasilitas aktif
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Assignment'}}
+        default: {$ref: '#/components/responses/Error'}
+  /shifts:
+    get:
+      operationId: listStaffShifts
+      summary: Tampilkan versi terbaru setiap shift dan status penguncian payroll
+      parameters:
+        - {$ref: '#/components/parameters/Search'}
+        - {$ref: '#/components/parameters/FilterID'}
+        - {$ref: '#/components/parameters/Staff'}
+        - name: month
+          in: query
+          description: Bulan mulai shift di Asia/Jakarta
+          schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
+        - name: status
+          in: query
+          schema: {type: string, enum: [all, requested, published, pending, approved, rejected], default: all}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Jadwal terbaru terlebih dahulu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Shift'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: requestStaffShift
+      summary: Ajukan jadwal dengan people.attendance.write
+      description: >-
+        Shift maksimal 24 jam. Benturan untuk staf yang sama diperiksa lintas
+        unit, termasuk jam lembur, usulan dan jam lama yang sedang dikoreksi.
+        Dua interval berurutan boleh berbagi waktu akhir dan awal.
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Request'}
+      responses: &mutationResponses
+        '201': {$ref: '#/components/responses/Saved'}
+        '200': {$ref: '#/components/responses/Replay'}
+        default: {$ref: '#/components/responses/Error'}
+  /shifts/{id}/record:
+    post:
+      operationId: recordStaffAttendance
+      summary: Ajukan presensi atau koreksi dengan people.attendance.write
+      description: >-
+        Versi published atau approved menjadi pending sampai keputusan.
+        Presensi hadir harus beririsan dengan jadwal, paling lama 24 jam dan
+        berakhir paling lambat saat ini. Hanya irisan menjadi menit reguler.
+        Sisanya menjadi usulan lembur. Izin atau cuti dan tidak hadir tidak
+        menambah menit. Ketidakhadiran dicatat setelah shift berakhir.
+      parameters: &actionParameters
+        - {$ref: '#/components/parameters/ShiftID'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Record'}
+      responses: *mutationResponses
+  /shifts/{id}/approve:
+    post:
+      operationId: approveStaffShiftOrAttendance
+      summary: Terbitkan shift atau sahkan presensi dengan people.attendance.review
+      description: >-
+        Pemeriksa berbeda dari pengaju dan staf yang bersangkutan. Status
+        requested menjadi published. Presensi pending menjadi approved dan
+        dapat dipakai untuk payroll. Publikasi ini tidak membuka jadwal klinis.
+      parameters: *actionParameters
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses: *mutationResponses
+  /shifts/{id}/reject:
+    post:
+      operationId: rejectStaffShiftOrAttendance
+      summary: Tolak jadwal atau usulan presensi dengan people.attendance.review
+      description: >-
+        Pemeriksa berbeda dari pengaju dan staf yang bersangkutan. Penolakan
+        jadwal menghasilkan rejected. Penolakan presensi awal mengembalikan
+        published. Penolakan koreksi memulihkan approved beserta nilai terakhir
+        yang disetujui. Seluruh usulan dan keputusan tersimpan di riwayat.
+      parameters: *actionParameters
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses: *mutationResponses
+  /shifts/{id}/history:
+    get:
+      operationId: listStaffShiftHistory
+      summary: Riwayat usulan dan keputusan per versi, terbaru dahulu
+      parameters:
+        - {$ref: '#/components/parameters/ShiftID'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Bukti setiap versi termasuk nilai sebelum dan sesudah koreksi
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Event'}}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: aluraya_session}
+  parameters:
+    CSRF: {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+    ShiftID: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    FilterID: {name: id, in: query, schema: {type: string, format: uuid}}
+    Staff: {name: staff_id, in: query, schema: {type: string, format: uuid}}
+    Search: {name: q, in: query, description: Kode pegawai atau nama staf atau unit, schema: {type: string, maxLength: 120}}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    Offset: {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+  requestBodies:
+    Decision:
+      required: true
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: '#/components/schemas/Versioned'}]
+            unevaluatedProperties: false
+  responses:
+    Saved:
+      description: Versi baru disimpan
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Result'}
+    Replay:
+      description: Pengulangan identik mengembalikan versi awal tanpa menambah versi
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Result'}
+    Error:
+      description: >-
+        Sesi tidak valid, izin kurang, sumber di luar fasilitas, masukan salah
+        atau perubahan yang bertentangan. Periksa status 409 sebelum mengulang.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+  schemas:
+    Page:
+      type: object
+      required: [items, limit, offset]
+      properties:
+        items: {type: array}
+        limit: {type: integer}
+        offset: {type: integer}
+    Proof:
+      type: object
+      required: [reason, evidence_ref, idempotency_key]
+      properties:
+        reason: {type: string, minLength: 10, maxLength: 200}
+        evidence_ref: {type: string, minLength: 10, maxLength: 200}
+        idempotency_key: {type: string, minLength: 8, maxLength: 128}
+    Versioned:
+      allOf:
+        - {$ref: '#/components/schemas/Proof'}
+        - type: object
+          required: [version]
+          properties:
+            version: {type: integer, minimum: 1}
+    Request:
+      allOf:
+        - {$ref: '#/components/schemas/Proof'}
+        - type: object
+          required: [assignment_id, starts_at, ends_at]
+          properties:
+            assignment_id: {type: string, format: uuid}
+            starts_at: {type: string, format: date-time}
+            ends_at: {type: string, format: date-time}
+            version: {type: integer, const: 0}
+      unevaluatedProperties: false
+    Record:
+      allOf:
+        - {$ref: '#/components/schemas/Versioned'}
+        - type: object
+          required: [attendance_status]
+          oneOf:
+            - required: [clock_in, clock_out]
+              properties:
+                attendance_status: {const: present}
+                clock_in: {type: string, format: date-time}
+                clock_out: {type: string, format: date-time}
+            - properties:
+                attendance_status: {enum: [leave, absent]}
+                clock_in: {type: 'null'}
+                clock_out: {type: 'null'}
+      unevaluatedProperties: false
+    Staff:
+      type: object
+      required: [staff_id, employee_code, staff_name, assignment_id, unit_id, unit_name]
+      properties:
+        staff_id: {type: string, format: uuid}
+        employee_code: {type: string}
+        staff_name: {type: string}
+        assignment_id: {type: string, format: uuid}
+        unit_id: {type: string, format: uuid}
+        unit_name: {type: string}
+    Assignment:
+      allOf:
+        - {$ref: '#/components/schemas/Staff'}
+        - type: object
+          required: [effective_from, effective_until]
+          properties:
+            effective_from: {type: string, format: date-time}
+            effective_until: {type: [string, 'null'], format: date-time}
+    Event:
+      type: object
+      required: [version, actor_id, action, status, attendance_status, clock_in, clock_out, paid_minutes, overtime_minutes, reason, evidence_ref, created_at]
+      properties:
+        version: {type: integer, minimum: 1}
+        actor_id: {type: string, format: uuid}
+        action: {type: string, enum: [request, approve, reject, record]}
+        status: {type: string, enum: [requested, published, pending, approved, rejected]}
+        attendance_status: {type: string, enum: [pending, present, leave, absent]}
+        clock_in: {type: [string, 'null'], format: date-time}
+        clock_out: {type: [string, 'null'], format: date-time}
+        paid_minutes: {type: integer, minimum: 0, maximum: 1440}
+        overtime_minutes: {type: integer, minimum: 0, maximum: 1440}
+        reason: {type: string}
+        evidence_ref: {type: string}
+        created_at: {type: string, format: date-time}
+    Shift:
+      allOf:
+        - {$ref: '#/components/schemas/Staff'}
+        - {$ref: '#/components/schemas/Event'}
+        - type: object
+          required: [id, starts_at, ends_at, created_by, locked, can_review, can_record]
+          properties:
+            id: {type: string, format: uuid}
+            starts_at: {type: string, format: date-time}
+            ends_at: {type: string, format: date-time}
+            created_by: {type: string, format: uuid}
+            submitted_by: {type: string, format: uuid}
+            locked: {type: boolean}
+            can_review: {type: boolean}
+            can_record: {type: boolean}
+    Result:
+      type: object
+      required: [item, replayed]
+      properties:
+        item: {$ref: '#/components/schemas/Shift'}
+        replayed: {type: boolean}

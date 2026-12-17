@@ -13,29 +13,42 @@ import (
 
 // Reconstruct the approvals known at the selected WIB cutoff. In particular,
 // a backdated payment approved tomorrow will not rewrite today's liabilities.
-// Submitted payments reserve funds but never reduce the outstanding amount.
+// Each return is reserved until rejection or credit approval. Never count
+// a submitted credit twice or include a noncash credit in paid totals.
 const supplierAgingSQL = `WITH params AS (
   SELECT ?::uuid AS facility_id,?::date AS as_of,lower(?::text) AS supplier
  ), scope AS (
   SELECT *, (as_of+1)::timestamp AT TIME ZONE 'Asia/Jakarta' AS cutoff FROM params
  ), documents AS (
-  SELECT d.*,s.as_of,s.cutoff
+  SELECT d.id,d.reference,d.supplier_code,d.supplier_name,d.invoice_date,d.due_date,s.as_of,s.cutoff,
+    d.reviewed_at,d.amount,d.status,d.kind,d.invoice_id
   FROM finance.supplier_documents d JOIN scope s ON s.facility_id=d.facility_id
-  WHERE d.kind IN ('supplier_invoice','supplier_payment') AND d.created_at<s.cutoff
+  WHERE d.kind IN ('supplier_invoice','supplier_payment','supplier_credit') AND d.created_at<s.cutoff
     AND (s.supplier='' OR lower(d.supplier_code)=s.supplier)
+  UNION ALL
+  SELECT r.id,r.reference,d.supplier_code,d.supplier_name,d.invoice_date,d.due_date,s.as_of,s.cutoff,
+    NULL::timestamptz,r.amount,'submitted','purchase_return',r.invoice_id
+  FROM supply.purchase_returns r JOIN scope s ON s.facility_id=r.facility_id
+  JOIN finance.supplier_documents d ON d.facility_id=r.facility_id AND d.id=r.invoice_id
+  WHERE r.created_at<s.cutoff AND (r.status<>'returned' OR r.reviewed_at>=s.cutoff)
+    AND (s.supplier='' OR lower(d.supplier_code)=s.supplier)
+    AND NOT EXISTS (SELECT FROM finance.supplier_documents c WHERE c.facility_id=r.facility_id
+      AND c.return_id=r.id AND c.status='approved' AND c.reviewed_at<s.cutoff)
  )` + supplierAgingRollup
 
 const supplierAgingRollup = `,
  payments AS (
     SELECT invoice_id,
-      coalesce(sum(amount) FILTER (WHERE status='approved' AND reviewed_at<cutoff),0.0000) AS paid,
-      coalesce(sum(amount) FILTER (WHERE status='submitted' OR reviewed_at>=cutoff),0.0000) AS reserved
-    FROM documents WHERE kind='supplier_payment'
+      coalesce(sum(amount) FILTER (WHERE kind='supplier_payment' AND status='approved' AND reviewed_at<cutoff),0.0000) AS paid,
+      coalesce(sum(amount) FILTER (WHERE kind='supplier_credit' AND status='approved' AND reviewed_at<cutoff),0.0000) AS credited,
+      coalesce(sum(amount) FILTER (WHERE kind<>'supplier_credit' AND (status='submitted' OR reviewed_at>=cutoff)),0.0000) AS reserved
+    FROM documents WHERE kind IN ('supplier_payment','supplier_credit','purchase_return')
     GROUP BY invoice_id
  ), balances AS (
    SELECT d.id,d.reference,d.supplier_code,d.supplier_name,d.invoice_date,d.due_date,
      d.as_of-d.due_date AS days, d.amount, coalesce(p.paid,0.0000) AS paid,
-     coalesce(p.reserved,0.0000) AS reserved, d.amount-coalesce(p.paid,0.0000) AS outstanding
+     coalesce(p.credited,0.0000) AS credited,coalesce(p.reserved,0.0000) AS reserved,
+     d.amount-coalesce(p.paid,0.0000)-coalesce(p.credited,0.0000) AS outstanding
    FROM documents d LEFT JOIN payments p ON p.invoice_id=d.id
    WHERE d.kind='supplier_invoice' AND d.status='approved' AND d.reviewed_at<d.cutoff
  ), unpaid AS (
@@ -52,7 +65,7 @@ const supplierAgingRollup = `,
     LEFT JOIN groups g ON g.bucket=b.bucket
  ), page_rows AS (
     SELECT id,reference,supplier_code,supplier_name,invoice_date,due_date,greatest(days,0) AS overdue_days,bucket,
-       amount::text,paid::text,reserved::text,outstanding::text
+       amount::text,paid::text,credited::text,reserved::text,outstanding::text
     FROM unpaid ORDER BY due_date,lower(supplier_code),id LIMIT ? OFFSET ?
  )
  SELECT transaction_timestamp() AS checked_at,

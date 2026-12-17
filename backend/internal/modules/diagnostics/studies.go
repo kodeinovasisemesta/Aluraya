@@ -10,6 +10,8 @@ import (
 )
 
 type ScheduleInput struct {
+	EquipmentID  string `json:"equipment_id,omitempty"`
+	StudyVersion int64  `json:"study_version,omitempty"`
 	ContextInput
 	IdempotencyKey string    `json:"idempotency_key"`
 	Version        int64     `json:"version"`
@@ -51,21 +53,52 @@ func (s *Service) schedule(ctx context.Context, tx *gorm.DB, p identityapi.Princ
 	if e = checkVersion(c.Version, in.Version); e != nil {
 		return nil, e
 	}
-	if c.Kind != "radiology" || c.Status != "accepted" || c.Blocked || !text(in.Modality, 1, 64) || in.StartsAt.IsZero() || !in.EndsAt.After(in.StartsAt) || in.EndsAt.Sub(in.StartsAt) > 24*time.Hour {
-		return nil, invalid("Jadwal radiologi, modality dan interval maksimum24jam wajib valid.")
+	in.Modality = strings.TrimSpace(in.Modality)
+	if c.Kind != "radiology" || c.Status != "accepted" || c.Blocked || in.StartsAt.IsZero() || !in.EndsAt.After(in.StartsAt) || in.EndsAt.Sub(in.StartsAt) > 24*time.Hour {
+		return nil, invalid("Periksa kasus radiologi dan interval jadwal hingga 24 jam.")
+	}
+	if in.EquipmentID == "" && !text(in.Modality, 1, 64) || in.EquipmentID != "" && !uuidRE.MatchString(in.EquipmentID) {
+		return nil, invalid("Pilih alat radiologi atau isi modalitas bila register belum tersedia.")
 	}
 	if e = verifyEvidence(in.Reason, in.EvidenceRef); e != nil {
 		return nil, e
 	}
-	var n int64
-	if e = tx.Table("diagnostics.studies AS s").Joins("JOIN diagnostics.cases c ON c.id=s.case_id AND c.facility_id=s.facility_id").Where("s.facility_id=? AND lower(s.modality)=lower(?) AND c.status<>'cancelled' AND s.starts_at<? AND s.ends_at>?", p.FacilityID, in.Modality, in.EndsAt, in.StartsAt).Count(&n).Error; e != nil {
+	var v Study
+	action := "study_scheduled"
+	e = tx.Where("facility_id=? AND case_id=?", p.FacilityID, c.ID).Take(&v).Error
+	switch {
+	case notFound(e):
+		if in.StudyVersion != 0 {
+			return nil, conflict("Jadwal yang diubah tidak ditemukan.")
+		}
+		v = Study{ID: newID(), FacilityID: p.FacilityID, CaseID: c.ID, Status: "scheduled", Version: 1, CreatedBy: p.ID}
+	case e != nil:
+		return nil, e
+	default:
+		if v.Status != "scheduled" || v.Version != in.StudyVersion {
+			return nil, conflict("Jadwal sudah berubah atau studi telah memiliki referensi. Muat ulang kasus.")
+		}
+		v.Version++
+		action = "study_rescheduled"
+	}
+	v.EquipmentID = nil
+	if in.EquipmentID != "" {
+		in.EquipmentID = strings.ToLower(in.EquipmentID)
+		v.EquipmentID = &in.EquipmentID
+		in.Modality = strings.ToUpper(in.Modality)
+	}
+	v.Modality = in.Modality
+	v.StartsAt, v.EndsAt = in.StartsAt, in.EndsAt
+	v.EvidenceRef, v.Reason, v.UpdatedAt = in.EvidenceRef, in.Reason, s.now()
+	if e = v.checkEquipment(ctx, tx); e != nil {
 		return nil, e
 	}
-	if n > 0 {
-		return nil, conflict("Slot modality berbenturan dengan studi lain.")
+	if v.Version == 1 {
+		e = tx.Create(&v).Error
+	} else {
+		e = tx.Save(&v).Error
 	}
-	v := Study{ID: newID(), FacilityID: p.FacilityID, CaseID: c.ID, Modality: in.Modality, StartsAt: in.StartsAt, EndsAt: in.EndsAt, Status: "scheduled", EvidenceRef: in.EvidenceRef, Reason: in.Reason, Version: 1, CreatedBy: p.ID, UpdatedAt: s.now()}
-	if e = tx.Create(&v).Error; e != nil {
+	if e != nil {
 		return nil, e
 	}
 	if e = s.saveCase(ctx, tx, &c); e != nil {
@@ -74,7 +107,7 @@ func (s *Service) schedule(ctx context.Context, tx *gorm.DB, p identityapi.Princ
 	if e = s.reference(ctx, tx, p, c, "study", v.ID, v.Version); e != nil {
 		return nil, e
 	}
-	e = s.history(ctx, tx, p, &c.ID, "study", v.ID, v.Version, "study_scheduled", v, in.Reason, in.EvidenceRef, req)
+	e = s.history(ctx, tx, p, &c.ID, "study", v.ID, v.Version, action, v, in.Reason, in.EvidenceRef, req)
 	return map[string]any{"item": c, "study": v}, e
 }
 func (s *Service) recordStudy(ctx context.Context, tx *gorm.DB, p identityapi.Principal, id string, in StudyInput, req string) (any, error) {
@@ -101,6 +134,13 @@ func (s *Service) recordStudy(ctx context.Context, tx *gorm.DB, p identityapi.Pr
 	if in.Status == "unavailable" && (in.StudyInstanceUID != "" || in.ArchiveCode != "") {
 		return nil, invalid("PACS unavailable tidak boleh menyertakan referensi terverifikasi palsu.")
 	}
+	var v Study
+	if e = tx.Where("facility_id=? AND case_id=?", p.FacilityID, c.ID).Take(&v).Error; e != nil {
+		return nil, conflict("Jadwal studi belum dicatat.")
+	}
+	if v.EquipmentID != nil && c.Status == "accepted" {
+		return nil, conflict("Pindai dan mulai pemeriksaan sebelum mencatat referensi atau gangguan PACS.")
+	}
 	if in.Status == "manual_reference" {
 		var binding struct{ CaseID string }
 		err := tx.Table("diagnostics.study_bindings").Where("facility_id=? AND archive_code=? AND study_instance_uid=?", p.FacilityID, in.ArchiveCode, in.StudyInstanceUID).Take(&binding).Error
@@ -115,10 +155,6 @@ func (s *Service) recordStudy(ctx context.Context, tx *gorm.DB, p identityapi.Pr
 				return nil, e
 			}
 		}
-	}
-	var v Study
-	if e = tx.Where("facility_id=? AND case_id=?", p.FacilityID, c.ID).Take(&v).Error; e != nil {
-		return nil, conflict("Jadwal studi belum dicatat.")
 	}
 	v.Status = in.Status
 	v.StudyInstanceUID = in.StudyInstanceUID

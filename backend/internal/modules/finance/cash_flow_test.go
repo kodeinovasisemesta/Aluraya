@@ -20,7 +20,7 @@ func TestReportRollups(t *testing.T) {
     diagnostics(invalid_count,unposted_journals) AS (VALUES(0,1)),
     cash_lines AS (
      SELECT kind,doc_id,entry_id,CASE WHEN kind='reversal' THEN doc_id END AS reversal_id,day::date AS accounting_date,
-      'settlement'::text AS source_kind,entry_id AS source_id,entry_id AS journal_id,source_type,account_code,
+      'settlement'::text AS source_kind,entry_id AS source_id,entry_id AS journal_id,source_type,account_code,NULL::text AS purchase_activity,
       dr::numeric(20,4),cr::numeric(20,4)
      FROM (VALUES
       ('entry',1,1,'2025-01-01','cash_receipt','CASH',13,0),

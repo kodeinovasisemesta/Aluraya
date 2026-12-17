@@ -26,6 +26,11 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, a identityapi.Access) {
 		mux.Handle(m+" /api/v1/finance/"+path, a.Require(perm)(h))
 	}
 	add("GET", "cash-flow", "finance.read", s.cashFlow)
+	add("GET", "payroll", "finance.read", s.listPayroll)
+	add("GET", "payroll/{id}/funds", "finance.read", s.listPayroll)
+	for action, permission := range map[string]string{"accrue": "finance.write", "pay": "finance.write", "approve": "finance.review", "return": "finance.review"} {
+		add("POST", "payroll/{id}/"+action, permission, s.payrollAction(action))
+	}
 	add("GET", "supplier-aging", "finance.read", s.supplierAging)
 	add("GET", "fixed-assets", "finance.read", s.listFixedAssets)
 	add("POST", "fixed-assets", "finance.write", s.assetAction("submit"))
@@ -37,8 +42,10 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, a identityapi.Access) {
 		add("POST", "periods/{id}/"+op+"-approve", "finance.review", s.bookDecision(op, "approve"))
 		add("POST", "periods/{id}/"+op+"-return", "finance.review", s.bookDecision(op, "return"))
 	}
+	add("GET", "procurement", "finance.read", s.listProcurement)
 	add("GET", "supplier-documents", "finance.read", s.listSupplierDocuments("list"))
 	add("GET", "supplier-documents/receipts", "finance.read", s.listSupplierDocuments("receipts"))
+	add("GET", "supplier-documents/returns", "finance.read", s.listSupplierDocuments("returns"))
 	add("GET", "supplier-documents/funds", "finance.read", s.listSupplierDocuments("funds"))
 	add("POST", "supplier-documents", "finance.write", s.supplierAction("submit"))
 	add("POST", "supplier-documents/{id}/approve", "finance.review", s.supplierAction("approve"))

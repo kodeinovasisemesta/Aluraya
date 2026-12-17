@@ -24,7 +24,7 @@ func TestSupplierDocumentsIntegration(t *testing.T) {
 	poster := f.user(f.fac, "finance_poster", true)
 	noMFA := f.user(f.fac, "finance_maker", false)
 	foreignReviewer := f.user(id(), "finance_reviewer", true)
-	_, keys := valuationMovements(t, f.fac, maker.uid, id, f.exec)
+	_, keys := valuationMovements(t, f)
 
 	assertFields := func(row, want obj) {
 		t.Helper()

@@ -218,7 +218,7 @@ Pada kasus penunjang yang telah dirilis dan memiliki charge valid, petugas denga
 
 **Aset tetap · migrasi 000100.** Dokumen `asset_opening` dan `asset_depreciation` yang disetujui menghasilkan sumber nonkas sekali per dokumen melalui `finance.settlement_intents`. Tanggal jurnal terikat tanggal dokumen. Tampilan jadwal menghitung nilai buku dari entri yang sudah dibukukan dan mengusulkan penyusutan garis lurus berikutnya dengan presisi empat desimal. Akun yang masih dipakai dilindungi dan jurnal aset tidak dapat dibalik terpisah. Lihat [kontrak aset](../contracts/openapi/t19-fixed-assets.yaml).
 
-**Arus kas dan umur utang.** [Dua laporan](../contracts/openapi/t19-cash-flow-and-supplier-aging.yaml) menggunakan sumber berbeda. Arus kas menggunakan dimensi kas atau bank dari baris buku besar tervalidasi, menetralkan transfer internal per dokumen dan memasukkan pembalikan pada tanggalnya sendiri. Umur utang merekonstruksi persetujuan faktur dan pembayaran pada batas akhir hari WIB serta memisahkan pembayaran menunggu keputusan. Laporan ini tidak melakukan posting. Notifikasi mengikuti jadwal penyusutan, pengajuan aset, dokumen pemasok dan permintaan perubahan status buku yang perlu ditelaah.
+**Arus kas dan umur utang.** [Dua laporan](../contracts/openapi/t19-cash-flow-and-supplier-aging.yaml) menggunakan sumber berbeda. Arus kas menggunakan dimensi kas atau bank dari baris buku besar tervalidasi, menetralkan transfer internal per dokumen dan memasukkan pembalikan pada tanggalnya sendiri. Umur utang merekonstruksi persetujuan faktur, pembayaran dan nota kredit pada batas akhir hari WIB serta memisahkan saldo yang ditahan. Laporan ini tidak melakukan posting. Notifikasi mengikuti jadwal penyusutan, pengajuan aset, dokumen pemasok dan permintaan perubahan status buku yang perlu ditelaah.
 
 **Jurnal draft dari intent.** Finance dapat membentuk draft dari satu intent charge/pembalikan atau settlement, dengan periode terbuka, tanggal akuntansi yang dipilih, alasan dan bukti. Baris debit/kredit bernilai positif bersumber dari intent dan mengikat snapshot akun aktif serta versi periode. Sumber dan baris disimpan immutable; indeks unik mencegah lebih dari satu jurnal aktif per sumber; status cancelled dan withdrawn tidak lagi mengikat sumber. Perubahan, review independen, pengembalian dan pembatalan draft memiliki histori/audit. Pembuatan jurnal dan pembatalan periode memakai urutan lock yang sama; periode tidak dapat dibatalkan selama dirujuk jurnal aktif. Jurnal approved dapat dimintakan penarikan dan diputuskan reviewer berbeda; status withdraw_pending tetap mengikat sumber dan periode, sedangkan withdrawn melepas keduanya. Riwayat, audit dan bukti review awal tetap terjaga. Tahap review tetap terpisah dari bukti pembukuan dan status sumber. Kontrak: `contracts/openapi/t19-journals.yaml`, [ADR-0016](adr/0016-t19-journal-preparation.md), [ADR-0017](adr/0017-t19-journal-withdrawal.md).
 
@@ -265,11 +265,144 @@ Neraca saldo menghitung mutasi dan saldo kumulatif dari entri beserta pembalikan
 - [Migrasi 97](../migrations/000097_inventory_journal_sources.up.sql) menghasilkan sumber internal `inventory_cost` dalam transaksi persetujuan bernilai positif. Kunci `supply:inventory_cost:<movement_id>` mencegah duplikasi. Sumber memakai waktu kejadian mutasi dan snapshot akun. Tidak ada pembuatan invoice, utang pemasok, pembayaran atau pembukuan langsung. Nilai otomatis nol tetap memperbarui kuantitas tanpa jurnal.
 - Rekonsiliasi memakai jumlah nilai mutasi disetujui bertanda dikurangi debit neto baris `inventory` dari entri native yang terhubung ke sumber tersebut dan akun persediaan yang sama. Ringkasan berlaku untuk seluruh fasilitas lintas periode dan terpisah dari filter daftar. Pembalikan langsung diblokir untuk menjaga kesesuaian dengan subbuku. Batas operasional dijelaskan di [panduan petugas](PANDUAN-VALUASI-PERSEDIAAN.md).
 
+### Pengadaan dan pencocokan tiga dokumen
+
+```mermaid
+flowchart LR
+  CC[Pagu tahunan per pusat biaya] --> PR[Cadangan permintaan]
+  PR --> Q[Perbandingan penawaran]
+  Q --> W[Pemilihan pemasok]
+  W --> A[Pemasok dan PO]
+  A --> B{Persetujuan terpisah}
+  B --> C[Penerimaan parsial]
+  C --> D[Mutasi dan valuasi stok]
+  C --> E[Kartu aset per serial]
+  D --> F[Faktur sesuai PO dan penerimaan]
+  E --> F
+  F --> G[Utang pemasok]
+  G --> R[Retur persediaan dan penahanan saldo]
+  R --> V[Valuasi retur]
+  V --> N[Nota kredit pemasok]
+  N --> G
+  V --> J
+  N --> J
+  G --> H[Pembayaran kas atau bank]
+  H --> I[Pencocokan bukti bank atau kas]
+  D --> J[Sumber jurnal]
+  E --> J
+  G --> J
+  I --> J
+  J --> K[Persetujuan dan pembukuan independen]
+```
+
+- [Perencanaan](../contracts/openapi/t18-planning.yaml) memakai `supply.purchase_budget_summary` untuk memisahkan cadangan, komitmen dan penerimaan bruto per pusat biaya dan tahun WIB. `requisition_id` unik menautkan permintaan ke PO. Pemeriksaan saldo dan pemilihan penawaran berjalan di bawah kunci fasilitas. PO langsung tidak memiliki tautan permintaan.
+- [Retur](PANDUAN-ANGGARAN-DAN-RETUR.md) memakai `supply.purchase_returns` dan satu mutasi negatif `supply.purchase_return` saat persetujuan. Valuasi mendebit akun penampung faktur dan mengkredit persediaan. Dokumen `supplier_credit` memerlukan valuasi yang disetujui, mendebit utang dan mengkredit penampung. Satu retur hanya memiliki satu nota aktif. Sumber jurnal lahir saat persetujuan dan mengikuti alur posting yang sudah ada.
+- `finance.supplier_balances` menghitung sisa utang dari pembayaran serta kredit yang disetujui. Saldo tersedia menahan pembayaran yang masih diperiksa dan nilai retur yang belum dikreditkan tepat sekali. Umur utang mengikuti waktu persetujuan hingga akhir hari WIB. Daftar penghalang tutup buku mencakup retur yang belum diselesaikan. Retur dan pembayaran di Jejak pengadaan berlaku untuk seluruh faktur.
+- [Supply](../contracts/openapi/t18-procurement.yaml) memiliki master pemasok, PO, baris dan penerimaan. Dalam satu transaksi fasilitas, layanan memeriksa versi, kewenangan dan sisa PO di bawah kunci stok. Penerimaan persediaan menghasilkan mutasi `supply.purchase` dengan ID yang sama. Aset memiliki ID penerimaan sendiri dan satu serial yang tidak boleh masuk stok. Pengulangan perintah dengan kunci yang sama mengembalikan hasil tersimpan.
+- [Migrasi 102](../migrations/000102_purchase_orders.up.sql) menyediakan tampilan baca `supply.procurement_receipts`. [Migrasi 103](../migrations/000103_fixed_asset_purchases.up.sql) memakai `asset_opening` dengan `receipt_id` untuk pembelian, mendebit aset dan mengkredit `purchase_clearing`. Penyusutan memakai jadwal yang sama dengan aset lama. Penguncian kalender mencegah penerimaan dalam periode tertutup dan menahan penutupan selama penerimaan belum diakui.
+- [Migrasi 104](../migrations/000104_procurement_matching.up.sql) menghubungkan klaim faktur ke valuasi stok atau kartu aset dengan kunci asing. Kolom API `movement_ids` memuat ID mutasi stok atau ID penerimaan aset. Nominal, identitas pemasok dan akun penampung wajib cocok. Alur manual untuk data tanpa PO tetap terpisah. [Migrasi 105](../migrations/000105_supply_roles.up.sql) menambah dua peran tanpa mengubah penugasan akun.
+- [Jejak pengadaan](../contracts/openapi/t19-supplier-documents.yaml) membaca `GET /api/v1/finance/procurement` untuk satu fasilitas. Satu baris mewakili satu penerimaan. Daftar pembayaran berlaku per faktur. Status cocok memakai pemeriksaan sumber yang sama dengan Kas & Bank. Tautan mutasi membawa ID rekening dan ID mutasi. Entri buku besar ditelusuri dari sumber persetujuan tiap dokumen.
+- [Uji lintas modul](../backend/internal/modules/finance/procurement_test.go) dan [SOP pengadaan](PANDUAN-PENGADAAN.md) memeriksa jalur stok serta aset hingga jurnal dan saldo akhir.
+
 ### Penerimaan, koreksi harga dan utang pemasok
 
 - [Migrasi 98](../migrations/000098_supplier_documents.up.sql) membuat dokumen pemasok dalam modul Finance. Supply tetap memiliki mutasi fisik. Finance memakai nilai yang disetujui, bukti dan COA dari fasilitas yang sama. [API dokumen pemasok](../contracts/openapi/t19-supplier-documents.yaml) menampilkan daftar dokumen, penerimaan dan sumber dana. Sesi MFA dan izin petugas diperiksa ulang pada keputusan. Pengulangan permintaan terikat pada aktor, fasilitas, kunci dan isi.
-- Pengajuan menahan penerimaan melalui `supplier_receipt_claims`. Koreksi hanya dapat memakai penerimaan bebas yang belum dipakai valuasi berikutnya. Koreksi tertunda menahan valuasi lanjutan. Persetujuan menghasilkan jurnal sebesar selisih dan memutakhirkan nilai efektif untuk faktur dan biaya berikutnya. Persetujuan awal serta kuantitas fisik tidak diubah.
+- Pengajuan menahan penerimaan melalui `supplier_receipt_claims`. Koreksi hanya dapat memakai penerimaan tanpa PO yang bebas yang belum dipakai valuasi berikutnya. Koreksi tertunda menahan valuasi lanjutan. Persetujuan menghasilkan jurnal sebesar selisih dan memutakhirkan nilai efektif untuk faktur dan biaya berikutnya. Persetujuan awal serta kuantitas fisik tidak diubah.
 - Faktur menggabungkan hingga 50 penerimaan penuh dengan satu akun penampung. Nilai saat pengajuan tersimpan bersama identitas mutasi. Pemeriksa tidak dapat mengubah isi. Pengembalian melepaskan penerimaan, sedangkan persetujuan mempertahankan kaitannya. Kode pemasok dan nomor faktur aktif unik per fasilitas sebagai satu pasangan.
-- Perhitungan ketersediaan memperhitungkan pembayaran disetujui dan yang masih diajukan. Kunci transaksi fasilitas dan baris faktur mencegah dua alokasi melebihi saldo. Untuk bank, `bank_statement_uses` mencegah pemakaian bersamaan oleh pembayaran pemasok, grup dan transfer penjamin. Mutasi harus keluar, bebas kaitan dan disetujui. Referensi, tanggal WIB, nominal dan rekening harus cocok.
+- Ketersediaan memperhitungkan pembayaran yang diajukan atau disetujui dan retur yang belum ditolak. Kunci transaksi fasilitas dan baris faktur mencegah dua alokasi melebihi saldo. Untuk bank, `bank_statement_uses` mencegah pemakaian bersamaan oleh pembayaran pemasok, grup dan transfer penjamin. Mutasi harus keluar, bebas kaitan dan disetujui. Referensi, tanggal WIB, nominal dan rekening harus cocok.
 - [Migrasi 99](../migrations/000099_supplier_journals.up.sql) menyiapkan sumber `price_correction`, `supplier_invoice` dan `supplier_payment` dalam transaksi persetujuan. Waktu sumber mengikuti pencatatan koreksi, tanggal faktur WIB atau waktu pembayaran. Persetujuan dokumen dan pembukuan jurnal adalah dua langkah terpisah. Sumber tidak menyertakan identitas pasien dan tidak mengubah Billing.
 - Ringkasan fasilitas membandingkan sisa faktur disetujui dengan kredit neto baris `supplier_payable` pada jurnal yang dibukukan. Ringkasan persediaan juga memperhitungkan selisih harga disetujui dan pembukuannya. Saldo tertaut memperhitungkan pengeluaran sesuai waktu bukti dan master kas atau bank setelah pembukuan. Lihat [SOP operasional](PANDUAN-UTANG-PEMASOK.md).
+
+### Satu register alat untuk IPSRS, poli dan radiologi
+
+Migrasi 109–111 diterapkan bersama. Alur [SOP-12](PANDUAN-ASET-IPSRS.md) memakai tiga pemilik data.
+
+```mermaid
+flowchart TD
+    F[Kartu aset disetujui] --> R[Registrasi dan bukti awal]
+    F --> GL[Jurnal dan penyusutan Finance]
+    R --> V{Pemeriksa independen}
+    V -->|Disetujui| A[Periksa lokasi, batch dan tenggat]
+    V -->|Ditolak| D[Tidak laik]
+    A -->|Memenuhi syarat| S[Periksa interval bersama]
+    S --> P[Sesi poli]
+    S --> X[Studi radiologi]
+    P --> C[Periksa ulang saat layanan dimulai]
+    X --> C
+    A -->|Jadwal pemeliharaan atau kalibrasi| W[Perintah kerja]
+    A -->|Tiket kerusakan| D
+    D --> W
+    W --> T{Hasil uji}
+    T -->|Lulus| V
+    T -->|Gagal| D
+```
+
+- Finance memiliki kartu pembukaan dan dokumen penyusutan. `supply.equipment_candidates` hanya menyajikan identitas kartu yang disetujui dan belum terikat alat. Kartu dan penyusutannya membaca kondisi operasional melalui ID kartu pembukaan. Tidak ada penyalinan harga ke perintah kerja.
+- Supply memiliki identitas alat berseri dan riwayat versi `supply.equipment_events`. Setiap perintah memerlukan izin, kunci idempotensi dan versi yang sesuai. Pemindahan lokasi mempertahankan lokasi awal penerimaan. Fungsi `supply.equipment_independent` menolak pengaju dan semua pelaku pada nomor pekerjaan terkait. Tampilan `supply.equipment_register` menghitung status saat dibaca dan menyediakan ringkasan untuk tugas, tanpa proses harian pengubah status.
+- Frontdesk dan Diagnostics memiliki reservasi. Keduanya mengambil kunci transaksi persediaan per fasilitas sebelum membaca ulang syarat. Perubahan jadwal dan kerusakan diserialkan melalui kunci yang sama. Interval awal inklusif dan akhir eksklusif. `supply.equipment_available` memeriksa seluruh interval terhadap tenggat WIB serta waktu mulai pekerjaan. `frontdesk.equipment_schedulable` dan `diagnostics.equipment_issue` memeriksa kedua kalender dan mengecualikan reservasi yang sedang diubah. PostgreSQL memvalidasi kembali saat penyimpanan.
+- Pembacaan daftar pemesanan dengan `status=published` mengabaikan sesi terkendala. `equipment=blocked` menampilkan sesi terbit yang belum berakhir dan perlu tindakan petugas. Penggantian alat pada sesi terbit mengikuti mekanisme penangguhan dan penjadwalan ulang booking. Kerusakan tidak membatalkan kunjungan atau mengubah catatan medis secara otomatis.
+- Daftar tugas memuat `equipment_due`, `equipment_damaged`, `equipment_review` dan `equipment_blocked` sesuai izin. Rincian IPSRS menunjukkan jumlah jadwal terdampak tanpa identitas pasien. Akses ulang ke sumber tetap memerlukan hak modul tujuan.
+
+Kontrak tersedia untuk [IPSRS](../contracts/openapi/t18-equipment.yaml), [poli](../contracts/openapi/t06-scheduling.yaml), [radiologi](../contracts/openapi/t09.yaml), [aset](../contracts/openapi/t19-fixed-assets.yaml) dan [tugas](../contracts/openapi/platform.yaml).
+
+### SOP-12 · Gudang antarunit dan valuasi persediaan
+
+```mermaid
+flowchart TD
+    A[Permintaan transfer] --> B{Pemeriksa lain}
+    B -->|Tolak| X[Ditutup tanpa mutasi]
+    B -->|Kirim| C[Keluar dari asal dan masuk transit]
+    C --> D{Petugas selain pengirim}
+    D -->|Terima| E[Masuk tujuan]
+    D -->|Kembalikan| F[Masuk kembali ke asal]
+    C --> G[Proyeksi per barang dan lokasi]
+    E --> G
+    F --> G
+    G -->|Proyeksi sampai batas minimum| H[Usulan pengisian]
+    H -->|Konfirmasi dan periksa ulang| I[Permintaan beranggaran]
+    I --> J[Penawaran dan PO]
+    J --> K[Penerimaan di tujuan terikat]
+    K --> G
+    L[Saldo acuan dan hitung fisik] --> M{Persetujuan gudang}
+    N[Berita acara pemusnahan] --> M
+    M -->|Selisih atau pemusnahan| O[Mutasi stok]
+    M -->|Selisih nol| P[Riwayat tanpa mutasi]
+    O --> G
+    O --> Q[Valuasi Finance]
+    Q -->|Nilai disetujui di atas nol| R[Sumber jurnal]
+    R --> S[Pemeriksaan dan pembukuan]
+```
+
+- **Batas modul.** Supply mengelola kuantitas dan bukti. Master menyediakan gudang, Farmasi menangani pemusnahan obat dan Finance memiliki valuasi serta pembukuan. Web membaca data fasilitas dari sesi. Setiap perintah membawa kunci idempotensi dan setiap keputusan atas dokumen terbuka membawa versi. Daftar tugas membaca status dokumen sesuai wewenang tanpa menciptakan transaksi.
+- **Migrasi 112.** `supply.transfer_requests` dan `supply.transfer_actions` menyimpan permintaan serta keputusan terpisah. `supply.transfer_register` menyajikan status dan penghalang. Pengiriman mencatat satu `transfer_out`. Penerimaan atau pengembalian mencatat satu `transfer_in` dengan `group_id` yang sama. Stok serial dalam perjalanan tetap dihitung dalam kepemilikan. Pasangan lama tetap pada ledger. Transfer internal tidak masuk perhitungan nilai perolehan.
+- **Migrasi 113.** `supply.counts` menyimpan saldo acuan beserta versi saldo, reservasi dan versi batch. `supply.disposals` menyimpan nomor dokumen dan referensi saksi. Penguncian berlaku selama transaksi penyimpanan atau keputusan. Perubahan di antara kedua langkah menggugurkan persetujuan. Persetujuan dengan selisih menghasilkan satu `adjustment` bersumber dari `supply.count`. Pemusnahan menghasilkan satu `destruction` bersumber dari `supply.disposal`. Catatan lama tanpa versi batch perlu ditutup dan dihitung ulang bila masih tertunda.
+- **Migrasi 114.** `supply.reorder_rules` unik per fasilitas, barang dan lokasi. `supply.reorder_queue` menghitung stok siap pakai ditambah kiriman layak dan sisa pembelian terikat. Permintaan tanpa PO hanya dihitung pada tahun anggarannya di WIB. PO aktif mengurangi sisa berdasarkan seluruh penerimaan. Permintaan ditolak, PO dibatalkan dan pesanan tanpa ikatan lokasi tidak menambah proyeksi. Bila aturan dan referensi aktif serta proyeksi tidak melebihi minimum, usulan adalah target dikurangi proyeksi. Pemeriksaan ulang saat pengajuan memakai kunci transaksi Supply per fasilitas. Penerimaan di tujuan berbeda ditolak di API dan database.
+- **Finance.** Filter `status=corrections` menunjukkan valuasi opname dan pemusnahan gudang yang belum disetujui. Untuk satu mutasi gunakan `movement_id` dan `status=all`. Metadata memuat hasil hitung atau nomor berita acara. Akun lawan mengikuti dimensi `stock_variance` atau `stock_loss`. Pemeriksaan valuasi, sumber jurnal, persetujuan dan pembukuan memakai alur Finance yang sudah ada.
+
+Kontrak terkait meliputi [transfer](../contracts/openapi/t18-transfers.yaml), [kontrol stok](../contracts/openapi/t18-stock-control.yaml), [stok minimum](../contracts/openapi/t18-reorder.yaml), [perencanaan](../contracts/openapi/t18-planning.yaml), [penerimaan](../contracts/openapi/t18-procurement.yaml) dan [valuasi](../contracts/openapi/t19-inventory-valuations.yaml). Lihat [latihan UAT-12B](PANDUAN-GUDANG-ANTARUNIT.md).
+
+### SOP-16 dan SOP-15 · Presensi, payroll dan bank
+
+Migrasi 115–117 mempertahankan pemisahan People dan Finance di dalam aplikasi. Kontrak tersedia untuk [shift dan presensi](../contracts/openapi/t20-attendance.yaml), [penggajian](../contracts/openapi/t20-payroll.yaml) serta [beban dan pembayaran](../contracts/openapi/t19-payroll.yaml). Lihat [panduan UAT-18A](PANDUAN-SDM-PAYROLL.md).
+
+```mermaid
+flowchart TD
+    A[Staf dan penugasan unit] --> B[Shift disetujui]
+    B --> C[Presensi, izin dan lembur diperiksa]
+    C --> D[Draf bulanan mengunci presensi]
+    D -->|Dikembalikan| C
+    D -->|Disahkan| E[Slip terbatas di People]
+    E -->|Rekap fasilitas| F[Beban gaji dan utang]
+    F --> G[Jurnal beban dibukukan]
+    G --> H[Cocokkan pembayaran]
+    I[Mutasi bank keluar disetujui] --> H
+    H --> J[Jurnal pelunasan dibukukan]
+    J --> K[Rekonsiliasi dan arus kas]
+    G --> L[Buku besar dan pemeriksaan tutup buku]
+    J --> L
+```
+
+- **115.** `people.shift_events` menyimpan keputusan secara berurutan. `current_shifts` menyajikan kondisi terbaru dan `payroll_attendance` menandai kelengkapan input. Penulisan presensi dan payroll diserialkan per fasilitas. `payroll_locks` mengunci bulan mulai shift dalam WIB.
+- **116.** Peran SDM dan payroll memerlukan verifikasi dua langkah. `payroll_runs` dan `payroll_lines` menyimpan versi rumus, jumlah menit, versi shift, komponen rupiah dan bukti. Permintaan membawa versi terkini dan sidik data input. Perhitungan ulang menggantikan versi aktif tanpa menghapus yang lama. Pengesahan memeriksa hubungan pemeriksa dengan penerima dan kalender penutupan di dalam transaksi. `people.payroll_payables` menyajikan rekap final. Payload outbox `people.payroll_posted.v1` hanya memuat `run_id`. Status final People belum berarti jurnal telah dibukukan.
+- **117.** `finance.payroll_queue` menurunkan tahap dari rekap, dokumen dan jurnal. Persetujuan dokumen di `finance.payroll_documents` membentuk sumber `payroll_accrual` atau `payroll_payment`. Setiap sumber harus melalui pemeriksaan dan pembukuan jurnal native. Satu mutasi keluar hanya boleh dipakai sekali, termasuk lintas pembayaran pemasok dan payroll. Tanggal akuntansi masing-masing mengikuti akhir bulan gaji dan tanggal buku bank.
+- **Konsistensi.** Pengajuan identik dengan kunci permintaan yang sama mengembalikan hasil terdahulu. Perbedaan isi untuk kunci yang sama atau versi yang tertinggal ditolak. Petugas memuat ulang dokumen sebelum mencoba lagi. Rekap final yang belum diakui dan pembayaran yang belum tuntas diperiksa saat penutupan. Draf di People belum menjadi sumber jurnal.

@@ -83,6 +83,10 @@ type Balance struct {
 func (Balance) TableName() string { return "supply.balances" }
 
 type BalanceView struct {
+	ItemKind      string `json:"item_kind"`
+	BatchVersion  int64  `json:"batch_version"`
+	AssetPurchase bool   `json:"asset_purchase"`
+	SerialNumber  string `json:"serial_number"`
 	Balance
 	Available    decimal.Decimal `json:"available"`
 	Blocked      bool            `json:"blocked"`
@@ -136,26 +140,46 @@ type Reservation struct {
 
 func (Reservation) TableName() string { return "supply.reservations" }
 
+type StockDocument struct {
+	ID                  string           `json:"id"`
+	FacilityID          string           `json:"facility_id"`
+	BatchID             string           `json:"batch_id"`
+	LocationID          string           `json:"location_id"`
+	BalanceVersion      int64            `json:"balance_version"`
+	BatchVersion        int64            `json:"batch_version"`
+	ExpectedQuantity    decimal.Decimal  `json:"expected_quantity"`
+	ReservedQuantity    *decimal.Decimal `json:"reserved_quantity"`
+	Status              string           `json:"status"`
+	Version             int64            `json:"version"`
+	CreatedBy           string           `json:"created_by"`
+	CreatedAt           time.Time        `json:"created_at"`
+	Reason              string           `json:"reason"`
+	EvidenceRef         string           `json:"evidence_ref"`
+	ApprovedBy          *string          `json:"approved_by,omitempty"`
+	ApprovedAt          *time.Time       `json:"approved_at,omitempty"`
+	DecidedBy           *string          `json:"decided_by,omitempty"`
+	DecidedAt           *time.Time       `json:"decided_at,omitempty"`
+	DecisionReason      *string          `json:"decision_reason,omitempty"`
+	DecisionEvidenceRef *string          `json:"decision_evidence_ref,omitempty"`
+	MovementID          *string          `json:"movement_id,omitempty"`
+}
+
 type Count struct {
-	ID               string          `json:"id"`
-	FacilityID       string          `json:"facility_id"`
-	BatchID          string          `json:"batch_id"`
-	LocationID       string          `json:"location_id"`
-	BalanceVersion   int64           `json:"balance_version"`
-	ExpectedQuantity decimal.Decimal `json:"expected_quantity"`
-	CountedQuantity  decimal.Decimal `json:"counted_quantity"`
-	Status           string          `json:"status"`
-	Version          int64           `json:"version"`
-	CreatedBy        string          `json:"created_by"`
-	ApprovedBy       *string         `json:"approved_by"`
-	CreatedAt        time.Time       `json:"created_at"`
-	CountedAt        time.Time       `json:"counted_at"`
-	ApprovedAt       *time.Time      `json:"approved_at"`
-	Reason           string          `json:"reason"`
-	EvidenceRef      string          `json:"evidence_ref"`
+	StockDocument
+	CountedQuantity *decimal.Decimal `json:"counted_quantity"`
+	CountedAt       *time.Time       `json:"counted_at"`
 }
 
 func (Count) TableName() string { return "supply.counts" }
+
+type Disposal struct {
+	StockDocument
+	DocumentNumber string          `json:"document_number"`
+	WitnessRef     string          `json:"witness_ref"`
+	BaseQuantity   decimal.Decimal `json:"base_quantity"`
+}
+
+func (Disposal) TableName() string { return "supply.disposals" }
 
 type History struct {
 	ID          string          `json:"id"`

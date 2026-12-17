@@ -4,13 +4,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { Box, Button, Flex, Grid, HStack, Popover, Portal, Text, VisuallyHidden } from "@chakra-ui/react";
 import { ArrowUpRight, Bell, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, ClipboardList, FlaskConical,
-  HeartPulse, Landmark, Pill, ReceiptText, RefreshCw, ScanLine, Stethoscope, Wallet, X } from "lucide-react";
+  HeartPulse, Landmark, Pill, ReceiptText, RefreshCw, ScanLine, Stethoscope, Wallet, Warehouse, Wrench, X } from "lucide-react";
 import { useTasks } from "./task-feed";
 import type { Task, Team } from "./tasks";
 
 const icons = {
   desk: CalendarDays, care: HeartPulse, doctor: Stethoscope, lab: FlaskConical, radiology: ScanLine,
-  pharmacy: Pill, billing: ReceiptText, cashier: Wallet, finance: Landmark,
+  pharmacy: Pill, billing: ReceiptText, cashier: Wallet, finance: Landmark, ipsrs: Wrench, stock: Warehouse, attendance: CalendarDays, payroll: ReceiptText,
 } satisfies Record<Team, typeof Bell>;
 
 const clock = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" });

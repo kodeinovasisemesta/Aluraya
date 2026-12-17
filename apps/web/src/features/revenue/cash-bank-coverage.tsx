@@ -13,6 +13,7 @@ type CutoffRelation = "before" | "at_or_after" | "unknown";
 type CoverageItem = { settlement_id: string; kind: string; payment_kind: "invoice" | "deposit" | null; amount: string; occurred_at: string; payment_id: string | null; invoice_id: string | null; source_id: string; status: CoverageStatus; cutoff_relation: CutoffRelation; binding_account_id: string | null; journal_id: string | null; journal_status: string | null };
 type Position = {
   opening: string; receipts: string; refunds: string; linked_balance: string;
+  approved_payroll_payments: string; applied_payroll_payments: string;
   approved_supplier_payments: string; applied_supplier_payments: string;
   posted: number; waiting: number; reversed: number; before_cutoff: number; unlinked: number; approved_fees: string; applied_fees: string;
 };
@@ -20,19 +21,19 @@ type Coverage = { position: Position | null; cutoff: { id: string; cutoff_at: st
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const labels: Record<CoverageStatus, string> = { unlinked: "Belum ditautkan", linked_this: "Tertaut ke kas ini", linked_other: "Tertaut ke kas lain", unsupported: "Jenis belum didukung", source_inconsistent: "Sumber tidak cocok" };
 const cutoffLabels: Record<CutoffRelation, string> = { before: "Sebelum cutoff", at_or_after: "Pada/setelah cutoff", unknown: "Belum diketahui" };
-const kindLabels: Record<string, string> = { supplier_payment: "Pembayaran pemasok", bank_receipt: "Transfer bank penjamin", cash_receipt: "Penerimaan invoice tunai", digital_receipt: "Penerimaan invoice digital", refund: "Refund tunai", deposit_receipt: "Penerimaan deposit", deposit_refund: "Refund deposit" };
+const kindLabels: Record<string, string> = { payroll_payment: "Pembayaran gaji", supplier_payment: "Pembayaran pemasok", bank_receipt: "Transfer bank penjamin", cash_receipt: "Penerimaan invoice tunai", digital_receipt: "Penerimaan invoice digital", refund: "Refund tunai", deposit_receipt: "Penerimaan deposit", deposit_refund: "Refund deposit" };
 const journalLabels: Record<string, string> = { draft: "Draft", submitted: "Menunggu review", approved: "Menunggu pembukuan", posted: "Dibukukan", reversed: "Dibalik", withdraw_pending: "Penarikan menunggu review" };
 
 function LinkedPosition({ value, bank }: { value: Position; bank: boolean }) {
   const metrics = [
     ["Saldo awal", value.opening], ["Penerimaan", value.receipts],
     ["Refund", value.refunds], ["Pembayaran pemasok dibukukan", value.applied_supplier_payments],
-    ...(bank ? [["Biaya diperhitungkan", value.applied_fees]] : []),
+    ...(bank ? [["Gaji dibukukan", value.applied_payroll_payments], ["Biaya diperhitungkan", value.applied_fees]] : []),
     ["Saldo tertaut", value.linked_balance],
   ];
   return <Box as="section" mt="4" p="4" borderWidth="1px" borderRadius="lg" aria-label="Saldo tertaut">
     <Text fontSize="sm" fontWeight="semibold">Saldo dari transaksi tertaut</Text>
-    <Grid mt="3" gap="4" templateColumns={{ base: "1fr 1fr", md: "repeat(3, minmax(0, 1fr))", xl: bank ? "repeat(6, minmax(0, 1fr))" : "repeat(5, minmax(0, 1fr))" }}>
+    <Grid mt="3" gap="4" templateColumns={{ base: "1fr 1fr", md: "repeat(3, minmax(0, 1fr))", xl: bank ? "repeat(4, minmax(0, 1fr))" : "repeat(5, minmax(0, 1fr))" }}>
       {metrics.map(([label, amount]) => <Box key={label} overflowWrap="anywhere">
         <Text fontSize="xs" color="fg.muted">{label}</Text><Money value={amount} />
       </Box>)}
@@ -43,6 +44,7 @@ function LinkedPosition({ value, bank }: { value: Position; bank: boolean }) {
       {" "}Sebanyak {value.before_cutoff} transaksi sebelum batas waktu dikecualikan. Saldo ini dapat berbeda dari buku besar dan saldo fisik.</Text>
     <Text fontSize="xs" mt="2">Pembayaran pemasok yang disetujui sejak batas waktu saldo awal berjumlah <Money value={value.approved_supplier_payments} />.
       {" "}Saldo tertaut berkurang setelah jurnal pembayaran dibukukan.</Text>
+    {bank && <Text fontSize="xs" mt="2">Pembayaran gaji disetujui sejak saldo awal · <Money value={value.approved_payroll_payments} />. Periksa jurnal pembayaran gaji yang belum dibukukan.</Text>}
     {bank && <Text fontSize="xs" mt="2">Biaya penyedia seluruh grup yang disetujui di rekening ini sebesar <Money value={value.approved_fees} />.
       {" "}Saldo tertaut hanya dikurangi biaya yang sudah dibukukan dan seluruh transaksi grupnya masuk perhitungan. Cocokkan dengan rekening koran.</Text>}
   </Box>;
@@ -67,7 +69,7 @@ function validCoverage(value: Coverage, accountID: string, offset: number): bool
     if (!value.cutoff || value.coa_status !== "active" || summary.source_inconsistent !== 0) return false;
     if (![v.posted, v.reversed, v.waiting, v.before_cutoff, v.unlinked].every(n => Number.isSafeInteger(n) && n >= 0)) return false;
     if (v.posted + v.reversed + v.waiting + v.before_cutoff !== summary.linked_this) return false;
-    if (![v.opening, v.receipts, v.refunds, v.linked_balance, v.approved_fees, v.applied_fees, v.approved_supplier_payments, v.applied_supplier_payments].every(n => typeof n === "string" && /^-?\d+(?:\.\d{1,4})?$/.test(n))) return false;
+    if (![v.opening, v.receipts, v.refunds, v.linked_balance, v.approved_fees, v.applied_fees, v.approved_supplier_payments, v.applied_supplier_payments, v.approved_payroll_payments, v.applied_payroll_payments].every(n => typeof n === "string" && /^-?\d+(?:\.\d{1,4})?$/.test(n))) return false;
   }
   return value.items.every(row => row && uuid.test(row.settlement_id) && typeof row.kind === "string" && typeof row.amount === "string" && /^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/.test(row.amount) && Number.isFinite(Date.parse(row.occurred_at)) && typeof row.source_id === "string" && Object.hasOwn(labels, row.status) && Object.hasOwn(cutoffLabels, row.cutoff_relation) && (row.binding_account_id === null || uuid.test(row.binding_account_id)) && (row.invoice_id === null || uuid.test(row.invoice_id)) && (row.journal_id === null || uuid.test(row.journal_id)) && (value.cutoff === null ? row.cutoff_relation === "unknown" : row.cutoff_relation !== "unknown") && (row.status !== "linked_this" || row.binding_account_id === accountID) && (row.status !== "linked_other" || (!!row.binding_account_id && row.binding_account_id !== accountID)));
 }

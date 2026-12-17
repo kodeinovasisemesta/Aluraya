@@ -2636,11 +2636,182 @@
         }
       }
     },
+    "/cases/{id}/equipment": {
+      "get": {
+        "operationId": "get__cases__id__equipment",
+        "summary": "Check radiology device slots for an accepted case",
+        "description": "Requires radiology read and write permissions. Only device identity, modality, location and readiness are exposed. The half-open time range must be positive and at most 24 hours. The schedule and start actions repeat the availability check.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "starts_at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "ends_at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private,no-store response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RadiologyEquipment"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "limit",
+                    "offset"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session absent or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission, active actor, independent reviewer or current clinical authority required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Object absent in session facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale version, identity/context mismatch, blocked workflow, incompatible state or source conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "JSON content required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid structured input or evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Persistence/owner unavailable, transaction rolled back; viewer PACS_UNCONFIGURED does not claim external success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/cases/{id}/schedule": {
       "post": {
         "operationId": "post__cases__id__schedule",
         "summary": "schedule diagnostic case",
-        "description": "Radiology case, distinct modality interval cannot overlap.",
+        "description": "Supply equipment_id when any radiology device is registered at this facility. The server derives modality from the device. Manual modality is accepted only for facilities without registered radiology devices. The device must be eligible and free of radiology and front-desk reservations. To reschedule an unstarted, unreferenced study, include its study_version as well as the current case version. The original accession and audit history are preserved.",
         "security": [
           {
             "session": []
@@ -2789,7 +2960,7 @@
       "post": {
         "operationId": "post__cases__id__start",
         "summary": "start diagnostic case",
-        "description": "Exact accession scan, no unresolved mismatch; accepted lab specimen or scheduled radiology study required.",
+        "description": "Exact accession scan, no unresolved mismatch; accepted lab specimen or scheduled radiology study required. For radiology, a linked device must still be eligible and the scan must be within its reserved interval.",
         "security": [
           {
             "session": []
@@ -3087,7 +3258,7 @@
       "post": {
         "operationId": "post__cases__id__study",
         "summary": "study diagnostic case",
-        "description": "Manual UID/archive reference or unavailable downtime; no arbitrary URL or fake PACS success.",
+        "description": "Manual UID/archive reference or unavailable downtime; no arbitrary URL or fake PACS success. A linked study requires an accession scan and start before recording a reference or PACS downtime.",
         "security": [
           {
             "session": []
@@ -5000,6 +5171,14 @@
             "type": "string",
             "minLength": 3,
             "maxLength": 500
+          },
+          "equipment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "study_version": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
@@ -5009,13 +5188,24 @@
           "encounter_version",
           "identity_confirmed",
           "version",
-          "modality",
           "starts_at",
           "ends_at",
           "reason",
           "evidence_ref"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "equipment_id"
+            ]
+          },
+          {
+            "required": [
+              "modality"
+            ]
+          }
+        ]
       },
       "StudyInput": {
         "type": "object",
@@ -5758,6 +5948,26 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "equipment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "equipment_code": {
+            "type": "string"
+          },
+          "equipment_location": {
+            "type": "string"
+          },
+          "equipment_issue": {
+            "type": "string",
+            "enum": [
+              "",
+              "required",
+              "booked",
+              "unavailable",
+              "interval"
+            ]
           }
         },
         "required": [
@@ -6248,6 +6458,46 @@
         },
         "required": [
           "item"
+        ],
+        "additionalProperties": false
+      },
+      "RadiologyEquipment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "modality": {
+            "type": "string"
+          },
+          "location_code": {
+            "type": "string"
+          },
+          "issue": {
+            "type": "string",
+            "enum": [
+              "",
+              "required",
+              "booked",
+              "unavailable",
+              "interval"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "modality",
+          "location_code",
+          "issue"
         ],
         "additionalProperties": false
       }

@@ -1,0 +1,194 @@
+openapi: 3.1.0
+info:
+  title: Aluraya T18 · Transfer antar lokasi
+  version: 1.0.0
+  description: >-
+    SOP-12 memakai tiga tahap. Permintaan tidak memindahkan atau mereservasi stok.
+    Pengirim berbeda dari peminta. Penerima berbeda dari pengirim dan boleh merupakan peminta.
+    Kuantitas dalam satuan dasar dikirim seluruhnya dan diterima atau dikembalikan seluruhnya.
+    Pengiriman membukukan transfer_out, penutupan membukukan transfer_in pada tujuan atau asal.
+    Keduanya memakai group_id yang sama dengan ID permintaan dan tidak mengubah valuasi fasilitas.
+    Setiap perubahan memerlukan sesi fasilitas aktif, Origin tepercaya, token CSRF, bukti dan alasan.
+servers:
+  - url: /api/v1/supply
+security:
+  - session: []
+paths:
+  /transfers:
+    get:
+      operationId: listStockTransfers
+      summary: Daftar permintaan dan barang dalam perjalanan untuk supply.read
+      parameters:
+        - {in: query, name: id, schema: {type: string, format: uuid}}
+        - {in: query, name: batch_id, schema: {type: string, format: uuid}}
+        - {in: query, name: item_id, schema: {type: string, format: uuid}}
+        - {in: query, name: location_id, description: Lokasi asal atau tujuan, schema: {type: string, format: uuid}}
+        - {in: query, name: status, schema: {type: string, enum: [all, requested, in_transit, received, returned, rejected]}}
+        - {in: query, name: q, description: Nomor dokumen / item / batch / seri / lokasi, schema: {type: string, maxLength: 128}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+      responses:
+        '200':
+          description: Urutan perubahan terbaru
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Transfer'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: requestStockTransfer
+      summary: Buat permintaan transfer dengan supply.write
+      description: >-
+        Lokasi harus aktif dan berbeda. Stok layak yang tidak terikat reservasi harus cukup.
+        Nomor transfer unik per fasilitas, termasuk transfer lama yang telah selesai.
+        Periksa item.status sebelum melanjutkan. Respons 201 hanya mencatat permintaan.
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TransferInput'}
+      responses: &mutationResponses
+        '201': {$ref: '#/components/responses/Created'}
+        '200': {$ref: '#/components/responses/Replay'}
+        default: {$ref: '#/components/responses/Error'}
+  /transfers/{id}/dispatch:
+    post:
+      operationId: dispatchStockTransfer
+      summary: Periksa kembali kelayakan dan kirim dengan supply.review
+      description: Stok asal berkurang. Barang dalam perjalanan tidak dapat dipakai di kedua lokasi.
+      parameters: &actionParameters
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses: *mutationResponses
+  /transfers/{id}/reject:
+    post:
+      operationId: rejectStockTransfer
+      summary: Tolak permintaan yang belum dikirim dengan supply.review
+      parameters: *actionParameters
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses: *mutationResponses
+  /transfers/{id}/receive:
+    post:
+      operationId: receiveStockTransfer
+      summary: Periksa kelayakan dan terima di tujuan dengan supply.write
+      parameters: *actionParameters
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses: *mutationResponses
+  /transfers/{id}/return:
+    post:
+      operationId: returnStockTransfer
+      summary: Catat penerimaan kembali di asal dengan supply.write
+      description: >-
+        Jika barang kembali ke asal, catat bukti fisiknya. Batch yang ditarik, dikarantina atau
+        kedaluwarsa tetap diblokir. Pengembalian tidak mengaktifkan lokasi atau melepas karantina.
+      parameters: *actionParameters
+      requestBody: {$ref: '#/components/requestBodies/Action'}
+      responses: *mutationResponses
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: aluraya_session}
+  parameters:
+    CSRF: {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+    ID: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+  requestBodies:
+    Action:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version, idempotency_key, evidence_ref, reason]
+            properties:
+              version: {type: integer, enum: [1, 2], description: 1 untuk pengiriman atau penolakan dan 2 untuk penerimaan atau pengembalian}
+              idempotency_key: {$ref: '#/components/schemas/Key'}
+              evidence_ref: {$ref: '#/components/schemas/Evidence'}
+              reason: {$ref: '#/components/schemas/Reason'}
+  responses:
+    Created:
+      description: Tahap tercatat bersama mutasi yang berlaku, riwayat, audit dan outbox.
+      content: {application/json: {schema: {$ref: '#/components/schemas/TransferResult'}}}
+    Replay:
+      description: >-
+        Hasil asli untuk pengulangan permintaan identik oleh pelaku yang sama.
+        Muat ulang daftar untuk status dan wewenang terkini.
+      content: {application/json: {schema: {$ref: '#/components/schemas/TransferResult'}}}
+    Error:
+      description: 401 sesi, 403 izin atau pemisahan petugas, 404 referensi di luar fasilitas, 409 konflik stok / tahap / nomor / versi, 415 format, 422 input atau 503 layanan.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: {type: object, properties: {code: {type: string}, message: {type: string}}}
+  schemas:
+    Key: {type: string, minLength: 8, maxLength: 128}
+    Evidence: {type: string, minLength: 3, maxLength: 500}
+    Reason: {type: string, minLength: 10, maxLength: 1000}
+    TransferInput:
+      type: object
+      additionalProperties: false
+      required: [batch_id, from_location_id, to_location_id, base_quantity, source_key, idempotency_key, evidence_ref, reason]
+      properties:
+        batch_id: {type: string, format: uuid}
+        from_location_id: {type: string, format: uuid}
+        to_location_id: {type: string, format: uuid}
+        base_quantity: {type: string, pattern: '^[0-9]{1,16}(\.[0-9]{1,4})?$', description: Positif dan tepat satu unit untuk nomor seri}
+        source_key: {type: string, minLength: 3, maxLength: 128}
+        idempotency_key: {$ref: '#/components/schemas/Key'}
+        evidence_ref: {$ref: '#/components/schemas/Evidence'}
+        reason: {$ref: '#/components/schemas/Reason'}
+    TransferResult:
+      type: object
+      required: [item]
+      properties:
+        item: {$ref: '#/components/schemas/Transfer'}
+    Transfer:
+      type: object
+      required: [id, status, version, source_key, batch_id, batch_code, serial_number, item_id, item_code, item_name, base_unit,
+        base_quantity, from_location_id, to_location_id, from_code, to_code, reason, evidence_ref, requested_by,
+        created_at, updated_at, blocked_reason, can_dispatch, can_reject, can_receive, can_return]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [requested, in_transit, received, returned, rejected]}
+        version: {type: integer, minimum: 1, maximum: 3}
+        source_key: {type: string}
+        batch_id: {type: string, format: uuid}
+        batch_code: {type: string}
+        serial_number: {type: string}
+        item_id: {type: string, format: uuid}
+        item_code: {type: string}
+        item_name: {type: string}
+        base_unit: {type: string}
+        base_quantity: {type: string}
+        from_location_id: {type: string, format: uuid}
+        to_location_id: {type: string, format: uuid}
+        from_code: {type: string}
+        to_code: {type: string}
+        reason: {type: string}
+        evidence_ref: {type: string}
+        requested_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        dispatched_by: {type: string, format: uuid}
+        dispatched_at: {type: string, format: date-time}
+        dispatch_reason: {type: string}
+        dispatch_evidence_ref: {type: string}
+        out_movement_id: {type: string, format: uuid}
+        closed_by: {type: string, format: uuid}
+        closed_at: {type: string, format: date-time}
+        close_reason: {type: string}
+        close_evidence_ref: {type: string}
+        in_movement_id: {type: string, format: uuid}
+        blocked_reason: {type: string}
+        can_dispatch: {type: boolean}
+        can_reject: {type: boolean}
+        can_receive: {type: boolean}
+        can_return: {type: boolean}

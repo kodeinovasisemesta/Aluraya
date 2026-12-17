@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Box, Button, Field, Grid, HStack, Input, Text } from "@chakra-ui/react";
 import { Notice, useSession } from "@/components/platform/shell";
@@ -15,7 +16,7 @@ const endpoint = "finance/inventory-valuations";
 const actionLabels = { submit: "Ajukan valuasi", approve: "Setujui", return: "Kembalikan" };
 const formLabels = { submit: "Ajukan valuasi", approve: "Konfirmasi persetujuan", return: "Konfirmasi pengembalian" };
 const evidenceLabels = { submit: "Referensi bukti", approve: "Referensi pemeriksaan", return: "Alasan pengembalian" };
-const filters = Object.entries({ ...valuationStatuses, unposted: "Disetujui · belum dibukukan", all: "Semua status" }).map(([value, label]) => ({ value, label }));
+const filters = Object.entries({ ...valuationStatuses, corrections: "Opname & pemusnahan belum disetujui", unposted: "Disetujui · belum dibukukan", all: "Semua status" }).map(([value, label]) => ({ value, label }));
 const columns = { base: "1fr", md: "repeat(2, minmax(0, 1fr))" };
 type Summary = {
   batch_count: number; unvalued_count: number; inventory_value: string; net_cogs: string; unit_expense: string;
@@ -62,7 +63,10 @@ function JournalPair({ incoming, inventory, offset, amount }: {
 function Movement({ row, detail = false }: { row: Valuation; detail?: boolean }) {
   return <Box minW="0" fontSize="sm" overflowWrap="anywhere">
     <Text fontWeight="semibold">{row.item_name} · {row.item_code}</Text>
-    <Text>{movementLabels[row.kind]} · {stockQuantity(row.delta)} {row.base_unit}</Text>
+    {row.count_id && <Text color="brand.700">Opname · sistem {stockQuantity(row.count_expected ?? "0")} · fisik {stockQuantity(row.count_actual ?? "0")}</Text>}
+    {row.disposal_id && <Text color="brand.700">Berita acara · {row.disposal_number}</Text>}
+    {row.po_number && <Text color="brand.700">{row.po_number} · {row.receipt_number} · {row.supplier_name}</Text>}
+    <Text>{row.return_reference ? "Retur pembelian " + row.return_reference : movementLabels[row.kind]} · {stockQuantity(row.delta)} {row.base_unit}</Text>
     <Text color="fg.muted" fontSize="xs">Batch {row.batch_code} · {row.location_code} · {timeLabel(row.occurred_at)}</Text>
     <Text color="fg.muted" fontSize="xs">Mutasi {detail ? row.movement_id : shortID(row.movement_id)}</Text>
     {row.issue_movement_id && <Text fontSize="xs">Pengeluaran asal {detail ? row.issue_movement_id : shortID(row.issue_movement_id)}</Text>}
@@ -90,7 +94,7 @@ function ValuationForm({ edit: { row, action }, onBusy, onDirty, close, complete
   const session = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [total, setTotal] = useState(row.amount || "");
+  const [total, setTotal] = useState(row.purchase_amount || row.amount || "");
   const [inventory, setInventory] = useState<Selected>({ code: row.inventory_account || "" });
   const [offset, setOffset] = useState<Selected>({ code: row.offset_account || "" });
   const [evidence, setEvidence] = useState("");
@@ -137,15 +141,19 @@ function ValuationForm({ edit: { row, action }, onBusy, onDirty, close, complete
             onChange={event => setTotal(event.target.value)} />
           <Field.HelperText>Isi total untuk {stockQuantity(row.delta)} {row.base_unit} tanpa pemisah ribuan. Gunakan titik untuk maksimal empat angka desimal.</Field.HelperText>
         </Field.Root> : <>
-          <Datum label="Nilai mutasi"><Money value={row.amount} /></Datum>
-          {!manual && <Text fontSize="xs" color="fg.muted">{row.kind === "return"
+          <Datum label="Nilai mutasi"><Money value={row.purchase_amount ?? row.amount} /></Datum>
+          {row.count_id && <Text color="brand.700">Opname · sistem {stockQuantity(row.count_expected ?? "0")} · fisik {stockQuantity(row.count_actual ?? "0")}</Text>}
+    {row.disposal_id && <Text color="brand.700">Berita acara · {row.disposal_number}</Text>}
+    {row.po_number && <Text fontSize="xs">Harga PO <Money value={row.unit_price} /> × {stockQuantity(row.delta)} {row.base_unit} diterima</Text>}
+          {!manual && !row.po_number && <Text fontSize="xs" color="fg.muted">{row.return_reference
+            ? "Biaya barang keluar sesuai nilai retur. Akun penampung mengikuti faktur pemasok." : row.kind === "return"
             ? "Retur mengikuti biaya pengeluaran asal." : "Nilai mengikuti biaya rata-rata tertimbang batch saat stok keluar."}</Text>}
         </>}
       </Box>
       {submit && <Grid templateColumns={columns} gap="3" mb="4">
         <AccountPicker rule={accountRules.inventory} label="akun persediaan" value={inventory} locked={row.inventory_locked || row.kind === "return"}
           choose={account => { setInventory(account); onDirty(true); }} />
-        <AccountPicker rule={accountRules[row.offset_dimension]} label="akun lawan" value={offset} locked={row.kind === "return"}
+        <AccountPicker rule={accountRules[row.offset_dimension]} label="akun lawan" value={offset} locked={row.kind === "return" || row.source_domain === "supply.purchase_return"}
           choose={account => { setOffset(account); onDirty(true); }} />
       </Grid>}
       {!row.inventory_locked && action !== "return" && <Text fontSize="sm" mb="3">
@@ -165,9 +173,9 @@ function ValuationForm({ edit: { row, action }, onBusy, onDirty, close, complete
   </form>;
 }
 
-export function InventoryValuations({ onBusy, onDirty, onSource }: Parent & { onSource: (id: string) => void }) {
+export function InventoryValuations({ onBusy, onDirty, onSource, receiptID, movementID, corrections }: Parent & { receiptID?: string; movementID?: string; corrections?: boolean; onSource: (id: string) => void }) {
   const session = useSession();
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(receiptID || movementID ? "all" : corrections ? "corrections" : "");
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [offset, setOffset] = useState(0);
@@ -175,7 +183,7 @@ export function InventoryValuations({ onBusy, onDirty, onSource }: Parent & { on
   const [edit, setEdit] = useState<Edit | null>(null);
   const [historyID, setHistoryID] = useState("");
   const [result, setResult] = useState<{ item: Valuation; replayed: boolean } | null>(null);
-  const list = useDetail<Page>(`${endpoint}?status=${status || "open"}&q=${encodeURIComponent(q)}&limit=20&offset=${offset}`, revision);
+  const list = useDetail<Page>(`${endpoint}?status=${status || "open"}&q=${encodeURIComponent(q)}&limit=20&offset=${offset}${receiptID ? "&receipt_id=" + receiptID : movementID ? "&movement_id=" + movementID : ""}`, revision);
   const rows = list.data?.items ?? [];
   function reload(nextOffset = 0) {
     setHistoryID(""); setResult(null); setOffset(nextOffset); setRevision(value => value + 1);
@@ -187,6 +195,14 @@ export function InventoryValuations({ onBusy, onDirty, onSource }: Parent & { on
       <Button type="button" size="xs" variant="outline" onClick={() => onSource(id)}>Buka sumber jurnal</Button> : null;
   }
   return <Panel title="Valuasi persediaan">
+    {movementID && <HStack mb="4" wrap="wrap">
+      <Text fontSize="sm">Mutasi stok terpilih</Text>
+      <Button size="xs" variant="outline" asChild><Link href="/revenue/accounting?tab=inventory-valuations">Semua mutasi</Link></Button>
+    </HStack>}
+    {receiptID && <HStack mb="4" wrap="wrap">
+      <Button size="xs" variant="outline" asChild><Link href={"/revenue/accounting?tab=procurement&receipt=" + receiptID}>Kembali ke jejak pengadaan</Link></Button>
+      <Button size="xs" variant="ghost" asChild><Link href="/revenue/accounting?tab=inventory-valuations">Semua mutasi</Link></Button>
+    </HStack>}
     {edit ? <ValuationForm edit={edit} onDirty={onDirty} onBusy={onBusy} close={close} completed={(item, replayed) => {
       close(); reload(); setResult({ item, replayed });
     }} /> : <>
@@ -206,7 +222,7 @@ export function InventoryValuations({ onBusy, onDirty, onSource }: Parent & { on
             <Select name="status" label="Status valuasi" value={status} required={false} empty="Semua yang belum disetujui"
               options={filters} onChange={value => { setStatus(value); reload(); }} />
           </Box>
-          <Box flex="1" minW="175px"><Field.Root><Field.Label>Kode barang atau batch</Field.Label>
+          <Box flex="1" minW="175px"><Field.Root><Field.Label>Barang, batch, PO atau penerimaan</Field.Label>
             <Input type="search" maxLength={64} value={search} onChange={event => setSearch(event.target.value)} />
           </Field.Root></Box>
           <Button type="submit" loading={list.loading} size="sm" colorPalette="brand">Cari</Button>
@@ -226,10 +242,13 @@ export function InventoryValuations({ onBusy, onDirty, onSource }: Parent & { on
             {row.effective_amount && row.effective_amount !== row.amount ? <>
               <Money value={row.effective_amount} />
               <Text fontSize="xs" color="fg.muted">Nilai awal <Money value={row.amount} /> · Riwayat koreksi di Utang pemasok</Text>
-            </> : <Money value={row.amount} />}
+            </> : <Money value={row.purchase_amount ?? row.amount} />}
             {row.quantity_after && row.value_after && <Text color="fg.muted" fontSize="xs">
               {row.status === "approved" ? "Sisa batch" : "Proyeksi sisa batch"} · {stockQuantity(row.quantity_after)} {row.base_unit} · <Money value={row.value_after} />
             </Text>}
+            {session.permissions.includes("supply.read") && (row.count_id || row.disposal_id) && <Button asChild size="xs" variant="outline" my="1">
+              <Link href={row.count_id ? "/supply?tab=counts&count=" + row.count_id : "/supply?tab=disposals&disposal=" + row.disposal_id}>Lihat bukti gudang</Link>
+            </Button>}
             {row.evidence_ref && <Text fontSize="xs">Bukti · {row.evidence_ref}</Text>}
             {row.review_ref && <Text fontSize="xs">Telaah · {row.review_ref}</Text>}
           </Box>

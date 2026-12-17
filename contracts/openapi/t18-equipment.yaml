@@ -1,0 +1,369 @@
+openapi: 3.1.0
+info:
+  title: Aluraya Supply — Register alat, pemeliharaan, kalibrasi dan perbaikan
+  version: 1.0.0
+  description: >-
+    Setiap operasi memakai fasilitas sesi, supply.read dan supply.equipment.read.
+    POST memerlukan Origin tepercaya, token CSRF, kunci idempotensi per tindakan dan pelaku,
+    serta supply.equipment.write untuk operasi teknis atau supply.equipment.review untuk keputusan pemeriksa.
+    Registrasi memakai satu kartu aset pembukaan yang disetujui. Nomor seri PO harus sama persis.
+    Tanggal tempo setelah hari ini WIB. Pemakaian berhenti pukul 00.00 WIB di tanggal tempo terdekat
+    atau saat pekerjaan dimulai sesuai jadwal, sampai pemeriksa independen menyetujui hasil lulus.
+    Ketersediaan juga bergantung pada lokasi, gudang dan batch aktif. Gunakan available untuk kondisi sekarang.
+    Filter due mencakup tenggat dalam 30 hari dan yang sudah lewat. Filter attention menambah alat
+    tidak tersedia dan pekerjaan terjadwal. Jumlah jadwal dan studi mencakup kegiatan yang belum
+    berakhir, hanya jadwal terbit dan studi yang tidak dibatalkan, tanpa identitas pasien.
+security: [{sessionCookie: []}]
+paths:
+  /api/v1/supply/equipment-assets:
+    get:
+      operationId: listEquipmentCandidates
+      summary: Cari kartu yang belum terdaftar berdasarkan kode, nama, seri, PO atau nomor penerimaan
+      parameters:
+        - {name: asset_id, in: query, schema: {$ref: './t18-procurement.yaml#/components/schemas/ID'}}
+        - {name: q, in: query, schema: {type: string, maxLength: 120}}
+        - {$ref: './t18-procurement.yaml#/components/parameters/Limit'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Data fasilitas aktif
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: './t18-procurement.yaml#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Candidate'}}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/equipment:
+    get:
+      operationId: listEquipment
+      summary: Cari alat berdasarkan kartu, seri, penempatan, modalitas, teknisi, tiket atau perintah kerja
+      parameters:
+        - {name: id, in: query, schema: {$ref: './t18-procurement.yaml#/components/schemas/ID'}}
+        - {name: asset_id, in: query, schema: {$ref: './t18-procurement.yaml#/components/schemas/ID'}}
+        - {name: status, in: query, schema: {type: string, enum: [all, attention, due, overdue, available, review, damaged, planned, working]}}
+        - {name: q, in: query, schema: {type: string, maxLength: 120}}
+        - {$ref: './t18-procurement.yaml#/components/parameters/Limit'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Data fasilitas aktif
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: './t18-procurement.yaml#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Equipment'}}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+    post:
+      operationId: registerEquipment
+      summary: Ajukan alat untuk pemeriksaan awal. Isi modalitas hanya untuk alat radiologi.
+      parameters:
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, evidence_ref, asset_id, serial_number, location_id, responsible, maintenance_due, calibration_due]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                asset_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+                serial_number: {type: string, minLength: 1, maxLength: 100}
+                modality: {type: string, pattern: '^(?:[A-Za-z0-9][A-Za-z0-9._/-]{0,63})?$'}
+                location_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+                responsible: {type: string, minLength: 2, maxLength: 120}
+                maintenance_due: {type: string, format: date}
+                calibration_due: {type: string, format: date}
+      responses:
+        '200': {$ref: '#/components/responses/Equipment'}
+        '201': {$ref: '#/components/responses/Equipment'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/equipment/{id}/history:
+    get:
+      operationId: listEquipmentHistory
+      summary: Riwayat alat dari versi terakhir
+      parameters:
+        - {$ref: '#/components/parameters/EquipmentID'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/Limit'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Data fasilitas aktif
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: './t18-procurement.yaml#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Event'}}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/equipment/{id}/reassign:
+    post:
+      operationId: reassignEquipment
+      summary: Ganti lokasi atau penanggung jawab jika tidak sedang dikerjakan, direncanakan atau ditinjau
+      parameters:
+        - {$ref: '#/components/parameters/EquipmentID'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, evidence_ref, version, reason, location_id, responsible]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                version: {type: integer, minimum: 1}
+                reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                location_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+                responsible: {type: string, minLength: 2, maxLength: 120}
+      responses:
+        '200': {$ref: '#/components/responses/Equipment'}
+        '201': {$ref: '#/components/responses/Equipment'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/equipment/{id}/damage:
+    post:
+      operationId: reportEquipmentDamage
+      summary: Blokir segera, termasuk saat ada pekerjaan atau pemeriksaan aktif
+      parameters:
+        - {$ref: '#/components/parameters/EquipmentID'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, evidence_ref, version, reason, ticket_number]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                version: {type: integer, minimum: 1}
+                reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                ticket_number: {$ref: './t18-procurement.yaml#/components/schemas/Code'}
+      responses:
+        '200': {$ref: '#/components/responses/Equipment'}
+        '201': {$ref: '#/components/responses/Equipment'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/equipment/{id}/plan:
+    post:
+      operationId: planEquipmentWork
+      summary: Buat perintah kerja mulai hari ini WIB atau setelahnya. Waktu akhir harus sesudah mulai dan sekarang. Perbaikan khusus alat rusak.
+      parameters:
+        - {$ref: '#/components/parameters/EquipmentID'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, evidence_ref, version, reason, work_number, work_kind, technician, starts_at, ends_at]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                version: {type: integer, minimum: 1}
+                reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                work_number: {$ref: './t18-procurement.yaml#/components/schemas/Code'}
+                work_kind: {type: string, enum: [maintenance, calibration, repair]}
+                technician: {type: string, minLength: 2, maxLength: 120}
+                starts_at: {type: string, format: date-time}
+                ends_at: {type: string, format: date-time}
+      responses:
+        '200': {$ref: '#/components/responses/Equipment'}
+        '201': {$ref: '#/components/responses/Equipment'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/equipment/{id}/reschedule:
+    post:
+      operationId: rescheduleEquipmentWork
+      summary: Ubah teknisi dan waktu sebelum pekerjaan dijalankan
+      parameters:
+        - {$ref: '#/components/parameters/EquipmentID'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, evidence_ref, version, reason, technician, starts_at, ends_at]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                version: {type: integer, minimum: 1}
+                reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                technician: {type: string, minLength: 2, maxLength: 120}
+                starts_at: {type: string, format: date-time}
+                ends_at: {type: string, format: date-time}
+      responses:
+        '200': {$ref: '#/components/responses/Equipment'}
+        '201': {$ref: '#/components/responses/Equipment'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/equipment/{id}/start:
+    post:
+      operationId: startEquipmentWork
+      summary: Mulai pekerjaan setelah waktu mulai terjadwal tercapai
+      parameters:
+        - {$ref: '#/components/parameters/EquipmentID'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, evidence_ref, version, reason]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                version: {type: integer, minimum: 1}
+                reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+      responses:
+        '200': {$ref: '#/components/responses/Equipment'}
+        '201': {$ref: '#/components/responses/Equipment'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/equipment/{id}/complete:
+    post:
+      operationId: completeEquipmentWork
+      summary: Catat hasil uji. Isi next_due hanya untuk pemeliharaan atau kalibrasi yang lulus dan wajib sesudah hari ini WIB.
+      parameters:
+        - {$ref: '#/components/parameters/EquipmentID'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, evidence_ref, version, reason, passed]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                version: {type: integer, minimum: 1}
+                reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                passed: {type: boolean}
+                next_due: {type: string, format: date}
+      responses:
+        '200': {$ref: '#/components/responses/Equipment'}
+        '201': {$ref: '#/components/responses/Equipment'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+  /api/v1/supply/equipment/{id}/review:
+    post:
+      operationId: reviewEquipment
+      summary: Pemeriksa independen memutuskan kelayakan awal atau hasil pekerjaan. Penolakan memblokir alat.
+      parameters:
+        - {$ref: '#/components/parameters/EquipmentID'}
+        - {$ref: './t18-procurement.yaml#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, evidence_ref, version, reason, approved]
+              properties:
+                idempotency_key: {$ref: './t18-procurement.yaml#/components/schemas/Key'}
+                evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                version: {type: integer, minimum: 1}
+                reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+                approved: {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/Equipment'}
+        '201': {$ref: '#/components/responses/Equipment'}
+        default: {$ref: './t18-procurement.yaml#/components/responses/Error'}
+components:
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: aluraya_session}
+  parameters:
+    EquipmentID: {name: id, in: path, required: true, schema: {$ref: './t18-procurement.yaml#/components/schemas/ID'}}
+  responses:
+    Equipment:
+      description: Versi baru (201) atau respons asli untuk pengulangan identik (200)
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item]
+            properties:
+              item: {$ref: '#/components/schemas/Equipment'}
+  schemas:
+    Candidate:
+      type: object
+      required: [asset_id, code, name, serial_number, po_number, receipt_number]
+      properties:
+        asset_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+        code: {type: string}
+        name: {type: string}
+        serial_number: {type: string}
+        po_number: {type: string}
+        receipt_number: {type: string}
+    Details:
+      type: object
+      required: [version, location_code, responsible, maintenance_due, calibration_due, evidence_ref, reason, created_at]
+      properties:
+        version: {type: integer, minimum: 1}
+        location_code: {type: string}
+        responsible: {type: string, minLength: 2, maxLength: 120}
+        maintenance_due: {type: string, format: date}
+        calibration_due: {type: string, format: date}
+        ticket_number: {type: string}
+        work_number: {type: string}
+        work_kind: {type: string, enum: ['', maintenance, calibration, repair]}
+        technician: {type: string}
+        starts_at: {type: [string, 'null'], format: date-time}
+        ends_at: {type: [string, 'null'], format: date-time}
+        started_at: {type: [string, 'null'], format: date-time}
+        completed_at: {type: [string, 'null'], format: date-time}
+        next_due: {type: string, format: date}
+        reason: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+        evidence_ref: {$ref: './t18-procurement.yaml#/components/schemas/Evidence'}
+        created_at: {type: string, format: date-time}
+    Equipment:
+      allOf:
+        - {$ref: '#/components/schemas/Details'}
+        - type: object
+          required: [id, asset_id, code, name, serial_number, modality, location_id, status, available, due_soon, can_review, updated_at, schedule_count, blocked_schedules, study_count, blocked_studies]
+          properties:
+            id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+            asset_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+            code: {type: string}
+            name: {type: string}
+            serial_number: {type: string}
+            modality: {type: string}
+            location_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+            status: {type: string, enum: [available, review, damaged, planned, working, overdue]}
+            available: {type: boolean}
+            due_soon: {type: boolean}
+            can_review: {type: boolean}
+            schedule_count: {type: integer, minimum: 0}
+            blocked_schedules: {type: integer, minimum: 0}
+            study_count: {type: integer, minimum: 0}
+            blocked_studies: {type: integer, minimum: 0}
+            updated_at: {type: string, format: date-time}
+    Event:
+      allOf:
+        - {$ref: '#/components/schemas/Details'}
+        - type: object
+          required: [actor_id, action]
+          properties:
+            actor_id: {$ref: './t18-procurement.yaml#/components/schemas/ID'}
+            action: {type: string, enum: [register, reassign, damage, plan, reschedule, start, complete, review]}
+            passed: {type: boolean}
+            approved: {type: boolean}

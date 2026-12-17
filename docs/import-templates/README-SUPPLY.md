@@ -28,7 +28,8 @@ Seluruh quantity sudah dalam satuan dasar item dan dikirim sebagai **string desi
 
 - Daftar gudang/lokasi dan referensi formularium yang telah ditelaah pemiliknya.
 - Lembar hitung fisik, cutoff dan rekonsiliasi opening dengan ledger.
-- Uji dua permintaan pada unit terakhir, retry identik/payload conflict dan transfer atomik.
+- Uji dua permintaan atas unit terakhir, pengulangan identik dan konflik isi perintah.
+- Ikuti [uji transfer antarunit](../PANDUAN-GUDANG-ANTARUNIT.md). Cocokkan saldo saat pengiriman, transit dan penerimaan atau pengembalian. Periksa usulan pengisian dan nilai persediaan setelah koreksi.
 - Uji expiry/recall/quarantine serta reservasi lama yang terblokir.
 - Uji count stale, maker/reviewer berbeda dan adjustment tidak menurunkan stok di bawah reservasi.
 - Uji retur terhubung issue, batas kumulatif retur dan inspeksi independen sebelum release.

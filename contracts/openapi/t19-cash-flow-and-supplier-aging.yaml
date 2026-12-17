@@ -19,7 +19,8 @@ paths:
         and attributed to their own accounting dates, including reversals.
         Administrative account openings and statement matches are excluded.
         The operating category covers receipts, deposits, refunds, provider
-        fees and supplier payments. Other flows remain unclassified.
+        fees, net payroll disbursements and inventory supplier payments. Asset-only bills are investing.
+        Mixed asset and inventory payments remain unclassified and count once in cash outflow.
       parameters:
         - in: query
           name: period_id
@@ -48,7 +49,7 @@ paths:
       description: >-
         Outstanding invoices approved by the end of the requested WIB day.
         Current day uses the database snapshot available when requested.
-        Deduct only payments approved by that cutoff, including partial payments.
+        Deduct approved payments and vendor credits by that cutoff. Pending returns reserve the invoice amount once.
         Pending reservations are shown separately. Age is measured from due date.
       parameters:
         - in: query
@@ -185,7 +186,7 @@ components:
           type: array
           items:
             type: object
-            required: [id, reference, supplier_code, supplier_name, invoice_date, due_date, overdue_days, bucket, amount, paid, reserved, outstanding]
+            required: [id, reference, supplier_code, supplier_name, invoice_date, due_date, overdue_days, bucket, amount, paid, credited, reserved, outstanding]
             properties:
               id: { type: string, format: uuid }
               reference: { type: string }
@@ -196,6 +197,7 @@ components:
               overdue_days: { type: integer, minimum: 0 }
               bucket: { $ref: '#/components/schemas/Bucket' }
               amount: { $ref: '#/components/schemas/Money' }
+              credited: { $ref: '#/components/schemas/Money' }
               paid: { $ref: '#/components/schemas/Money' }
               reserved: { $ref: '#/components/schemas/Money' }
               outstanding: { $ref: '#/components/schemas/Money' }

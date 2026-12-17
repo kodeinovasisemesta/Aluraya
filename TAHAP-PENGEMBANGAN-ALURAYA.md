@@ -432,15 +432,23 @@ Contoh urutan satu slice registrasi: migration encounter → use case create enc
 
 ### T18 — Pengadaan, vendor, gudang dan aset lengkap
 
+**Sprint 4 · 17 Desember 2026.** [Alur PO sampai buku besar](docs/PANDUAN-PENGADAAN.md) telah diuji melalui `make test-procurement`. Sudah tersedia master pemasok, persetujuan PO, sisa pesanan, penerimaan parsial, valuasi stok, kartu aset berserial, pemeriksaan faktur, pembayaran, pencocokan bukti bank dan pembukuan. Selisih ditolak untuk diperiksa.
+
+**Sprint 5 · 17 Desember 2026.** [Anggaran dan retur](docs/PANDUAN-ANGGARAN-DAN-RETUR.md) mencakup pusat biaya dan pagu tahunan, cadangan permintaan, perbandingan harga, pemilihan pemasok terpisah, komitmen PO, retur stok, nota kredit dan jurnal koreksi. Sisa pekerjaan T18 meliputi jenjang kewenangan berdasarkan nominal, revisi PO, penolakan saat penerimaan, retur aset, pemeliharaan dan integrasi jadwal alat.
+
+**Sprint 7 · 17 Desember 2026.** [Gudang antarunit](docs/PANDUAN-GUDANG-ANTARUNIT.md) memisahkan permintaan, pengiriman dan penerimaan penuh. Usulan stok minimum per tujuan terhubung ke pengadaan setelah konfirmasi petugas. Opname, penarikan batch, bukti pemusnahan dan valuasi koreksi terhubung ke tugas serta buku besar. Uji ulang dengan `node tests/t08-smoke.mjs` dan `make test-procurement`. Transfer parsial, pengadaan darurat dan validasi lapangan RS masih terpisah.
+
+**Sprint 6 · 17 Desember 2026.** [Register alat dan IPSRS](docs/PANDUAN-ASET-IPSRS.md) menghubungkan satu kartu aset yang sudah disetujui dengan satu alat, penanggung jawab, tenggat, laporan kerusakan, perintah kerja, bukti uji, keputusan independen, tugas dan penjadwalan poli serta radiologi. Uji lintas modul mencakup alat yang rusak setelah publikasi dan benturan antarunit. Pemetaan alat wajib per tindakan dan pemesanan beberapa alat sekaligus belum tersedia.
+
 **Owner:** Supply/Assets, procurement, gudang, IPSRS dan finance. **Prasyarat:** T08, kontrak posting/mapping T05/T11. **Acuan:** `FR-SUP-01/02/06`, SOP-12.
 
 - [ ] `DEV-T18-01` Buat vendor, penawaran, permintaan pembelian, cost center dan approval sesuai batas kewenangan.
 - [ ] `DEV-T18-02` Buat PO, komitmen anggaran, perubahan/pembatalan dan outstanding quantity.
 - [ ] `DEV-T18-03` Buat penerimaan parsial, batch/serial, pemeriksaan kondisi, penolakan/retur dan posting ke ledger yang sudah ada.
-- [ ] `DEV-T18-04` Buat pencocokan PO–penerimaan–invoice vendor, exception selisih dan referensi AP melalui Finance.
-- [ ] `DEV-T18-05` Lengkapi gudang/unit, in transit, reorder, stok opname, adjustment maker-checker, recall dan bukti pemusnahan.
-- [ ] `DEV-T18-06` Buat register aset, lokasi, serial, kondisi laik pakai, pemeliharaan/kalibrasi, kerusakan serta work order.
-- [ ] `DEV-T18-07` Hubungkan kondisi alat ke penjadwalan layanan dan aset operasional ke register aset finansial.
+- [x] `DEV-T18-04` Cocokkan PO, penerimaan dan faktur pemasok. Tolak selisih dan tautkan utang, pembayaran serta sumber jurnal melalui Finance.
+- [x] `DEV-T18-05` Lengkapi gudang/unit, in transit, reorder, stok opname, adjustment maker-checker, recall dan bukti pemusnahan.
+- [x] `DEV-T18-06` Buat register aset, lokasi, serial, kondisi laik pakai, pemeliharaan/kalibrasi, kerusakan serta work order.
+- [x] `DEV-T18-07` Hubungkan kondisi alat ke penjadwalan layanan dan aset operasional ke register aset finansial.
 - [ ] `DEV-T18-08` Uji over receipt, PO parsial/batal, invoice duplikat, selisih opname, alat rusak dan posting ulang.
 
 **Deliverable:** procurement lengkap, vendor/receipt matching, gudang dan maintenance assets. **Gate:** satu penerimaan memiliki satu mutasi sah, pengeluaran berotorisasi, dan alat tidak laik tidak muncul sebagai resource tersedia.
@@ -461,14 +469,16 @@ Contoh urutan satu slice registrasi: migration encounter → use case create enc
 
 ### T20 — SDM, roster, presensi dan payroll lengkap
 
+**Sprint 8 · 17 Desember 2026.** [Penggajian bulanan](docs/PANDUAN-SDM-PAYROLL.md) menghubungkan presensi unit ke slip terbatas, beban, utang, pembayaran, rekonsiliasi bank dan buku besar native. Roster sudah memeriksa bentrok. Tukar shift, publikasi jadwal klinis, pembagian jasa dari Billing, penyelesaian potongan dan koreksi setelah final masih terbuka. Uji `make test-payroll` mencakup UAT-18A. Skenario staf keluar dengan presensi tertunda masih memerlukan proses penyelesaian.
+
 **Owner:** People, HR, kepala unit, komite profesi dan finance. **Prasyarat:** staf/privilege T03, jadwal T06, kontrak Finance T19. **Acuan:** `FR-HR-01`–`06`, SOP-16.
 
 - [ ] `DEV-T20-01` Lengkapi hubungan kerja, mutasi, kontrak, dokumen, masa berlaku dan histori penempatan dari fondasi staf yang sama.
 - [ ] `DEV-T20-02` Lengkapi credentialing, review privilege, kompetensi/pelatihan dan reminder; sinkronkan konsekuensi izin ke IAM dan layanan klinis.
 - [ ] `DEV-T20-03` Bangun roster/shift, cuti dan tukar jadwal, lalu publikasi jadwal layanan resmi ke Frontdesk tanpa dua sumber jadwal bertentangan.
-- [ ] `DEV-T20-04` Buat presensi, lembur, izin dan koreksi dengan nilai awal, alasan serta approval.
-- [ ] `DEV-T20-05` Buat komponen payroll/remunerasi/jasa pelayanan, rumus terversi, draft run, review, finalisasi dan slip terbatas.
-- [ ] `DEV-T20-06` Hubungkan pembayaran treasury dan jurnal; pilih idempotency key agar rerun/perubahan tidak membayar dua kali.
+- [x] `DEV-T20-04` Buat presensi, lembur, izin dan koreksi dengan nilai awal, alasan serta approval.
+- [x] `DEV-T20-05` Buat komponen payroll/remunerasi/jasa pelayanan, rumus terversi, draft run, review, finalisasi dan slip terbatas.
+- [x] `DEV-T20-06` Hubungkan pembayaran treasury dan jurnal; pilih idempotency key agar rerun/perubahan tidak membayar dua kali.
 - [ ] `DEV-T20-07` Uji privilege expired, staf keluar, roster bentrok, koreksi periode terkunci, perhitungan ulang serta batas akses gaji.
 
 **Deliverable:** HR/roster/payroll native atau adapter HRIS dan bukti rekonsiliasi. **Gate:** input serta hasil payroll disahkan HR/finance, dan perubahan kepegawaian memengaruhi akses sesuai waktu efektif.
@@ -628,7 +638,7 @@ Matriks ini memperinci baseline fase pilot pada BRS. Product owner dan pemilik d
 
 | Domain / irisan pilot | Yang diaktifkan pada G1 | Yang tetap belum lengkap / tindak lanjut |
 | --- | --- | --- |
-| People minimum | Identitas staf, penugasan dan privilege yang diperlukan aksi klinis; irisan FR-HR-01/02 | Attendance/payroll FR-HR-04/05 dan workflow People lain belum aktif; proses HR resmi berjalan pada sumber yang dipilih RS sampai T20 diterima |
+| People minimum | Identitas staf, penugasan dan privilege yang diperlukan aksi klinis; irisan FR-HR-01/02 | Presensi dan payroll FR-HR-04/05 tersedia untuk uji Sprint 8. Proses HR resmi tetap pada sumber yang dipilih RS sampai T20 diterima |
 | Quality minimum | Intake/rujukan insiden ke PIC, kerahasiaan, SOP pilot dan versi efektif; irisan FR-QUAL-01/06 | Investigasi lengkap/PPI FR-QUAL-01/02 dan fitur lain belum dinyatakan selesai; mekanisme mutu/PPI resmi RS tetap berjalan dan referensi kasus dijaga sampai T21 |
 | EMR rawat jalan | Asesmen, order/resep, final/addendum, consent dan ringkasan sesuai layanan pilot | Bila ada pemberian obat oleh petugas pada pilot, FR-EMR-04 dan irisan T14 yang diperlukan ikut G1; fitur pathway atau inpatient yang tidak dipakai tetap di luar paket |
 | Penunjang / klinis khusus | Hanya layanan yang benar-benar dipakai pasien pilot, lengkap dengan permission/validasi/hasil/koreksi | Bank darah, HD, OK atau layanan spesialis lain dimajukan bila pilot menggunakannya; tidak dilabel siap hanya karena order/menunya ada |

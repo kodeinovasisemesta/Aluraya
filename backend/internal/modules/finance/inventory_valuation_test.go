@@ -16,7 +16,11 @@ import (
 	"testing"
 	"time"
 
+	"aluraya/backend/internal/modules/frontdesk"
 	"aluraya/backend/internal/modules/identity"
+	masterapi "aluraya/backend/internal/modules/master/api"
+	"aluraya/backend/internal/modules/people"
+	"aluraya/backend/internal/modules/supply"
 	"aluraya/backend/internal/platform/audit"
 	"aluraya/backend/internal/platform/httpserver"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -74,9 +78,12 @@ func newStockHTTP(t *testing.T) stockHTTP {
 	must(e)
 	router := httpserver.New(httpserver.Options{Logger: slog.New(slog.DiscardHandler)})
 	access.RegisterRoutes(router.Mux)
+	people.New(db, nil, nil).RegisterRoutes(router.Mux, access)
 	service := New(db)
 	service.RegisterRoutes(router.Mux, access)
+	frontdesk.New(db, frontdesk.Ports{}).RegisterRoutes(router.Mux, access)
 	service.RegisterSettlementRoutes(router.Mux, access)
+	supply.New(db, supply.Ports{ResolveWarehouse: masterapi.LookupSupplyWarehouse}).RegisterRoutes(router.Mux, access)
 	type object = stockJSON
 	send := func(actor stockActor, path string, data []byte) *httptest.ResponseRecorder {
 		method := http.MethodPost
@@ -158,7 +165,7 @@ func TestInventoryValuationIntegration(t *testing.T) {
 	user, call, send, response, approve := f.user, f.call, f.send, f.response, f.approve
 	maker, reviewer, viewer, admin, foreign := f.maker, f.reviewer, f.viewer, f.admin, f.foreign
 	accounts := f.accounts
-	flow, keys := valuationMovements(t, fac, maker.uid, id, exec)
+	flow, keys := valuationMovements(t, f)
 	submit := func(i int, version int) object {
 		m := flow[i]
 		return object{"version": version, "request_key": id(), "amount": m.cost, "inventory_account": "DRUG", "offset_account": m.offset, "evidence_ref": "ACQ/2025/001"}
@@ -434,7 +441,8 @@ type valuedMovement struct {
 	domain, kind, delta, offset, dimension, cost, quantity, value string
 }
 
-func valuationMovements(t *testing.T, fac, maker string, id func() string, exec func(string, ...any)) ([]valuedMovement, []string) {
+func valuationMovements(t *testing.T, f stockHTTP) ([]valuedMovement, []string) {
+	fac, maker, id, exec := f.fac, f.maker.uid, f.id, f.exec
 	t.Helper()
 	item, batch, warehouse, store, unit := id(), id(), id(), id(), id()
 	exec("INSERT INTO supply.items VALUES(?,?,'TEST','Test drug','drug','ml','ml',1,false,false,'{}',true,1,?,now(),now())", item, fac, maker)
@@ -475,9 +483,18 @@ func valuationMovements(t *testing.T, fac, maker string, id func() string, exec 
 	}
 	for i, m := range flow {
 		if i == 2 {
-			group := id()
-			add(id(), store, group, "supply.transfer", "transfer_out", "-2", nil)
-			add(id(), unit, group, "supply.transfer", "transfer_in", "2", nil)
+			// Exercise real custody changes. Only the six units in the two
+			// prior acquisition rows exist at the time of this hand-off.
+			exec("INSERT INTO supply.balances VALUES(?,?,?,?,?,6,0,1,now())", id(), fac, item, batch, store)
+			worker := f.user(fac, "supply_maker", true)
+			inspector := f.user(fac, "supply_reviewer", true)
+			req := f.call(worker, "supply/transfers", stockJSON{"idempotency_key": id(), "source_key": id(), "from_location_id": store, "to_location_id": unit, "batch_id": batch, "base_quantity": "2", "evidence_ref": "SYN-TRANSFER", "reason": "Synthetic transfer"}, 201)["item"].(stockJSON)
+			path := "supply/transfers/" + req["id"].(string) + "/"
+			action := func(v int) stockJSON {
+				return stockJSON{"idempotency_key": id(), "version": v, "evidence_ref": "SYN-TRANSFER", "reason": "Synthetic transfer"}
+			}
+			f.call(inspector, path+"dispatch", action(1), 201)
+			f.call(worker, path+"receive", action(2), 201)
 			add(id(), store, id(), "supply.count", "adjustment", "0", nil)
 		}
 		location := store

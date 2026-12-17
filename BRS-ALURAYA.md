@@ -282,7 +282,7 @@ Pemilik produk: **Aluraya Supply** untuk pengadaan, ledger seluruh persediaan da
 | ID | Prioritas | Kebutuhan | Aktor utama | Kriteria penerimaan |
 |---|---|---|---|---|
 | FR-SUP-01 | P0 | Kelola permintaan barang, persetujuan, vendor, penawaran, PO, dan penerimaan parsial. | Unit peminta, purchasing, gudang | Approval mengikuti nilai dan unit; penerimaan mengacu baris PO; jumlah berlebih memerlukan otorisasi; status outstanding PO dapat direkonsiliasi. |
-| FR-SUP-02 | P0 | Kelola stok alkes/barang, serial/batch, distribusi unit, stok opname, dan reorder. | Gudang, unit pemakai | Satu mutasi mempunyai sumber dan tujuan yang jelas; tersedia histori per item/lokasi; permintaan belum berarti barang telah dikirim atau diterima. |
+| FR-SUP-02 | P0 | Kelola stok alkes/barang, serial dan batch, distribusi unit, stok opname, batas stok, recall dan pemusnahan. | Gudang, unit pemakai, Finance | Permintaan, pengiriman dan penerimaan terpisah. Proyeksi per lokasi menghitung kiriman layak dan sisa PO satu kali. Perubahan fisik dari opname dan pemusnahan mempunyai persetujuan independen serta jejak valuasi. |
 | FR-SUP-03 | P0 | Kelola siklus CSSD dari instrumen kotor hingga distribusi set steril. | Petugas CSSD, perawat unit/OK | Identitas set, siklus, indikator hasil, pelaksana, dan lokasi distribusi terlacak; set gagal/expired diblokir; set yang dipakai dapat ditautkan ke tindakan bila kebijakan RS mensyaratkan. |
 | FR-SUP-04 | P1 | Kelola linen kotor, pencucian, inspeksi, distribusi, kehilangan, dan penggantian. | Laundry, housekeeping, kepala unit | Kuantitas per serah terima dicatat kedua pihak; linen tidak layak tidak menambah stok siap pakai; selisih memiliki alasan serta tindak lanjut. |
 | FR-SUP-05 | P0 | Kelola order diet, alergi terkait makanan, perubahan diet, produksi porsi, dan distribusi makan. | Ahli gizi, perawat, dapur | Daftar produksi mengambil diet aktif dan lokasi pasien pada cutoff; perubahan setelah cutoff ditandai; distribusi mencatat verifikasi pasien/diet dan status penerimaan. |
@@ -669,6 +669,9 @@ Empat gambar pada lampiran memperlihatkan siapa yang melanjutkan pekerjaan setel
 5. Stok opname membekukan snapshot/cutoff, mencatat hitung fisik, membandingkan selisih, lalu adjustment diposting setelah persetujuan petugas berbeda.
 6. Aset/alat memiliki lokasi, serial, jadwal pemeliharaan/kalibrasi, tiket kerusakan, work order, dan bukti pengujian; alat berstatus tidak layak tidak dapat dijadwalkan sebagai tersedia.
 
+7. Gudang memeriksa kebutuhan bila stok siap pakai ditambah pasokan terikat tidak melebihi minimum. Petugas mengonfirmasi permintaan sebelum pencadangan anggaran. Tujuan mengikat penerimaan PO.
+8. Pemeriksa memeriksa dampak recall lintas lokasi dan menahan pemakaian batch. Pemusnahan memerlukan berita acara, saksi dan persetujuan terpisah. Finance menelusuri selisih dan pemusnahan hingga pembukuan.
+
 **Pengecualian:** penerimaan parsial menyisakan PO terbuka; item sensitif, penghapusan, dan selisih stok material memakai dual control. Pengadaan darurat mencatat pejabat pemberi izin dan dokumen susulan.  
 **Otorisasi:** PO oleh approver anggaran; adjustment/penghapusan oleh supervisor; kelayakan alat oleh teknisi/penanggung jawab berwenang.  
 **Keluaran/bukti:** permintaan, PO, penerimaan, transfer, ledger, stok opname, register aset, dan work order.
@@ -736,6 +739,8 @@ Empat gambar pada lampiran memperlihatkan siapa yang melanjutkan pekerjaan setel
 4. Rekam absensi, izin, cuti, serta koreksi; supervisor menyetujui koreksi sebelum masuk perhitungan.
 5. Payroll menghitung dari input yang sudah dikunci, menerbitkan review dan slip terbatas; perubahan komponen menghasilkan versi run baru, bukan mengubah run final diam-diam.
 6. Approver payroll dan finance yang berbeda mengesahkan pembayaran; mutasi/keluar kerja memicu perubahan akses dan penutupan penugasan sesuai waktu efektif.
+
+**Pelaksanaan Sprint 8.** [Presensi dan penggajian bulanan](docs/PANDUAN-SDM-PAYROLL.md) memakai tanggal mulai shift dalam WIB. Draf mengunci input, pengembalian membuka koreksi, dan perhitungan ulang menghasilkan versi baru. Pengesahan independen menerbitkan slip terbatas dan satu rekap fasilitas. Keuangan membukukan beban terlebih dahulu, lalu mencocokkan bukti mutasi keluar senilai neto dan membukukan pelunasan. Tarif, jasa medis serta potongan masih mengikuti rekap yang dimasukkan petugas. Transfer ke rekening staf berada di luar aplikasi.
 
 **Pengecualian:** kebutuhan penugasan darurat mengikuti mekanisme otorisasi RS dan tidak memberi privilege permanen otomatis. Rekening/gaji tidak boleh terlihat oleh seluruh pengguna HR klinis.  
 **Otorisasi:** privilege oleh pejabat credentialing berwenang; roster oleh kepala unit; payroll oleh HR/finance sesuai pemisahan tugas.  
@@ -1294,12 +1299,15 @@ Satu increment selesai ketika acceptance criteria terkait terpenuhi; permission 
 | UAT-09 | Payment timeout lalu webhook ganda; refund | FR-REV-03/07; SOP-13 | Unknown direkonsiliasi, receipt sekali, refund tidak melebihi entitlement dan reviewer berbeda |
 | UAT-10 | Klaim pending/koreksi/resubmit dan pembayaran parsial | FR-REV-04/05/06; SOP-14 | Versi berkas/grouper, respons dan sisa piutang tepat; tidak menggandakan klaim |
 | UAT-11 | SATUSEHAT/BPJS down lalu pulih; worker restart | FR-INT-01/02/04; SOP-19 | Core tetap mencatat; dependency/unknown ditangani; event dapat terkirim ulang tanpa efek ganda |
+| UAT-12B | Uji stok minimum, transfer, pengembalian, opname, recall dan berita acara pemusnahan | FR-SUP-02, FR-FIN-03, SOP-12 | Transit terhitung sekali dan tidak dapat dipakai. Perubahan saldo membatalkan kelayakan persetujuan. Transfer dan selisih nol tidak menambah jurnal. [Latihan gudang](docs/PANDUAN-GUDANG-ANTARUNIT.md) menghasilkan empat jurnal termasuk penerimaan, saldo Rp60 dan selisih buku besar nol. |
+| UAT-12A | Daftar alat berseri, uji benturan poli dan radiologi, laporkan kerusakan setelah publikasi, jadwalkan ulang pekerjaan dan periksa hasil | FR-SUP-06, SOP-12 | Alat tidak tersedia saat rusak, pengaju dan pelaksana tidak bisa memeriksa sendiri, hasil gagal tetap diblokir, jurnal penyusutan tidak berubah. Lihat [panduan IPSRS](docs/PANDUAN-ASET-IPSRS.md). |
 | UAT-12 | PO parsial, invoice vendor, stock opname dan posting Finance | FR-SUP-01/02, FR-FIN-02/03; SOP-12/15 | Saldo/komitmen/penerimaan cocok; adjustment disetujui dan jurnal sekali |
 | UAT-13 | Portal menggunakan patient ID/URL file orang lain | SEC-01, FR-PAT-01/03; SOP-18/20 | Data ditolak termasuk download; revoke wali menghentikan akses |
 | UAT-14 | Break-glass dan pencabutan akses staf keluar | FR-CORE-05/06, FR-HR-01; SOP-20 | Grant terbatas, audit/review tersedia, sesi lama kehilangan akses |
 | UAT-15 | Backup restore plus input downtime dan external reconciliation | NFR-04/13, FR-INT-07; SOP-21/22 | RPO/RTO aktual terukur, file cocok, delta uang/obat/order tidak hilang atau ganda |
 | UAT-16 | OK/ICU, ibu-bayi, HD, rehabilitasi dan bank darah; scan salah pasien/spesimen/unit darah | FR-CARE, FR-DX-01/04; SOP-04/05/09/10 | Resource/identitas/sesi terlacak; data memenuhi template RS. Mismatch memblokir pengaitan/pelaksanaan berikutnya sampai koreksi berotorisasi, tanpa menghilangkan bukti awal |
 | UAT-17 | Diet berubah/transfer bed, CSSD gagal, linen selisih, aset rusak | FR-SUP-03/04/05/06/07; SOP-10/11/12 | Distribusi mengikuti perubahan; paket/alat tidak layak diblokir; selisih ditindaklanjuti |
+| UAT-18A | Dua staf, izin, koreksi lembur 30 menjadi 45 menit, slip, pencocokan bank dan pembukuan | FR-HR-03/04/05, FR-FIN-02/06, SOP-15/16 | Bruto Rp1.835.000, potongan Rp20.000, neto Rp1.815.000. Tolak persetujuan diri, bukti berbeda nilai dan penggunaan ulang mutasi. Dua jurnal setelah percobaan ulang, tanpa rincian staf di Keuangan. |
 | UAT-18 | Payroll, privilege kedaluwarsa dan periode akuntansi ditutup | FR-HR-02/05, FR-FIN-06; SOP-15/16 | Aksi sesuai privilege, payroll/jurnal tidak ganda, data gaji terbatas |
 | UAT-19 | Insiden/PPI, audit dan publikasi revisi indikator | FR-QUAL, FR-BI; SOP-17 | Identitas terlindungi, tindakan/versi sumber terlacak, denominator nol ditangani |
 | UAT-20 | Rujukan/telemedicine/home care dan notifikasi | FR-CARE-07, FR-PAT-05/06, FR-INT-08; SOP-10/18/19 | Encounter dan consent benar, notifikasi minimum, status pengiriman nyata |

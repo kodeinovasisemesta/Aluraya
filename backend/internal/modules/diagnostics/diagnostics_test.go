@@ -391,9 +391,42 @@ func TestDiagnosticsIntegration(t *testing.T) {
 		scheduleBody := func(cid string) map[string]any {
 			return caseMutation(cid, map[string]any{"modality": "SYN_CT", "starts_at": now.Add(-time.Hour), "ends_at": now.Add(-time.Minute), "reason": reason, "evidence_ref": evidence})
 		}
-		item(call("POST", "cases/"+cid+"/schedule", scheduleBody(cid), a), 201)
+		options := "/equipment?starts_at=" + now.Format(time.RFC3339) + "&ends_at=" + now.Add(time.Hour).Format(time.RFC3339)
+		object(call("GET", "cases/"+cid+options, nil, v), 403)
+		object(call("GET", "cases/"+cid+"/equipment", nil, a), 422)
+		object(call("GET", "cases/"+newCase("lab")["id"].(string)+options, nil, a), 403)
+		got := object(call("GET", "cases/"+cid+options, nil, a), 200)
+		if len(got["items"].([]any)) != 0 {
+			t.Fatal("empty facility returned equipment belonging to another facility")
+		}
+		invalid := scheduleBody(cid)
+		invalid["equipment_id"] = "bad"
+		object(call("POST", "cases/"+cid+"/schedule", invalid, a), 422)
+		unknown := scheduleBody(cid)
+		unknown["equipment_id"] = id()
+		object(call("POST", "cases/"+cid+"/schedule", unknown, a), 409)
+		initial := object(call("POST", "cases/"+cid+"/schedule", scheduleBody(cid), a), 201)["study"].(map[string]any)
 		object(call("POST", "cases/"+other["id"].(string)+"/schedule", scheduleBody(other["id"].(string)), a), 409)
+		change := scheduleBody(cid)
+		change["starts_at"] = now.Add(-70 * time.Minute)
+		change["study_version"] = 2
+		object(call("POST", "cases/"+cid+"/schedule", change, a), 409)
+		change["idempotency_key"] = id()
+		change["study_version"] = initial["version"]
+		next := object(call("POST", "cases/"+cid+"/schedule", change, a), 201)["study"].(map[string]any)
+		if next["id"] != initial["id"] || next["version"] != float64(2) || next["starts_at"] == initial["starts_at"] {
+			t.Fatal("rescheduling did not preserve study identity and update version")
+		}
+		object(call("POST", "cases/"+cid+"/schedule", change, a), 200)
+		var historyCount int64
+		must(db.Table("diagnostics.history").Where("case_id=? AND action='study_rescheduled'", cid).Count(&historyCount).Error)
+		if historyCount != 1 {
+			t.Fatal("rescheduled history not recorded exactly once")
+		}
 		item(call("POST", "cases/"+cid+"/study", caseMutation(cid, map[string]any{"status": "unavailable", "study_instance_uid": "", "archive_code": "", "reason": reason, "evidence_ref": evidence}), a), 201)
+		afterReference := scheduleBody(cid)
+		afterReference["study_version"] = 3
+		object(call("POST", "cases/"+cid+"/schedule", afterReference, a), 409)
 		object(call("GET", "cases/"+cid+"/viewer", nil, a), 403)
 		object(call("GET", "cases/"+cid+"/viewer", nil, b), 503)
 		object(call("POST", "cases/"+cid+"/study", caseMutation(cid, map[string]any{"status": "manual_reference", "study_instance_uid": "https://unsafe.example.test/", "archive_code": "SYN_ARCHIVE", "reason": reason, "evidence_ref": evidence}), a), 422)
@@ -401,6 +434,80 @@ func TestDiagnosticsIntegration(t *testing.T) {
 		perform(c)
 		r := validate(draft(c, nil))
 		item(call("POST", "results/"+r["id"].(string)+"/release", releaseBody(r), b), 201)
+	})
+
+	t.Run("registered equipment, reservation and replacement after damage", func(t *testing.T) {
+		device, backup := radiologyEquipment(t, db, facility)
+		c, other := newCase("radiology"), newCase("radiology")
+		cid, otherID := c["id"].(string), other["id"].(string)
+		scheduleBody := func(cid string) map[string]any {
+			return caseMutation(cid, map[string]any{"equipment_id": device, "starts_at": now.Add(-time.Minute), "ends_at": now.Add(time.Hour), "reason": reason, "evidence_ref": evidence})
+		}
+		startBody := func(cid string, c map[string]any) map[string]any {
+			return caseMutation(cid, map[string]any{"scanned_barcode": c["barcode"], "reason": reason, "evidence_ref": evidence})
+		}
+		getIssue := func(cid string) any {
+			opts := object(call("GET", "cases/"+cid+"/equipment?starts_at="+now.Format(time.RFC3339)+"&ends_at="+now.Add(time.Hour).Format(time.RFC3339), nil, a), 200)
+			devices := opts["items"].([]any)
+			if len(devices) != 2 || devices[1].(map[string]any)["id"] != backup || devices[1].(map[string]any)["issue"] != "" {
+				t.Fatalf("independent scanner of the same modality must remain free: %v", devices)
+			}
+			dev := devices[0].(map[string]any)
+			if len(dev) != 6 || dev["id"] != device || dev["modality"] != "CT" || dev["code"] != "FA01" {
+				t.Fatal(dev)
+			}
+			return dev["issue"]
+		}
+		if got := getIssue(cid); got != "" {
+			t.Fatal(got)
+		}
+		noDevice := scheduleBody(cid)
+		delete(noDevice, "equipment_id")
+		noDevice["modality"] = "other"
+		object(call("POST", "cases/"+cid+"/schedule", noDevice, a), 409)
+		wrong := scheduleBody(cid)
+		wrong["modality"] = "MR"
+		object(call("POST", "cases/"+cid+"/schedule", wrong, a), 409)
+		future := scheduleBody(cid)
+		future["starts_at"] = now.Add(time.Minute)
+		study := object(call("POST", "cases/"+cid+"/schedule", future, a), 201)["study"].(map[string]any)
+		if study["equipment_id"] != device || study["equipment_code"] != "FA01" || study["modality"] != "CT" {
+			t.Fatal(study)
+		}
+		object(call("POST", "cases/"+cid+"/start", startBody(cid, c), a), 409)
+		object(call("POST", "cases/"+cid+"/study", caseMutation(cid, map[string]any{"status": "unavailable", "reason": reason, "evidence_ref": evidence}), a), 409)
+		change := scheduleBody(cid)
+		change["study_version"] = study["version"]
+		object(call("POST", "cases/"+cid+"/schedule", change, a), 201)
+		if got := getIssue(otherID); got != "booked" {
+			t.Fatal(got)
+		}
+		var canBook bool
+		must(db.Raw("SELECT frontdesk.equipment_schedulable(?,?,?,?,NULL)", facility, device, now, now.Add(time.Hour)).Scan(&canBook).Error)
+		if canBook {
+			t.Fatal("front desk must honor a radiology reservation")
+		}
+		object(call("POST", "cases/"+otherID+"/schedule", scheduleBody(otherID), a), 409)
+		adjacent := scheduleBody(otherID)
+		adjacent["starts_at"] = now.Add(-time.Hour)
+		adjacent["ends_at"] = now.Add(-time.Minute)
+		object(call("POST", "cases/"+otherID+"/schedule", adjacent, a), 201)
+		object(call("POST", "cases/"+cid+"/start", startBody(cid, c), a), 201)
+		object(call("POST", "cases/"+cid+"/study", caseMutation(cid, map[string]any{"status": "unavailable", "reason": reason, "evidence_ref": evidence}), a), 201)
+		object(call("POST", "cases/"+cid+"/perform", caseMutation(cid, map[string]any{"performed_at": now, "reason": reason, "evidence_ref": evidence}), a), 201)
+		must(db.Exec("INSERT INTO supply.equipment_events(equipment_id,facility_id,version,action,actor_id,reason,evidence_ref,ticket_number) VALUES (?,?,3,'damage',?,?,?,'SYN-TKT')", device, facility, actor, reason, evidence).Error)
+		if got := getIssue(otherID); got != "unavailable" {
+			t.Fatal(got)
+		}
+		detail := object(call("GET", "cases/"+otherID, nil, a), 200)
+		if got := detail["study"].(map[string]any)["equipment_issue"]; got != "unavailable" {
+			t.Fatal(got)
+		}
+		object(call("POST", "cases/"+otherID+"/start", startBody(otherID, other), a), 409)
+		replacement := scheduleBody(otherID)
+		replacement["equipment_id"], replacement["study_version"] = backup, 1
+		object(call("POST", "cases/"+otherID+"/schedule", replacement, a), 201)
+		object(call("POST", "cases/"+otherID+"/start", startBody(otherID, other), a), 201)
 	})
 
 	t.Run("validated final immutable current authority critical and amendment no recharge", func(t *testing.T) {

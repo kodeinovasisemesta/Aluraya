@@ -19,6 +19,16 @@ const cashFlowSQL = `WITH params AS (SELECT ?::uuid AS facility_id, ?::uuid AS p
  cash_lines AS (
     SELECT l.kind, l.doc_id, l.entry_id, l.reversal_id, l.accounting_date,
       e.source_kind, e.source_id, e.journal_id, s.source_type,
+      CASE WHEN s.source_type='supplier_payment' THEN (
+        SELECT CASE WHEN bool_and(coalesce(r->>'purchase_kind','inventory')='asset') THEN 'investing'
+                    WHEN bool_or(r->>'purchase_kind'='asset') THEN 'unclassified'
+                    ELSE 'operating' END
+        FROM finance.settlement_intents si
+        JOIN finance.supplier_documents pay ON pay.facility_id=si.facility_id AND pay.id=si.source_id
+        JOIN finance.supplier_documents inv ON inv.facility_id=pay.facility_id AND inv.id=pay.invoice_id
+        CROSS JOIN LATERAL jsonb_array_elements(inv.receipts) r
+        WHERE si.facility_id=e.facility_id AND si.id=e.source_id AND si.kind='supplier_payment'
+      ) END AS purchase_activity,
       l.dr, l.cr, l.account_code, l.line->>'dimension' AS dimension
     FROM lines l
     JOIN all_entries e ON e.id=l.entry_id
@@ -37,14 +47,15 @@ const cashFlowSQL = `WITH params AS (SELECT ?::uuid AS facility_id, ?::uuid AS p
 const cashFlowRollup = `,
  cash_documents AS (
     SELECT kind, doc_id, entry_id, reversal_id, accounting_date, source_kind, source_id, journal_id, source_type,
-      sum(dr-cr) AS net, sum(dr)>0 AND sum(cr)>0 AS internal_legs,
+      max(purchase_activity) AS purchase_activity, sum(dr-cr) AS net, sum(dr)>0 AND sum(cr)>0 AS internal_legs,
       string_agg(DISTINCT account_code, ', ' ORDER BY account_code) AS account_codes
     FROM cash_lines
     GROUP BY kind,doc_id,entry_id,reversal_id,accounting_date,source_kind,source_id,journal_id,source_type
  ), movement AS (
     SELECT d.*,
-       CASE WHEN source_kind='settlement' AND source_type IN
-         ('cash_receipt','digital_receipt','bank_receipt','deposit_receipt','refund','deposit_refund','provider_fee','supplier_payment')
+       CASE WHEN source_kind='settlement' AND source_type='supplier_payment' THEN coalesce(purchase_activity,'unclassified')
+         WHEN source_kind='settlement' AND source_type IN
+         ('cash_receipt','digital_receipt','bank_receipt','deposit_receipt','refund','deposit_refund','provider_fee','payroll_payment')
          THEN 'operating' ELSE 'unclassified' END AS activity
     FROM cash_documents d CROSS JOIN target t
     WHERE accounting_date BETWEEN t.start_date AND t.end_date

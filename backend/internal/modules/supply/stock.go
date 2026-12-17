@@ -22,16 +22,6 @@ type ReceiptInput struct {
 	CutoffAt       *time.Time `json:"cutoff_at"`
 	Reason         string     `json:"reason"`
 }
-type TransferInput struct {
-	IdempotencyKey string `json:"idempotency_key"`
-	BatchID        string `json:"batch_id"`
-	FromLocationID string `json:"from_location_id"`
-	ToLocationID   string `json:"to_location_id"`
-	BaseQuantity   string `json:"base_quantity"`
-	SourceKey      string `json:"source_key"`
-	EvidenceRef    string `json:"evidence_ref"`
-	Reason         string `json:"reason"`
-}
 type sourceReceipt struct {
 	FacilityID     string
 	SourceDomain   string
@@ -101,7 +91,13 @@ func jsonRaw(b []byte) any { return rawJSON(b) }
 type rawJSON []byte
 
 func (r rawJSON) MarshalJSON() ([]byte, error) { return r, nil }
-func (s *Service) receive(ctx context.Context, tx *gorm.DB, p identityapi.Principal, in ReceiptInput, requestID string) (any, error) {
+
+type receiptOutput struct {
+	Movement Movement `json:"movement"`
+	Balance  Balance  `json:"balance"`
+}
+
+func (s *Service) receive(ctx context.Context, tx *gorm.DB, p identityapi.Principal, in ReceiptInput, domain, requestID string) (any, error) {
 	in.BatchID = strings.ToLower(in.BatchID)
 	in.LocationID = strings.ToLower(in.LocationID)
 	qty, e := quantity(in.BaseQuantity, false)
@@ -120,7 +116,7 @@ func (s *Service) receive(ctx context.Context, tx *gorm.DB, p identityapi.Princi
 	}
 	normalized := in
 	normalized.IdempotencyKey = ""
-	obj, _, e := s.source(ctx, tx, p.FacilityID, "supply.receipt", in.SourceKey, 1, "receipt", in.BatchID, in.LocationID, nil, normalized, func() (any, error) {
+	obj, _, e := s.source(ctx, tx, p.FacilityID, domain, in.SourceKey, 1, "receipt", in.BatchID, in.LocationID, nil, normalized, func() (any, error) {
 		b, i, e := s.batch(ctx, tx, p.FacilityID, in.BatchID)
 		if e != nil {
 			return nil, e
@@ -167,69 +163,8 @@ func (s *Service) receive(ctx context.Context, tx *gorm.DB, p identityapi.Princi
 		if e = s.saveBalance(ctx, tx, &bal, next, bal.Reserved); e != nil {
 			return nil, e
 		}
-		m, e := s.movement(ctx, tx, p, b, in.LocationID, in.Kind, id(), "supply.receipt", in.SourceKey, 1, qty, in.EvidenceRef, in.Reason, in.OccurredAt, in.CutoffAt, nil, "in", requestID)
-		return map[string]any{"movement": m, "balance": bal}, e
-	})
-	return obj, e
-}
-func (s *Service) transfer(ctx context.Context, tx *gorm.DB, p identityapi.Principal, in TransferInput, requestID string) (any, error) {
-	in.BatchID = strings.ToLower(in.BatchID)
-	in.FromLocationID = strings.ToLower(in.FromLocationID)
-	in.ToLocationID = strings.ToLower(in.ToLocationID)
-	qty, e := quantity(in.BaseQuantity, false)
-	if e != nil {
-		return nil, e
-	}
-	if in.FromLocationID == in.ToLocationID || !uuidRE.MatchString(in.ToLocationID) || !text(in.EvidenceRef, 3, 500) || !text(in.Reason, 10, 1000) {
-		return nil, invalid("Lokasi asal/tujuan berbeda, bukti dan alasan wajib diisi.")
-	}
-	normalized := in
-	normalized.IdempotencyKey = ""
-	obj, _, e := s.source(ctx, tx, p.FacilityID, "supply.transfer", in.SourceKey, 1, "transfer", in.BatchID, in.FromLocationID, nil, normalized, func() (any, error) {
-		b, i, e := s.batch(ctx, tx, p.FacilityID, in.BatchID)
-		if e != nil {
-			return nil, e
-		}
-		if !s.eligible(b, i) {
-			return nil, conflict("Batch tidak layak tersedia untuk transfer.")
-		}
-		if _, e = s.location(ctx, tx, p.FacilityID, in.FromLocationID, true); e != nil {
-			return nil, e
-		}
-		if _, e = s.location(ctx, tx, p.FacilityID, in.ToLocationID, true); e != nil {
-			return nil, e
-		}
-		from, e := s.balance(ctx, tx, p.FacilityID, b, in.FromLocationID)
-		if e != nil {
-			return nil, e
-		}
-		to, e := s.balance(ctx, tx, p.FacilityID, b, in.ToLocationID)
-		if e != nil {
-			return nil, e
-		}
-		available, _ := from.OnHand.Sub(from.Reserved)
-		if available.Cmp(qty) < 0 {
-			return nil, conflict("Stok tersedia tidak cukup; reservasi tidak dapat ditransfer.")
-		}
-		after, _ := from.OnHand.Sub(qty)
-		if e = s.saveBalance(ctx, tx, &from, after, from.Reserved); e != nil {
-			return nil, e
-		}
-		after, e = to.OnHand.Add(qty)
-		if e != nil {
-			return nil, invalid("Kuantitas melebihi batas.")
-		}
-		if e = s.saveBalance(ctx, tx, &to, after, to.Reserved); e != nil {
-			return nil, e
-		}
-		group := id()
-		neg, _ := qty.Neg()
-		out, e := s.movement(ctx, tx, p, b, from.LocationID, "transfer_out", group, "supply.transfer", in.SourceKey, 1, neg, in.EvidenceRef, in.Reason, s.now(), nil, nil, "out", requestID)
-		if e != nil {
-			return nil, e
-		}
-		into, e := s.movement(ctx, tx, p, b, to.LocationID, "transfer_in", group, "supply.transfer", in.SourceKey, 1, qty, in.EvidenceRef, in.Reason, s.now(), nil, nil, "in", requestID)
-		return map[string]any{"movements": []Movement{out, into}, "balances": []Balance{from, to}}, e
+		m, e := s.movement(ctx, tx, p, b, in.LocationID, in.Kind, id(), domain, in.SourceKey, 1, qty, in.EvidenceRef, in.Reason, in.OccurredAt, in.CutoffAt, nil, "in", requestID)
+		return receiptOutput{Movement: m, Balance: bal}, e
 	})
 	return obj, e
 }

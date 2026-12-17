@@ -244,17 +244,38 @@ Finance mencatat nominal biaya provider yang didukung bukti, memilih COA beban a
 
 Administrator menetapkan peran pembaca, pembuat, pemeriksa dan petugas pembukuan. Pisahkan pembuat, pemeriksa dan pelaksana pembukuan. Aktifkan MFA dan gunakan izin sesuai [panduan peran Finance](PANDUAN-ROLE-FINANCE.md).
 
+### Merencanakan pembelian dengan anggaran
+
+1. Pemeriksa pengadaan mencatat pagu tahunan yang disahkan RS di **Stok & gudang → Anggaran & permintaan**. Cocokkan kode pusat biaya, tahun WIB dan bukti.
+2. Petugas mengajukan satu jenis barang per permintaan. Sistem menahan nilai estimasi dari pagu tersedia. Catat penawaran 2–10 pemasok berbeda beserta bukti.
+3. Pemeriksa yang tidak ikut mengajukan atau memasukkan penawaran membandingkan total dan alasan pemilihan. Pilih penawaran dalam estimasi atau tolak permintaan. Pilihan mengembalikan selisih estimasi ke pagu tersedia.
+4. Petugas memilih **Ajukan PO** dari permintaan yang sudah diputuskan. Sistem mengunci pemasok, barang, jumlah dan harga serta mengalihkan cadangan menjadi komitmen PO. Ikuti [panduan uji](PANDUAN-ANGGARAN-DAN-RETUR.md).
+
+### Mengajukan PO dan menerima barang
+
+1. Untuk pesanan dengan anggaran, buka PO dari permintaan. Untuk PO langsung di luar pagu, petugas pengadaan memilih pemasok di **Stok & gudang → Pengadaan**, lalu memasukkan nomor PO, tujuan persediaan atau aset tetap, barang, kuantitas dasar, harga satuan dan referensi bukti. Pemeriksa lain mencocokkan dokumen sebelum menyetujui.
+2. Petugas memeriksa kondisi fisik, lokasi, batch, serial, kedaluwarsa dan jumlah yang diterima. Catat satu penerimaan per baris dan batch dengan nomor dokumen dan waktu WIB. Tahan barang yang tidak sesuai. Pemeriksa dapat membatalkan sisa PO dengan alasan. Penerimaan yang sudah terjadi tetap utuh.
+3. Finance membuka **Akuntansi → Jejak pengadaan**. Penerimaan persediaan menghasilkan satu mutasi stok per penerimaan. Periksa nilai tetap dari kuantitas diterima dikalikan harga PO. Untuk setiap aset berserial buat [kartu aset pembelian](PANDUAN-ASET-TETAP.md) dengan akun penampung pembelian. Hindari pencatatan ulang melalui saldo awal.
+4. Pemeriksa Finance lain meninjau usulan. Setelah disetujui, ikuti alur faktur dan pembayaran di bawah. Catat selisih di luar pengajuan yang salah dan tahan pemrosesan sampai bukti sesuai. Lihat [panduan pengadaan](PANDUAN-PENGADAAN.md).
+
+### Mengembalikan persediaan PO dan mencatat nota kredit
+
+1. Periksa sisa utang faktur disetujui, biaya keluar, stok bebas, lokasi dan batch pada penerimaan asal. Petugas mengajukan retur di **Pengadaan**. Nilainya ditahan dari bagian yang dapat dibayar.
+2. Pemeriksa lain mencocokkan bukti penyerahan ke pemasok sebelum menyetujui pengurangan stok. Jika ditolak, stok tetap dan nilai yang ditahan dilepas.
+3. Finance menilai retur di **Jejak pengadaan**. Setelah pemeriksaan independen, catat nota kredit pemasok tepat senilai retur dan minta persetujuan kedua di **Utang pemasok**. Perbaiki usulan yang dikembalikan tanpa mengulangi pengeluaran barang.
+4. Cocokkan utang bersih sebelum pembayaran. Periksa jurnal valuasi retur, nota kredit dan pembayaran secara terpisah. Pastikan penampung kembali nol untuk transaksi yang lengkap. Retur yang belum selesai harus ditindaklanjuti sebelum tutup buku. Lihat [contoh dan pengecualian](PANDUAN-ANGGARAN-DAN-RETUR.md).
+
 ### Menilai persediaan dan mencocokkan HPP farmasi
 
 1. Petugas Finance membuka **Akuntansi → Valuasi persediaan** dan memeriksa mutasi pertama yang belum dinilai per batch. Cocokkan stok, lokasi, jumlah dan bukti perolehan. Tahan pengajuan bila ada risiko pengakuan ganda atas transaksi lama.
-2. Masukkan nilai total saldo awal, penerimaan atau penyesuaian positif. Periksa harga pokok otomatis untuk pengeluaran dan biaya asal untuk retur. Pilih akun khusus persediaan dan akun lawan. Persetujuan pertama mengunci akun persediaan per batch.
+2. Masukkan nilai total saldo awal, penerimaan tanpa PO atau penyesuaian positif. Penerimaan PO memakai harga pesanan yang terkunci. Periksa harga pokok otomatis untuk pengeluaran dan biaya asal untuk retur. Pilih akun khusus persediaan dan akun lawan. Persetujuan pertama mengunci akun persediaan per batch.
 3. Pemeriksa lain mencocokkan bukti dan pratinjau jurnal lalu menyetujui atau mengembalikan usulan. Untuk nilai positif, lanjutkan ke antrean jurnal. Serahkan jurnal yang sudah disetujui kepada petugas pembukuan. Pencatatan beban unit terpisah dari pemeriksaan tagihan pasien.
 4. Cocokkan hasil dengan kartu stok, mutasi akun dan neraca saldo. Periksa ketiga indikator hingga nol, yaitu jumlah mutasi belum dinilai, sumber belum dibukukan dan selisih valuasi. Jika bukti atau nilai yang disetujui keliru, hentikan pemrosesan batch dan eskalasi ke Finance sesuai [panduan valuasi](PANDUAN-VALUASI-PERSEDIAAN.md).
 
 ### Mencatat faktur dan pembayaran pemasok
 
-1. Di **Akuntansi → Utang pemasok**, periksa penerimaan yang telah dinilai dan cocokkan dokumen gudang dengan bukti pemasok. Jika nilai perolehan salah, ajukan koreksi sebelum ada valuasi berikutnya atau faktur yang memakai penerimaan tersebut. Pemeriksa lain meninjau bukti dan arah selisih.
-2. Pilih **Ajukan faktur**. Pastikan semua penerimaan berasal dari pemasok yang sama, memakai akun penampung yang sama dan jumlahnya sesuai faktur. Periksa kode pemasok, nomor faktur, jatuh tempo serta akun utang. Pemeriksa berbeda menyetujui atau mengembalikan dokumen dengan alasan.
+1. Di **Akuntansi → Utang pemasok**, periksa penerimaan yang telah dinilai dan cocokkan dokumen gudang dengan bukti pemasok. Jika nilai perolehan penerimaan tanpa PO salah, ajukan koreksi sebelum ada valuasi berikutnya atau faktur yang memakai penerimaan tersebut. Pemeriksa lain meninjau bukti dan arah selisih.
+2. Pilih **Ajukan faktur**. Pisahkan penerimaan PO dan penerimaan tanpa PO. Cocokkan total dokumen secara persis. Pastikan semua penerimaan berasal dari pemasok yang sama, memakai akun penampung yang sama dan jumlahnya sesuai faktur. Periksa kode pemasok, nomor faktur, jatuh tempo serta akun utang. Pemeriksa berbeda menyetujui atau mengembalikan dokumen dengan alasan.
 3. Dari faktur disetujui, pilih **Catat pembayaran** setelah memeriksa bukti kas keluar atau mutasi bank keluar. Gunakan waktu pada bukti, maksimal sebesar nilai yang dapat dibayar. Minta pemeriksa berbeda meninjau kecocokan rekening, waktu, nominal dan referensi.
 4. Untuk tiap sumber, siapkan dan periksa jurnal sebelum pembukuan independen. Cocokkan selisih utang, jumlah dokumen tertunda, akun penampung, buku besar dan saldo Kas & Bank sesuai [panduan utang pemasok](PANDUAN-UTANG-PEMASOK.md). Bila dokumen disetujui keliru, catat identitas dokumen dan serahkan kepada penanggung jawab Finance.
 
@@ -305,6 +326,39 @@ Petugas Finance membuka rincian mapping piutang atau mapping kas dan memilih **P
 Petugas Finance membuat draft periode dengan kode, nama serta tanggal awal dan akhir inklusif pada kalender Asia/Jakarta. Draft diajukan untuk reviewer berbeda dari pembuat, editor terakhir dan pengaju. Reviewer dapat menyetujui atau mengembalikan draft dengan alasan untuk diperbaiki. Persetujuan ditolak jika rentang bertumpang tindih dengan periode terbuka atau tertutup pada fasilitas yang sama, atau akan mengubah saldo awal periode yang sudah ditutup. Riwayat keputusan tetap disimpan.
 
 Periode yang dirujuk jurnal aktif atau pembalikan tidak dapat dibatalkan. Untuk kesalahan penetapan yang belum digunakan, reviewer independen dapat membatalkan dengan alasan. Pembatalan tidak menutup buku.
+
+### SOP-16 · Dari roster hingga pembukuan gaji
+
+Gunakan [panduan SDM dan payroll](PANDUAN-SDM-PAYROLL.md) untuk pembagian tugas dan latihan UAT-18A. Terapkan SOP-15 untuk jurnal dan penutupan.
+
+1. SDM mengajukan shift sesuai unit dan masa penugasan. Pemeriksa lain mengesahkannya. Catat hadir, izin atau tidak hadir beserta bukti. Periksa lembur dan simpan koreksi dengan alasan serta riwayat.
+2. Sesudah bulan berakhir, cocokkan rekap dengan daftar staf. Tuntaskan presensi tertunda. Petugas payroll memasukkan komponen, rekap jasa medis per staf dan potongan lalu mengunci draf.
+3. Pemeriksa independen mengembalikan draf untuk koreksi atau mengesahkan slip. Perubahan sebelum pengesahan memakai versi baru. Setelah pengesahan, hanya rekap per fasilitas yang tersedia bagi Keuangan.
+4. Keuangan menyiapkan beban pada akhir bulan, memeriksa, lalu membukukan jurnal. Setelah itu cocokkan satu mutasi bank keluar senilai neto. Periksa dan bukukan jurnal pembayaran. Konfirmasikan bukti bank, arus kas, utang gaji dan sisa utang potongan sebelum tutup buku.
+5. Jika bukti berbeda, sudah dipakai atau ada kesalahan setelah final, hentikan proses dan eskalasikan ke SDM serta Keuangan. Jangan membuat bukti bank fiktif, mengubah riwayat atau membayar ulang. Simpan referensi keputusan dan bukti tanpa rincian gaji per staf di ruang kerja Keuangan.
+
+### SOP-12 · Distribusi, ketersediaan dan koreksi persediaan
+
+Gunakan [Stok & gudang](http://localhost:3100/supply) serta [panduan uji gudang](PANDUAN-GUDANG-ANTARUNIT.md). Petugas dan pemeriksa menggunakan akun pribadi berbeda. Cocokkan barang, batch atau serial, satuan dasar dan lokasi dengan bukti serah terima. Setiap keputusan harus dapat ditelusuri ke pelakunya.
+
+| Tahap | Tindakan | Bukti dan pemeriksaan |
+| --- | --- | --- |
+| Kebutuhan unit | Pemeriksa menetapkan minimum dan target. Petugas memeriksa stok siap pakai, kiriman dan permintaan terbuka sebelum mengajukan pembelian. | Periksa pesanan manual secara terpisah. Simpan rujukan batas, pusat biaya, perkiraan harga dan nomor permintaan. Periksa lokasi pada PO dan penerimaan. |
+| Permintaan | Petugas memilih saldo asal dan meminta jumlah penuh ke satu lokasi tujuan. | Nomor unik, alasan dan bukti permintaan. Stok belum berpindah. |
+| Pengiriman | Pemeriksa selain peminta mengecek ulang jumlah, kelayakan dan reservasi lalu mengirim atau menolak. | Bukti pengiriman mengurangi saldo asal dan menandai barang dalam perjalanan. |
+| Penerimaan | Petugas selain pengirim mencocokkan fisik, lalu menerima seluruh kiriman atau mengonfirmasi pengembalian ke asal. | Catat bukti penerimaan atau pengembalian. Tahan kiriman yang tidak cocok. Batch yang diblokir tetap tidak dapat digunakan. |
+| Opname | Petugas menyimpan saldo acuan, menghitung fisik dan mengajukan hasil. Pemeriksa berbeda mengonfirmasi selisih. | Hentikan persetujuan jika saldo, reservasi atau versi batch berubah. Batalkan atau tolak dokumen, lalu hitung ulang. Hitungan sama tetap memiliki bukti. |
+| Recall | Pemeriksa mencatat penarikan dan memeriksa jumlah di seluruh lokasi, reservasi, transit dan pengeluaran. | Tindak lanjuti kiriman serta komitmen yang terdampak. Rujuk penelusuran pasien dan pemusnahan obat ke Farmasi. |
+| Pemusnahan | Petugas mengajukan jumlah non-obat terblokir di luar reservasi. Pemeriksa lain mencocokkan berita acara dan saksi. | Nomor berita acara unik, bukti dan referensi saksi. Pengurangan terjadi saat disetujui. Pengelolaan aset tetap terpisah. |
+| Pembukuan | Finance menilai mutasi sesuai urutan, mengajukan akun dan bukti, meminta pemeriksaan lalu membukukan jurnal yang disetujui. | Telusuri dari dokumen gudang ke [valuasi](PANDUAN-VALUASI-PERSEDIAAN.md). Cocokkan fisik, transit, mutasi, nilai dan buku besar. Periksa seluruh transaksi tertunda meskipun selisih rupiah nol. |
+
+### SOP-12 · Kelayakan alat dan dampak pada layanan
+
+1. Teknisi membuka [Aset & IPSRS](PANDUAN-ASET-IPSRS.md), mencocokkan seri dengan kartu aset yang disetujui, mengisi lokasi, penanggung jawab, kedua tenggat dan bukti awal. Pemeriksa independen menilai sebelum alat digunakan.
+2. Petugas jadwal memilih alat pada sesi poli yang membutuhkannya. Di radiologi, siapkan peralihan seluruh modalitas sebelum mendaftarkan alat pertama. Pastikan studi manual yang belum dimulai dapat dijadwalkan ulang dan periksa referensi PACS yang terkunci.
+3. Teknisi menindaklanjuti pengingat 30 hari, membuat perintah kerja dan mencatat hasil pengujian. Kerusakan dicatat segera dengan nomor tiket dan bukti. Beri tahu unit terdampak. Petugas poli meninjau dan menangguhkan sesi bila diperlukan, kemudian menindaklanjuti booking. Radiologi dapat mengganti alat sebelum pemeriksaan dimulai. Jangan menghapus riwayat layanan.
+4. Pemeriksa mencocokkan bukti, identitas alat dan hasil. Alat tetap diblokir bila pengujian gagal, keputusan ditolak atau syarat lain belum dipenuhi. Periksa ketersediaan kembali sebelum publikasi atau pemindaian. Teknisi, pengaju dan perencana pekerjaan tersebut tidak boleh memutuskan kelayakannya sendiri.
+5. Keuangan mencocokkan kartu dan penyusutan melalui tautan register. Gunakan alur transaksi Finance yang sesuai untuk pengeluaran riil. Menutup perintah kerja tidak mencatat pembayaran.
 
 ### Saldo awal aset dan penyusutan
 

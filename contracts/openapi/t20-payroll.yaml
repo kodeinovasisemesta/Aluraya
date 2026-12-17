@@ -1,0 +1,223 @@
+openapi: 3.1.0
+info:
+  title: Aluraya People · Penggajian dan slip
+  version: 1.0.0
+  description: >-
+    Semua operasi memerlukan sesi MFA, fasilitas aktif dan people.payroll.read.
+    Pembuatan dan penghitungan ulang memerlukan people.payroll.write.
+    Keputusan memerlukan people.payroll.review oleh pengguna yang tidak membuat
+    versi mana pun untuk bulan ini. Persetujuan akhir juga memeriksa penerima.
+    POST memakai Origin tepercaya, CSRF dan kunci permintaan per akun.
+    Pengulangan identik mengembalikan keadaan terkini dokumen yang sama.
+    Nilai uang berupa string rupiah utuh. Respons bersifat pribadi dan tidak boleh disimpan di cache.
+security: [{sessionCookie: []}]
+paths:
+  /api/v1/people/payroll-runs:
+    get:
+      operationId: listPayrollRuns
+      summary: Lihat versi per bulan di fasilitas sesi
+      parameters:
+        - {$ref: './t19-supplier-documents.yaml#/components/parameters/Limit'}
+        - {$ref: './t19-supplier-documents.yaml#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Periode dan versi terbaru lebih dahulu
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Run'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: calculatePayroll
+      summary: Kunci presensi dan ajukan versi perhitungan baru
+      description: >-
+        Satu baris per staf dengan shift bulan tersebut. Input belum disetujui,
+        versi lama, hash berubah, rekap jasa ganda atau gaji bersih tidak positif ditolak.
+        IDR-MIN-1 menjumlahkan gaji pokok, hasil kali menit reguler dan tarif reguler,
+        hasil kali menit lembur dan tarif lembur, serta jasa medis. Neto adalah bruto dikurangi potongan.
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [period, version, input_hash, evidence_ref, request_key, lines]
+              properties:
+                period: {$ref: '#/components/schemas/Month'}
+                version: {type: integer, minimum: 0, description: Nol untuk periode baru atau versi terkini untuk revisi.}
+                input_hash: {$ref: '#/components/schemas/Hash'}
+                evidence_ref: {$ref: '#/components/schemas/Proof'}
+                request_key: {$ref: '#/components/schemas/Key'}
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    allOf: [{$ref: '#/components/schemas/Parts'}]
+                    unevaluatedProperties: false
+      responses:
+        '201': {$ref: '#/components/responses/Saved'}
+        '200': {$ref: '#/components/responses/Saved'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/people/payroll-runs/inputs:
+    get:
+      operationId: listPayrollInputs
+      summary: Rekap presensi sesuai tanggal awal shift di WIB
+      parameters:
+        - {name: period, in: query, required: true, schema: {$ref: '#/components/schemas/Month'}}
+      responses:
+        '200':
+          description: Hash mencakup versi setiap shift
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, locked, input_hash]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Attendance'}}
+                  locked: {type: boolean}
+                  input_hash: {$ref: '#/components/schemas/Hash'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/people/payroll-runs/{id}:
+    get:
+      operationId: getPayrollRun
+      summary: Baca rincian versi tertentu atau slip saat status approved
+      parameters: [{$ref: '#/components/parameters/ID'}]
+      responses:
+        '200':
+          description: Komponen dan menit yang disimpan pada saat perhitungan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item, lines]
+                properties:
+                  item: {$ref: '#/components/schemas/Run'}
+                  lines:
+                    type: array
+                    items:
+                      allOf:
+                        - {$ref: '#/components/schemas/Attendance'}
+                        - {$ref: '#/components/schemas/Parts'}
+                        - {$ref: '#/components/schemas/Totals'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/people/payroll-runs/{id}/approve:
+    post:
+      operationId: approvePayrollRun
+      summary: Sahkan slip dan sediakan rekap agregat untuk Finance
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Review'}
+      responses:
+        '200': {$ref: '#/components/responses/Saved'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/people/payroll-runs/{id}/return:
+    post:
+      operationId: returnPayrollRun
+      summary: Kembalikan draf dan buka presensi untuk koreksi
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Review'}
+      responses:
+        '200': {$ref: '#/components/responses/Saved'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: aluraya_session}
+  parameters:
+    ID: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    CSRF: {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+  requestBodies:
+    Review:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version, request_key, review_ref]
+            properties:
+              version: {type: integer, minimum: 1}
+              request_key: {$ref: '#/components/schemas/Key'}
+              review_ref: {$ref: '#/components/schemas/Proof'}
+  responses:
+    Saved:
+      description: Perhitungan tersimpan atau pengulangan perintah identik
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item, replayed]
+            properties:
+              item: {$ref: '#/components/schemas/Run'}
+              replayed: {type: boolean}
+    Error:
+      description: Periksa akses, data, versi, kunci periode atau referensi permintaan
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+  schemas:
+    Key: {type: string, minLength: 8, maxLength: 128}
+    Proof: {type: string, minLength: 10, maxLength: 200}
+    Hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+    Month: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$', description: Bulan yang sudah berakhir di WIB}
+    Amount: {type: string, pattern: '^[0-9]{1,16}$'}
+    Attendance:
+      type: object
+      required: [staff_id, employee_code, staff_name, shift_count, open_count, paid_minutes, overtime_minutes]
+      properties:
+        staff_id: {type: string, format: uuid}
+        employee_code: {type: string}
+        staff_name: {type: string}
+        shift_count: {type: integer}
+        open_count: {type: integer}
+        paid_minutes: {type: integer}
+        overtime_minutes: {type: integer}
+    Parts:
+      type: object
+      required: [staff_id, base_pay, minute_rate, overtime_rate, service_fee, deductions, service_ref]
+      properties:
+        staff_id: {type: string, format: uuid}
+        base_pay: {$ref: '#/components/schemas/Amount'}
+        minute_rate: {$ref: '#/components/schemas/Amount'}
+        overtime_rate: {$ref: '#/components/schemas/Amount'}
+        service_fee: {$ref: '#/components/schemas/Amount'}
+        deductions: {$ref: '#/components/schemas/Amount'}
+        service_ref: {type: string, maxLength: 64, description: Kode rekap unik per staf bila ada jasa pelayanan. Kosong bila nilai nol.}
+    Totals:
+      type: object
+      required: [gross, deductions, net]
+      properties:
+        gross: {$ref: '#/components/schemas/Amount'}
+        deductions: {$ref: '#/components/schemas/Amount'}
+        net: {$ref: '#/components/schemas/Amount'}
+    Run:
+      allOf:
+        - {$ref: '#/components/schemas/Totals'}
+        - type: object
+          required: [id, run_number, period, version, status, staff_count, formula_version, evidence_ref, created_at, mine]
+          properties:
+            id: {type: string, format: uuid}
+            run_number: {type: string}
+            period: {$ref: '#/components/schemas/Month'}
+            version: {type: integer, minimum: 1}
+            status: {type: string, enum: [draft, returned, superseded, approved]}
+            staff_count: {type: integer}
+            formula_version: {type: string, enum: [IDR-MIN-1]}
+            evidence_ref: {$ref: '#/components/schemas/Proof'}
+            review_ref: {$ref: '#/components/schemas/Proof'}
+            created_at: {type: string, format: date-time}
+            approved_at: {type: string, format: date-time}
+            mine: {type: boolean, description: Pengguna pernah membuat versi bulan ini}

@@ -15,6 +15,9 @@ import (
 )
 
 type supplierDocument struct {
+	ReturnID         string          `json:"return_id,omitempty"`
+	ReturnReference  string          `json:"return_reference,omitempty"`
+	ReturnReceiptID  string          `json:"return_receipt_id,omitempty"`
 	ID               string          `json:"id"`
 	Kind             string          `json:"kind"`
 	Status           string          `json:"status"`
@@ -51,6 +54,12 @@ type supplierDocument struct {
 }
 
 type supplierReceipt struct {
+	PoNumber         string    `json:"po_number,omitempty"`
+	ReceiptNumber    string    `json:"receipt_number,omitempty"`
+	SupplierCode     string    `json:"supplier_code,omitempty"`
+	SupplierName     string    `json:"supplier_name,omitempty"`
+	PurchaseKind     string    `json:"purchase_kind,omitempty"`
+	UnitPrice        string    `json:"unit_price,omitempty"`
 	MovementID       string    `json:"movement_id"`
 	ItemCode         string    `json:"item_code"`
 	ItemName         string    `json:"item_name"`
@@ -78,6 +87,7 @@ type supplierFund struct {
 }
 
 type supplierSummary struct {
+	Credited       string `json:"credited"`
 	Outstanding    string `json:"outstanding"`
 	Overdue        string `json:"overdue"`
 	Paid           string `json:"paid"`
@@ -93,6 +103,7 @@ const supplierSummarySQL = `WITH totals AS (
  SELECT coalesce(sum(b.outstanding),0.0000) AS outstanding,
    coalesce(sum(b.outstanding) FILTER (WHERE b.due_date<(now() AT TIME ZONE 'Asia/Jakarta')::date),0.0000) AS overdue,
    coalesce(sum(d.amount) FILTER (WHERE d.kind='supplier_payment' AND d.status='approved'),0.0000) AS paid,
+   coalesce(sum(d.amount) FILTER (WHERE d.kind='supplier_credit' AND d.status='approved'),0.0000) AS credited,
    coalesce(sum(posted.net),0.0000) AS posted_payable,
    count(*) FILTER (WHERE d.status='submitted') AS submitted_count,
    count(*) FILTER (WHERE d.status='approved' AND e.id IS NULL) AS unposted_count
@@ -104,7 +115,7 @@ const supplierSummarySQL = `WITH totals AS (
    SELECT sum((line->>'cr')::numeric-(line->>'dr')::numeric) AS net
    FROM jsonb_array_elements(e.lines) line
    WHERE line->>'dimension'='supplier_payable' AND line->>'account_id'=
-     (CASE d.kind WHEN 'supplier_invoice' THEN d.credit_account_id WHEN 'supplier_payment' THEN d.debit_account_id END)::text
+     (CASE d.kind WHEN 'supplier_invoice' THEN d.credit_account_id WHEN 'supplier_payment' THEN d.debit_account_id WHEN 'supplier_credit' THEN d.debit_account_id END)::text
  ) posted ON true
  WHERE d.facility_id=? AND d.status<>'returned'
 ) SELECT *,outstanding-posted_payable AS difference FROM totals`
@@ -112,7 +123,7 @@ const supplierSummarySQL = `WITH totals AS (
 func supplierRows(tx *gorm.DB, p identityapi.Principal) *gorm.DB {
 	return tx.Table("finance.supplier_documents d").
 		Select(`d.id,d.kind,d.status,d.version,d.amount,d.reference,d.supplier_code,d.supplier_name,d.invoice_date::text AS invoice_date,
-    d.due_date::text AS due_date,d.invoice_id,inv.reference AS invoice_reference,to_jsonb(d.movement_ids) AS movement_ids,d.receipts,
+    d.return_id,rt.reference AS return_reference,rt.receipt_id AS return_receipt_id,d.due_date::text AS due_date,d.invoice_id,inv.reference AS invoice_reference,to_jsonb(d.movement_ids) AS movement_ids,d.receipts,
     d.previous_amount,d.corrected_amount,d.cash_account_id,cb.code AS cash_account_code,d.statement_id,
     dr.code AS debit_account,cr.code AS credit_account,d.debit_dimension,d.credit_dimension,d.evidence_ref,d.review_ref,
     d.created_by=? AS mine,d.occurred_at,d.created_at,d.reviewed_at,s.id AS settlement_id,
@@ -120,6 +131,7 @@ func supplierRows(tx *gorm.DB, p identityapi.Principal) *gorm.DB {
     coalesce(b.outstanding,0.0000) AS outstanding,coalesce(b.available,0.0000) AS available`, p.ID).
 		Joins("JOIN finance.accounts dr ON dr.facility_id=d.facility_id AND dr.id=d.debit_account_id").
 		Joins("JOIN finance.accounts cr ON cr.facility_id=d.facility_id AND cr.id=d.credit_account_id").
+		Joins("LEFT JOIN supply.purchase_returns rt ON rt.facility_id=d.facility_id AND rt.id=d.return_id").
 		Joins("LEFT JOIN finance.supplier_documents inv ON inv.facility_id=d.facility_id AND inv.id=d.invoice_id").
 		Joins("LEFT JOIN finance.cash_bank_accounts cb ON cb.facility_id=d.facility_id AND cb.id=d.cash_account_id").
 		Joins("LEFT JOIN finance.supplier_balances b ON b.facility_id=d.facility_id AND b.id=d.id").
@@ -159,16 +171,32 @@ func (s *Service) listSupplierDocuments(view string) http.HandlerFunc {
 			failure(w, invalid("Gunakan maksimal 120 karakter pencarian."))
 			return
 		}
+		statementID := query.Get("statement_id")
+		if statementID != "" && (view != "list" || !finUUID.MatchString(statementID)) {
+			failure(w, invalid("ID mutasi bank tidak valid."))
+			return
+		}
+		receiptID := query.Get("receipt_id")
+		if receiptID != "" && (!finUUID.MatchString(receiptID) || view == "funds") {
+			failure(w, invalid("ID penerimaan tidak valid."))
+			return
+		}
 		result := map[string]any{"limit": limit, "offset": offset}
 		err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 			var listErr error
 			switch view {
 			case "receipts":
 				q := tx.Table("finance.supplier_receipts").Where("facility_id=?", p.FacilityID)
+				if receiptID != "" {
+					q = q.Where("movement_id=?", receiptID)
+				}
 				if search != "" {
-					q = q.Where("(strpos(lower(item_code),lower(?))>0 OR strpos(lower(batch_code),lower(?))>0)", search, search)
+					q = q.Where("(strpos(lower(item_code),lower(?))>0 OR strpos(lower(batch_code),lower(?))>0 OR strpos(lower(po_number),lower(?))>0 OR strpos(lower(receipt_number),lower(?))>0 OR strpos(lower(supplier_name),lower(?))>0)", search, search, search, search, search)
 				}
 				listErr = supplierPage[supplierReceipt](q.Order("occurred_at DESC,movement_id"), result, limit, offset)
+			case "returns":
+				q := creditCandidates(tx, p.FacilityID, receiptID, search)
+				listErr = supplierPage[creditCandidate](q, result, limit, offset)
 			case "funds":
 				q := tx.Table("finance.supplier_funds").Where("facility_id=?", p.FacilityID)
 				if search != "" {
@@ -177,6 +205,12 @@ func (s *Service) listSupplierDocuments(view string) http.HandlerFunc {
 				listErr = supplierPage[supplierFund](q.Order("code,booked_date DESC,statement_id"), result, limit, offset)
 			default:
 				q := supplierRows(tx, p)
+				if statementID != "" {
+					q = q.Where("d.statement_id=?", statementID)
+				}
+				if receiptID != "" {
+					q = q.Where("(?=ANY(d.movement_ids) OR ?=ANY(inv.movement_ids))", receiptID, receiptID)
+				}
 				if invoiceID := query.Get("invoice_id"); invoiceID != "" {
 					if !finUUID.MatchString(invoiceID) {
 						return invalid("ID faktur pemasok tidak valid.")
@@ -185,7 +219,7 @@ func (s *Service) listSupplierDocuments(view string) http.HandlerFunc {
 				}
 				switch kind := query.Get("kind"); kind {
 				case "", "all":
-				case "supplier_invoice", "supplier_payment", "price_correction":
+				case "supplier_invoice", "supplier_payment", "price_correction", "supplier_credit":
 					q = q.Where("d.kind=?", kind)
 				default:
 					return invalid("Jenis dokumen tidak dikenal.")
@@ -205,7 +239,7 @@ func (s *Service) listSupplierDocuments(view string) http.HandlerFunc {
 				}
 				if search != "" {
 					q = q.Where(`(strpos(lower(d.supplier_code),lower(?))>0 OR strpos(lower(d.supplier_name),lower(?))>0
-     OR strpos(lower(d.reference),lower(?))>0 OR strpos(lower(inv.reference),lower(?))>0)`, search, search, search, search)
+     OR strpos(lower(d.reference),lower(?))>0 OR strpos(lower(inv.reference),lower(?))>0 OR strpos(lower(rt.reference),lower(?))>0)`, search, search, search, search, search)
 				}
 				var summary supplierSummary
 				if e := tx.Raw(supplierSummarySQL, p.FacilityID).Scan(&summary).Error; e != nil {

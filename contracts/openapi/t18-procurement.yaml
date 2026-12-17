@@ -1,0 +1,418 @@
+openapi: 3.1.0
+info:
+  title: Aluraya Supply — Pengadaan dan penerimaan
+  version: 1.0.0
+  description: >-
+    Semua operasi terbatas pada fasilitas sesi dan memerlukan supply.read serta supply.procurement.read.
+    Pembuatan dan penerimaan juga memerlukan supply.write serta supply.procurement.write.
+    Keputusan memerlukan supply.review serta supply.procurement.review oleh pemeriksa berbeda.
+    POST memakai Origin tepercaya dan token CSRF. Kunci yang sama untuk tindakan, akun, fasilitas
+    dan isi yang sama mengembalikan hasil tersimpan dengan HTTP 200. Perubahan isi ditolak.
+security: [{sessionCookie: []}]
+paths:
+  /api/v1/supply/suppliers:
+    get:
+      operationId: listProcurementSuppliers
+      summary: Cari pemasok berdasarkan kode atau nama
+      parameters:
+        - {$ref: '#/components/parameters/Search'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Daftar pemasok
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Supplier'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createProcurementSupplier
+      summary: Daftarkan kode pemasok unik di fasilitas
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, code, name, evidence_ref]
+              properties:
+                idempotency_key: {$ref: '#/components/schemas/Key'}
+                code: {$ref: '#/components/schemas/Code'}
+                name: {type: string, minLength: 2, maxLength: 120}
+                evidence_ref: {$ref: '#/components/schemas/Evidence'}
+      responses:
+        '200': {$ref: '#/components/responses/Supplier'}
+        '201': {$ref: '#/components/responses/Supplier'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/supply/purchase-orders:
+    get:
+      operationId: listPurchaseOrders
+      summary: Cari PO, sisa per baris dan jejak penerimaan
+      parameters:
+        - {in: query, name: id, schema: {$ref: '#/components/schemas/ID'}}
+        - in: query
+          name: status
+          description: pending_returns memilih semua PO yang masih menunggu pemeriksaan retur tanpa mengubah status PO.
+          schema:
+            oneOf:
+              - {$ref: '#/components/schemas/Status'}
+              - {const: pending_returns}
+        - {$ref: '#/components/parameters/Search'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Pesanan menurut waktu pembuatan terbaru
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Order'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: submitPurchaseOrder
+      summary: Ajukan pesanan berisi 1–50 barang aktif yang berbeda
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, supplier_id, po_number, evidence_ref, lines]
+              properties:
+                idempotency_key: {$ref: '#/components/schemas/Key'}
+                supplier_id: {$ref: '#/components/schemas/ID'}
+                po_number: {$ref: '#/components/schemas/Code'}
+                evidence_ref: {$ref: '#/components/schemas/Evidence'}
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [item_id, kind, quantity, unit_price]
+                    properties:
+                      item_id: {$ref: '#/components/schemas/ID'}
+                      kind: {$ref: '#/components/schemas/Kind'}
+                      quantity: {$ref: '#/components/schemas/Positive'}
+                      unit_price: {$ref: '#/components/schemas/Positive'}
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        '201': {$ref: '#/components/responses/Order'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/supply/purchase-orders/{id}/approve:
+    post:
+      operationId: approvePurchaseOrder
+      summary: Setujui PO dengan status submitted
+      parameters: [{$ref: '#/components/parameters/OrderID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        '201': {$ref: '#/components/responses/Order'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/supply/purchase-orders/{id}/cancel:
+    post:
+      operationId: cancelPurchaseOrder
+      summary: Batalkan sisa pesanan tanpa mengubah penerimaan yang sudah dicatat
+      parameters: [{$ref: '#/components/parameters/OrderID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        '201': {$ref: '#/components/responses/Order'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/supply/purchase-orders/{id}/receive:
+    post:
+      operationId: receivePurchaseOrderLine
+      summary: Catat penerimaan parsial atau penuh dari baris PO yang disetujui
+      description: >-
+        Gunakan nomor bukti yang unik untuk baris PO dan batch. Batch sudah dirilis dan belum kedaluwarsa.
+        Barang berseri diterima satu unit per nomor serial. Waktu penerimaan dalam WIB paling awal
+        pada hari persetujuan dan tidak melewati waktu saat ini. Lokasi dan gudang harus aktif.
+        ID penerimaan persediaan sama dengan ID mutasi stok. Aset memiliki ID penerimaan sendiri
+        untuk proses kapitalisasi dan tidak menambah stok.
+      parameters: [{$ref: '#/components/parameters/OrderID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, version, line_id, batch_id, location_id, receipt_number, quantity, evidence_ref, occurred_at]
+              properties:
+                idempotency_key: {$ref: '#/components/schemas/Key'}
+                version: {type: integer, minimum: 1}
+                line_id: {$ref: '#/components/schemas/ID'}
+                batch_id: {$ref: '#/components/schemas/ID'}
+                location_id: {$ref: '#/components/schemas/ID'}
+                receipt_number: {$ref: '#/components/schemas/Code'}
+                quantity: {$ref: '#/components/schemas/Positive'}
+                evidence_ref: {$ref: '#/components/schemas/Evidence'}
+                occurred_at: {type: string, format: date-time}
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        '201': {$ref: '#/components/responses/Order'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/supply/purchase-returns:
+    get:
+      operationId: listPurchaseReturns
+      summary: Riwayat retur untuk satu PO, pengajuan yang perlu diperiksa tampil lebih dulu
+      parameters:
+        - {in: query, name: po_id, required: true, schema: {$ref: '#/components/schemas/ID'}}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Daftar retur persediaan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Page'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/PurchaseReturn'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: submitPurchaseReturn
+      summary: Sisihkan nilai retur persediaan dari saldo faktur yang bisa dibayar
+      description: >-
+        Wajib ada penerimaan stok PO dengan faktur disetujui, stok tersedia di lokasi asal
+        dan biaya proporsional yang sama dengan nilai retur sesuai PO. Jumlah memperhitungkan
+        seluruh retur sebelumnya, kecuali usulan ditolak. Aset tidak memenuhi syarat.
+      parameters: [{$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, receipt_id, quantity, reference, occurred_at, reason, evidence_ref]
+              properties:
+                idempotency_key: {$ref: '#/components/schemas/Key'}
+                receipt_id: {$ref: '#/components/schemas/ID'}
+                quantity: {$ref: '#/components/schemas/Positive'}
+                reference: {$ref: '#/components/schemas/Code'}
+                occurred_at: {type: string, format: date-time}
+                reason: {$ref: '#/components/schemas/Evidence'}
+                evidence_ref: {$ref: '#/components/schemas/Evidence'}
+      responses:
+        '200': {$ref: '#/components/responses/PurchaseReturn'}
+        '201': {$ref: '#/components/responses/PurchaseReturn'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/supply/purchase-returns/{id}/approve:
+    post:
+      operationId: approvePurchaseReturn
+      summary: Periksa ulang dan keluarkan stok, dilanjutkan valuasi dan nota kredit oleh Keuangan
+      parameters: [{$ref: '#/components/parameters/ReturnID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses:
+        '200': {$ref: '#/components/responses/PurchaseReturn'}
+        '201': {$ref: '#/components/responses/PurchaseReturn'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/supply/purchase-returns/{id}/reject:
+    post:
+      operationId: rejectPurchaseReturn
+      summary: Tolak usulan dan lepaskan nilai yang disisihkan tanpa mengubah stok
+      parameters: [{$ref: '#/components/parameters/ReturnID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody: {$ref: '#/components/requestBodies/Decision'}
+      responses:
+        '200': {$ref: '#/components/responses/PurchaseReturn'}
+        '201': {$ref: '#/components/responses/PurchaseReturn'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: aluraya_session}
+  parameters:
+    ReturnID: {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/ID'}}
+    OrderID: {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/ID'}}
+    CSRF: {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+    Search: {name: q, in: query, schema: {type: string, maxLength: 120}, description: Kode atau nama pemasok dan nomor PO}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    Offset: {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+  requestBodies:
+    Decision:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [idempotency_key, version, reason]
+            properties:
+              idempotency_key: {$ref: '#/components/schemas/Key'}
+              version: {type: integer, minimum: 1}
+              reason: {$ref: '#/components/schemas/Evidence'}
+  responses:
+    Supplier:
+      description: Pemasok dibuat atau hasil sebelumnya
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item]
+            properties:
+              item: {$ref: '#/components/schemas/Supplier'}
+    Order:
+      description: Pesanan setelah transaksi atau hasil tersimpan untuk pengulangan
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item]
+            properties:
+              item: {$ref: '#/components/schemas/Order'}
+    PurchaseReturn:
+      description: Status retur setelah transaksi atau hasil tersimpan untuk pengulangan
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item]
+            properties:
+              item: {$ref: '#/components/schemas/PurchaseReturn'}
+    Error:
+      description: >-
+        401 sesi tidak valid, 403 akses ditolak, 404 data tidak ditemukan, 409 konflik versi,
+        kuantitas atau dokumen, 415 tipe konten, 422 input tidak valid, 503 layanan tidak tersedia.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+  schemas:
+    Key: {type: string, minLength: 8, maxLength: 128}
+    ID: {type: string, format: uuid}
+    Code: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$'}
+    Evidence: {type: string, minLength: 10, maxLength: 200}
+    Decimal: {type: string, pattern: '^[0-9]{1,16}(\.[0-9]{1,4})?$'}
+    Positive:
+      allOf: [{$ref: '#/components/schemas/Decimal'}]
+      not: {pattern: '^0+(\.0+)?$'}
+      description: Satuan dasar atau rupiah positif. Hasil perkalian harus tepat hingga empat desimal.
+    Kind: {type: string, enum: [inventory, asset], description: Aset harus berupa barang non-obat dengan pelacakan serial.}
+    Status: {type: string, enum: [submitted, approved, partial, received, cancelled]}
+    Page:
+      type: object
+      required: [items, limit, offset]
+      properties:
+        items: {type: array}
+        limit: {type: integer}
+        offset: {type: integer}
+    Supplier:
+      type: object
+      required: [id, code, name, evidence_ref, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        code: {$ref: '#/components/schemas/Code'}
+        name: {type: string}
+        evidence_ref: {$ref: '#/components/schemas/Evidence'}
+        created_at: {type: string, format: date-time}
+    PurchaseReturn:
+      type: object
+      required: [id, receipt_id, invoice_id, quantity, amount, reference, version, status, mine, occurred_at, reason, evidence_ref, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        receipt_id: {$ref: '#/components/schemas/ID'}
+        invoice_id: {$ref: '#/components/schemas/ID'}
+        movement_id: {$ref: '#/components/schemas/ID'}
+        reference: {$ref: '#/components/schemas/Code'}
+        quantity: {$ref: '#/components/schemas/Positive'}
+        amount: {$ref: '#/components/schemas/Positive'}
+        version: {type: integer, enum: [1, 2]}
+        status: {type: string, enum: [submitted, approved, returned]}
+        mine: {type: boolean}
+        occurred_at: {type: string, format: date-time}
+        reason: {$ref: '#/components/schemas/Evidence'}
+        evidence_ref: {$ref: '#/components/schemas/Evidence'}
+        created_at: {type: string, format: date-time}
+        reviewed_at: {type: string, format: date-time}
+        review_reason: {$ref: '#/components/schemas/Evidence'}
+    Order:
+      type: object
+      required: [id, version, status, po_number, supplier_id, supplier_code, supplier_name, evidence_ref, created_at, created_by, mine, total, lines, receipts]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        version: {type: integer}
+        status: {$ref: '#/components/schemas/Status'}
+        po_number: {$ref: '#/components/schemas/Code'}
+        requisition_id: {$ref: '#/components/schemas/ID'}
+        destination_id: {type: string, format: uuid, description: Lokasi wajib untuk penerimaan PO dari aturan stok minimum}
+        destination_code: {type: string}
+        request_number: {$ref: '#/components/schemas/Code'}
+        center_code: {$ref: '#/components/schemas/Code'}
+        supplier_id: {$ref: '#/components/schemas/ID'}
+        supplier_code: {$ref: '#/components/schemas/Code'}
+        supplier_name: {type: string}
+        evidence_ref: {$ref: '#/components/schemas/Evidence'}
+        created_at: {type: string, format: date-time}
+        created_by: {$ref: '#/components/schemas/ID'}
+        mine: {type: boolean}
+        approved_at: {type: string, format: date-time}
+        approval_reason: {$ref: '#/components/schemas/Evidence'}
+        cancelled_at: {type: string, format: date-time}
+        cancellation_reason: {$ref: '#/components/schemas/Evidence'}
+        total: {$ref: '#/components/schemas/Decimal'}
+        lines: {type: array, items: {$ref: '#/components/schemas/Line'}}
+        pending_returns: {type: integer, minimum: 0}
+        receipts: {type: array, items: {$ref: '#/components/schemas/Receipt'}}
+    Line:
+      type: object
+      required: [id, item_id, item_code, item_name, base_unit, serial_tracked, kind, quantity, unit_price, amount, received, remaining, cancelled]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        item_id: {$ref: '#/components/schemas/ID'}
+        item_code: {type: string}
+        item_name: {type: string}
+        base_unit: {type: string}
+        serial_tracked: {type: boolean}
+        kind: {$ref: '#/components/schemas/Kind'}
+        quantity: {$ref: '#/components/schemas/Decimal'}
+        unit_price: {$ref: '#/components/schemas/Decimal'}
+        amount: {$ref: '#/components/schemas/Decimal'}
+        received: {$ref: '#/components/schemas/Decimal'}
+        remaining: {$ref: '#/components/schemas/Decimal'}
+        cancelled: {$ref: '#/components/schemas/Decimal'}
+    Receipt:
+      type: object
+      required: [receipt_id, line_id, receipt_number, kind, item_code, batch_code, serial_number, location_code, quantity, amount, evidence_ref, occurred_at]
+      properties:
+        receipt_id: {$ref: '#/components/schemas/ID'}
+        line_id: {$ref: '#/components/schemas/ID'}
+        receipt_number: {$ref: '#/components/schemas/Code'}
+        kind: {$ref: '#/components/schemas/Kind'}
+        item_code: {type: string}
+        batch_code: {type: string}
+        serial_number: {type: string}
+        location_code: {type: string}
+        return_payable_open:
+          type: boolean
+          description: Penerimaan stok memiliki faktur yang disetujui dengan saldo utang tersedia. Nilai yang tersedia diperiksa ulang saat pengajuan.
+        return_remaining:
+          allOf: [{$ref: '#/components/schemas/Decimal'}]
+          description: Sisa penerimaan setelah retur yang diajukan atau disetujui. Kelayakan dan nilai faktur diperiksa saat pengajuan.
+        quantity: {$ref: '#/components/schemas/Decimal'}
+        amount: {$ref: '#/components/schemas/Decimal'}
+        evidence_ref: {$ref: '#/components/schemas/Evidence'}
+        occurred_at: {type: string, format: date-time}

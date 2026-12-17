@@ -156,3 +156,124 @@ func TestFixedAssetsIntegration(t *testing.T) {
 		t.Fatalf("check contra asset in ledger: %v", totals)
 	}
 }
+
+func TestFixedAssetPurchase(t *testing.T) {
+	const base = "finance/fixed-assets"
+	const reason = "Simulasi aset dari penerimaan PO"
+	type obj = stockJSON
+	f := newStockHTTP(t)
+	id, call, approve := f.id, f.call, f.approve
+	maker, reviewer, viewer := f.maker, f.reviewer, f.viewer
+	poster := f.user(f.fac, "finance_poster", true)
+	approve("gl-owner", obj{"mode": "native", "reason": reason, "evidence_ref": "SYN-OWNER"})
+	approve("accounts", obj{"code": "ACCUM", "name": "Akumulasi penyusutan", "category": "asset", "normal_balance": "credit"})
+	period := approve("periods", obj{"code": "ASSET_PO", "name": "Penerimaan aset", "start_date": "2024-01-01", "end_date": "2024-01-31"})["id"].(string)
+	periodPath := "finance/periods/" + period
+	book := func(pending float64) obj {
+		t.Helper()
+		b := call(viewer, periodPath+"/book-check", nil, 200)["item"].(obj)
+		if b["summary"].(obj)["pending_purchase_receipts"] != pending {
+			t.Fatalf("unexpected PO closing check: %v", b)
+		}
+		return obj{"reason": reason, "version": b["period"].(obj)["version"], "check_hash": b["check_hash"]}
+	}
+	// Use a synthetic, already-approved order so dates also test WIB and book closing.
+	item, batch, warehouse, location := id(), id(), id(), id()
+	vendor, po, line, receipt := id(), id(), id(), id()
+	f.exec("INSERT INTO master.organization_nodes(id,facility_id,kind,code,name,created_by) VALUES(?,?,'facility','FAC','Synthetic facility',?)", f.fac, f.fac, maker.uid)
+	f.exec("INSERT INTO master.organization_nodes(id,facility_id,kind,parent_id,code,name,created_by) VALUES(?,?,'warehouse',?,'WH','Synthetic warehouse',?)", warehouse, f.fac, f.fac, maker.uid)
+	f.exec("INSERT INTO supply.locations VALUES(?,?,?,'STORE','Test location','{}',true,1,?,now(),now())", location, f.fac, warehouse, maker.uid)
+	f.exec("INSERT INTO supply.items VALUES(?,?,'SYN','Test asset','consumable','pcs','pcs',1,true,false,'{}',true,1,?,now(),now())", item, f.fac, maker.uid)
+	addSerial := func(batch, serial string) {
+		t.Helper()
+		f.exec("INSERT INTO supply.batches VALUES(?,?,?,?,?,NULL,'released',1,?,?,now(),now())", batch, f.fac, item, serial, serial, maker.uid, reviewer.uid)
+	}
+	addSerial(batch, "SN1")
+	f.exec("INSERT INTO supply.suppliers VALUES(?,?,'VENDOR','Test vendor',?,?,now())", vendor, f.fac, reason, maker.uid)
+	f.exec(`INSERT INTO supply.purchase_orders(id,facility_id,supplier_id,po_number,evidence_ref,created_by,created_at)
+	       VALUES(?,?,?,'PO1',?,?,'2024-01-01T01:00Z')`, po, f.fac, vendor, reason, maker.uid)
+	f.exec(`INSERT INTO supply.purchase_order_lines(id,facility_id,po_id,line_number,item_id,item_name,kind,quantity,unit_price)
+	       VALUES(?,?,?,1,?,'Test asset','asset',2,100.1234)`, line, f.fac, po, item)
+	f.exec("UPDATE supply.purchase_orders SET approved_by=?,approved_at='2024-01-01T01:30Z',approval_reason=? WHERE id=?", reviewer.uid, reason, po)
+	receive := func(receipt, batch string) error {
+		return f.db.Exec(`INSERT INTO supply.purchase_receipts(id,facility_id,line_id,batch_id,location_id,receipt_number,quantity,evidence_ref,occurred_at,created_by,created_at)
+	       VALUES(?,?,?,?,?,'GR1',1,?,'2024-01-01T17:05Z',?,now())`, receipt, f.fac, line, batch, location, reason, maker.uid).Error
+	}
+	f.must(receive(receipt, batch))
+	call(maker, periodPath+"/close-request", book(1), 409)
+	query := base + "?filter=purchases&q=sn1&receipt_id=" + receipt
+	if rows := call(f.foreign, query, nil, 200)["items"].([]any); len(rows) != 0 {
+		t.Fatal("foreign receipt exposed")
+	}
+	call(viewer, base+"?receipt_id=bad", nil, 422)
+	rows := call(viewer, query, nil, 200)["items"].([]any)
+	if len(rows) != 1 || rows[0].(obj)["amount"] != "100.1234" || rows[0].(obj)["accounting_date"] != "2024-01-02" || rows[0].(obj)["po_number"] != "PO1" {
+		t.Fatalf("wrong receipt details: %+v", rows)
+	}
+	purchase := func() obj {
+		return obj{"request_key": id(), "kind": "asset_opening", "receipt_id": receipt, "accounting_date": "2024-01-02", "code": "PC01", "name": "Test asset",
+			"cost": "100.1234", "residual": "10", "life_months": 1, "asset_account": "OTHER", "opening_account": "GRNI", "expense_account": "USE", "accumulated_account": "ACCUM", "evidence_ref": reason}
+	}
+	for field, value := range map[string]string{"receipt_id": id(), "accounting_date": "2024-01-01", "opening_account": "OPEN", "cost": "100.1235"} {
+		input := purchase()
+		input[field] = value
+		call(maker, base, input, 409)
+	}
+	review := func() obj { return obj{"version": 1, "request_key": id(), "review_ref": reason} }
+	first := call(f.admin, base, purchase(), 200)["item"].(obj)
+	docPath := base + "/" + first["id"].(string)
+	call(f.admin, docPath+"/approve", review(), 403)
+	if len(call(viewer, query, nil, 200)["items"].([]any)) != 0 {
+		t.Fatal("claimed receipt still available")
+	}
+	dup := purchase()
+	dup["code"] = "PC02"
+	call(maker, base, dup, 409)
+	call(reviewer, docPath+"/return", review(), 200)
+	if len(call(viewer, query, nil, 200)["items"].([]any)) != 1 {
+		t.Fatal("returned proposal blocks receipt")
+	}
+	request := purchase()
+	second := call(maker, base, request, 200)["item"].(obj)
+	if call(maker, base, request, 200)["replayed"] != true {
+		t.Fatal("purchase not replayed")
+	}
+	card := call(reviewer, base+"/"+second["id"].(string)+"/approve", review(), 200)["item"].(obj)
+	if card["receipt_id"] != receipt || card["serial_number"] != "SN1" || card["po_number"] != "PO1" {
+		t.Fatal("receipt missing from card")
+	}
+	book(0)
+	call(maker, base, dup, 409)
+	var n int64
+	f.must(f.db.Table("finance.settlement_intents").Where(`facility_id=? AND source_id=? AND amount=100.1234
+	   AND mapping_snapshot->>'receipt_id'=? AND lines->0->>'dimension'='fixed_asset'
+	   AND lines->1->>'dimension'='purchase_clearing' AND lines->1->>'account_code'='GRNI'`, f.fac, card["id"], receipt).Count(&n).Error)
+	if n != 1 {
+		t.Fatal("acquisition must credit purchase clearing exactly once")
+	}
+	post := func(doc obj) {
+		t.Helper()
+		j := approve("journals", obj{"source_kind": "settlement", "source_id": doc["settlement_id"], "period_id": period, "accounting_date": doc["accounting_date"], "reason": reason, "evidence_ref": "SYN-ASSET", "idempotency_key": id()})
+		call(poster, "finance/journals/"+j["id"].(string)+"/post", obj{"version": j["version"], "request_key": id()}, 200)
+	}
+	post(card)
+	dep := obj{"kind": "asset_depreciation", "request_key": id(), "asset_id": card["id"], "evidence_ref": reason, "amount": "90.1234", "accounting_date": "2024-01-02", "receipt_id": receipt}
+	call(maker, base, dep, 422)
+	delete(dep, "receipt_id")
+	submitted := call(maker, base, dep, 200)["item"].(obj)
+	post(call(reviewer, base+"/"+submitted["id"].(string)+"/approve", review(), 200)["item"].(obj))
+	register := call(viewer, base+"?filter=register&receipt_id="+receipt, nil, 200)["items"].([]any)
+	if len(register) != 1 || register[0].(obj)["book_value"] != "10.0000" {
+		t.Fatalf("bad final card: %v", register)
+	}
+	// The asset is fully depreciated but its vendor has not invoiced yet.
+	call(reviewer, "finance/accounts/"+f.accounts["GRNI"]+"/retire", obj{"version": 3, "reason": reason}, 409)
+	call(maker, periodPath+"/close-request", book(0), 200)
+	call(reviewer, periodPath+"/close-approve", book(0), 200)
+	another := id()
+	addSerial(another, "SN2")
+	var pg *pgconn.PgError
+	if err := receive(id(), another); !errors.As(err, &pg) || pg.ConstraintName != "purchase_receipt_period" {
+		t.Fatalf("backdated receipt reached closed period: %v", err)
+	}
+}

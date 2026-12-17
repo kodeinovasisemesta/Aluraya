@@ -62,6 +62,23 @@ func (s *Service) transitionQueue(ctx context.Context, tx *gorm.DB, p identityap
 	if encounter.AdministrativeStatus != "registered" {
 		return item, fdConflict("Antrean kunjungan administratif terminal tidak dapat diubah.")
 	}
+	if item.Stage != "registration" && (action == "call" || action == "start") {
+		schedule, err := s.lockSchedule(ctx, tx, item.FacilityID, item.ScheduleID)
+		if err != nil {
+			return item, err
+		}
+		if schedule.EquipmentID != nil {
+			if schedule.Status != "published" || !s.now().Before(schedule.EndsAt) {
+				return item, fdConflict("Sesi alat tidak aktif. Koordinasikan jadwal pengganti dengan loket.")
+			}
+			if err = checkEquipment(ctx, tx, schedule); err != nil {
+				return item, err
+			}
+			if item.Stage == "doctor" && action == "start" && s.now().Before(schedule.StartsAt) {
+				return item, fdConflict("Waktu penggunaan alat belum dimulai.")
+			}
+		}
+	}
 	from := item.Status
 	next := ""
 	now := s.now()

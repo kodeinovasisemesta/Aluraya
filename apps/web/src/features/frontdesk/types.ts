@@ -3,6 +3,7 @@ export type ListResult<T> = { items: T[]; limit: number; offset: number };
 export type Ref = { id: string; name: string; code?: string; version: number; snapshot?: Record<string, unknown> };
 export type IdentitySnapshot = { original: FinancialIdentity; canonical: FinancialIdentity; resolution: { requested_patient_id: string; canonical_patient_id: string; version: number; alias_chain: string[] } };
 export type Schedule = {
+  equipment_id?: string; equipment_code?: string; equipment_name?: string; equipment_location?: string; equipment_blocked?: boolean;
   id: string; facility_id: string; code: string; name: string; unit_id: string; doctor_staff_id: string; action_code: string;
   starts_at: string; ends_at: string; quota: number; status: "draft" | "published" | "suspended" | "cancelled";
   version: number; unit_snapshot?: Ref; doctor_snapshot?: Ref; reserved_count?: number; available_count?: number; change_reason?: string; created_at: string;

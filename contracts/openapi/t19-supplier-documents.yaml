@@ -1,20 +1,49 @@
 openapi: 3.1.0
 info:
-  title: Aluraya Finance — Utang pemasok dan koreksi harga
-  version: 1.0.0
+  title: Aluraya Finance — Utang pemasok, nota kredit dan koreksi harga
+  version: 1.1.0
   description: >-
     Semua operasi memerlukan finance.read pada fasilitas sesi. Perubahan juga memerlukan MFA,
     izin tindakan dan token CSRF. Nominal dalam rupiah memakai string desimal.
     Persetujuan membuat sumber jurnal internal. Pembayaran merupakan pencatatan bukti dan tidak memindahkan dana.
 security: [{sessionCookie: []}]
 paths:
+  /api/v1/finance/procurement:
+    get:
+      operationId: listProcurementTrace
+      summary: Telusuri penerimaan PO sampai jurnal, bukti pembayaran dan entri buku besar
+      description: >-
+        Satu baris per penerimaan. Nominal faktur, saldo dan daftar pembayaran dan retur berlaku
+        untuk seluruh faktur dan tidak dijumlahkan antarbaris. matched mengikuti pemeriksaan
+        bukti internal Kas & Bank. Hanya entry_id yang menunjukkan pembukuan.
+      parameters:
+        - {in: query, name: receipt_id, schema: {type: string, format: uuid}}
+        - {in: query, name: q, description: Cari PO atau permintaan atau pusat biaya atau retur atau penerimaan atau kode barang atau pemasok atau serial, schema: {type: string, maxLength: 120}}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Penerimaan terbaru lebih dahulu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Page'}
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/ProcurementTrace'}}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/Invalid'}
   /api/v1/finance/supplier-documents:
     get:
       operationId: listSupplierDocuments
       summary: Dokumen dan saldo semua periode di fasilitas aktif
       parameters:
-        - {in: query, name: kind, schema: {type: string, enum: [all, price_correction, supplier_invoice, supplier_payment]}}
-        - {in: query, name: invoice_id, description: Batasi pembayaran pada satu ID faktur pemasok, schema: {type: string, format: uuid}}
+        - {in: query, name: kind, schema: {type: string, enum: [all, price_correction, supplier_invoice, supplier_payment, supplier_credit]}}
+        - {in: query, name: receipt_id, description: Dokumen beserta pembayaran dan kredit pada faktur penerimaan, schema: {type: string, format: uuid}}
+        - {in: query, name: statement_id, description: Pembayaran terkait satu baris mutasi bank, schema: {type: string, format: uuid}}
+        - {in: query, name: invoice_id, description: Pembayaran dan kredit satu faktur pemasok, schema: {type: string, format: uuid}}
         - in: query
           name: status
           description: open dan overdue memilih faktur dengan sisa utang positif. unposted memilih dokumen disetujui tanpa entri buku besar.
@@ -49,6 +78,7 @@ paths:
               oneOf:
                 - {$ref: '#/components/schemas/Invoice'}
                 - {$ref: '#/components/schemas/Payment'}
+                - {$ref: '#/components/schemas/Credit'}
                 - {$ref: '#/components/schemas/Correction'}
       responses:
         '200': {$ref: '#/components/responses/Result'}
@@ -58,8 +88,9 @@ paths:
   /api/v1/finance/supplier-documents/receipts:
     get:
       operationId: listSupplierReceipts
-      summary: Penerimaan yang sudah dinilai dan belum terikat faktur atau usulan lain
+      summary: Penerimaan yang sudah dinilai atau disetujui sebagai aset dan belum terikat faktur atau usulan lain
       parameters:
+        - {in: query, name: receipt_id, schema: {type: string, format: uuid}}
         - {$ref: '#/components/parameters/Search'}
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Offset'}
@@ -75,6 +106,29 @@ paths:
                     required: [items]
                     properties:
                       items: {type: array, items: {$ref: '#/components/schemas/Receipt'}}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /api/v1/finance/supplier-documents/returns:
+    get:
+      operationId: listSupplierReturns
+      summary: Retur persediaan disetujui dan dinilai yang masih tersedia untuk nota kredit
+      parameters:
+        - {in: query, name: receipt_id, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Search'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Satu retur per nota kredit
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Page'}
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/CreditCandidate'}}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/Invalid'}
   /api/v1/finance/supplier-documents/funds:
@@ -193,6 +247,36 @@ components:
             reference: {$ref: '#/components/schemas/Reference'}
             movement_ids: {type: array, minItems: 1, maxItems: 1, items: {type: string, format: uuid}}
             previous_amount: {$ref: '#/components/schemas/Amount'}
+    Credit:
+      description: Nota kredit pemasok harus senilai satu retur yang sudah disetujui dan dinilai. Akun dan faktur mengikuti retur.
+      unevaluatedProperties: false
+      allOf:
+        - {$ref: '#/components/schemas/Submit'}
+        - type: object
+          required: [return_id, credited_at]
+          properties:
+            kind: {type: string, const: supplier_credit}
+            reference: {$ref: '#/components/schemas/Reference'}
+            return_id: {type: string, format: uuid}
+            credited_at: {type: string, format: date-time}
+    CreditCandidate:
+      type: object
+      required: [return_id, reference, receipt_id, receipt_number, po_number, invoice_reference, supplier_name, item_name, batch_code, quantity, amount, payable_account, clearing_account, occurred_at]
+      properties:
+        return_id: {type: string, format: uuid}
+        reference: {type: string}
+        receipt_id: {type: string, format: uuid}
+        receipt_number: {type: string}
+        po_number: {type: string}
+        invoice_reference: {type: string}
+        supplier_name: {type: string}
+        item_name: {type: string}
+        batch_code: {type: string}
+        quantity: {type: string}
+        amount: {type: string}
+        payable_account: {type: string}
+        clearing_account: {type: string}
+        occurred_at: {type: string, format: date-time}
     Payment:
       description: Pembayaran sebagian atau penuh. Bank memerlukan statement_id dan nilai serta referensi yang sama persis dengan mutasi.
       unevaluatedProperties: false
@@ -210,11 +294,87 @@ components:
           if: {required: [statement_id]}
           then: {properties: {reference: {pattern: '^[A-Za-z0-9_.-]{1,64}$'}}}
           else: {properties: {reference: {$ref: '#/components/schemas/Reference'}}}
+    ProcurementTrace:
+      type: object
+      required: [po_id, po_number, receipt_id, receipt_number, supplier_code, supplier_name, item_code, item_name, kind, location_code, batch_code, quantity, unit_price, amount, occurred_at, recognition_status, payments, returns]
+      properties:
+        po_id: {type: string, format: uuid}
+        po_number: {type: string}
+        receipt_id: {type: string, format: uuid}
+        receipt_number: {type: string}
+        supplier_code: {type: string}
+        supplier_name: {type: string}
+        item_code: {type: string}
+        item_name: {type: string}
+        kind: {type: string, enum: [inventory, asset]}
+        location_code: {type: string}
+        batch_code: {type: string}
+        serial_number: {type: string}
+        quantity: {type: string}
+        unit_price: {type: string}
+        amount: {type: string}
+        occurred_at: {type: string, format: date-time}
+        recognition_status: {type: string, enum: [pending, submitted, approved, returned]}
+        asset_code: {type: string}
+        receipt_source_id: {type: string, format: uuid}
+        receipt_entry_id: {type: string, format: uuid}
+        invoice_id: {type: string, format: uuid}
+        invoice_reference: {type: string}
+        invoice_status: {type: string, enum: [submitted, approved]}
+        invoice_amount: {type: string}
+        invoice_source_id: {type: string, format: uuid}
+        invoice_entry_id: {type: string, format: uuid}
+        outstanding: {type: string}
+        requisition_id: {type: string, format: uuid}
+        request_number: {type: string}
+        center_code: {type: string}
+        returns:
+          type: array
+          items:
+            type: object
+            required: [id, receipt_id, reference, status, quantity, amount, movement_id, valuation_status, valuation_source_id, valuation_entry_id, credit_reference, credit_status, credit_source_id, credit_entry_id]
+            properties:
+              id: {type: string, format: uuid}
+              receipt_id: {type: string, format: uuid}
+              reference: {type: string}
+              status: {enum: [submitted, approved]}
+              quantity: {type: string}
+              amount: {type: string}
+              movement_id: {type: [string, 'null'], format: uuid}
+              valuation_status: {enum: [submitted, approved, returned, null]}
+              valuation_source_id: {type: [string, 'null'], format: uuid}
+              valuation_entry_id: {type: [string, 'null'], format: uuid}
+              credit_reference: {type: [string, 'null']}
+              credit_status: {enum: [submitted, approved, null]}
+              credit_source_id: {type: [string, 'null'], format: uuid}
+              credit_entry_id: {type: [string, 'null'], format: uuid}
+        payments:
+          type: array
+          items:
+            type: object
+            required: [id, reference, status, amount, method, cash_account_id, account_code, statement_id, matched, source_id, entry_id]
+            properties:
+              id: {type: string, format: uuid}
+              reference: {type: string}
+              status: {type: string, enum: [submitted, approved]}
+              amount: {type: string}
+              cash_account_id: {type: string, format: uuid}
+              account_code: {type: string}
+              method: {type: string, enum: [bank, cash]}
+              statement_id: {type: [string, 'null'], format: uuid}
+              matched: {type: boolean}
+              source_id: {type: [string, 'null'], format: uuid}
+              entry_id: {type: [string, 'null'], format: uuid}
     ReceiptLine:
       type: object
       required: [movement_id, item_code, batch_code, amount]
       properties:
-        movement_id: {type: string, format: uuid}
+        movement_id: {type: string, format: uuid, description: ID mutasi persediaan atau ID penerimaan aset}
+        po_number: {type: string}
+        receipt_number: {type: string}
+        purchase_kind: {type: string, enum: [inventory, asset]}
+        quantity: {type: string}
+        unit_price: {type: string}
         item_code: {type: string}
         batch_code: {type: string}
         amount: {type: string}
@@ -230,7 +390,9 @@ components:
             inventory_account: {type: string}
             clearing_account: {type: string}
             occurred_at: {type: string, format: date-time}
-            can_correct: {type: boolean}
+            can_correct: {type: boolean, description: Selalu false untuk penerimaan PO}
+            supplier_code: {type: string}
+            supplier_name: {type: string}
     Fund:
       type: object
       required: [cash_account_id, code, name, kind, coa_code, cutoff_at]
@@ -247,11 +409,12 @@ components:
         amount: {type: string}
     Summary:
       type: object
-      required: [outstanding, overdue, paid, posted_payable, difference, submitted_count, unposted_count]
+      required: [outstanding, overdue, paid, credited, posted_payable, difference, submitted_count, unposted_count]
       properties:
         outstanding: {type: string}
         overdue: {type: string}
         paid: {type: string}
+        credited: {type: string}
         posted_payable: {type: string}
         difference: {type: string, description: Sisa utang dikurangi kredit neto utang pemasok dari dokumen yang dibukukan}
         submitted_count: {type: integer}
@@ -261,7 +424,7 @@ components:
       required: [id, kind, version, status, amount, reference, supplier_code, supplier_name, movement_ids, receipts, debit_account, credit_account, debit_dimension, credit_dimension, evidence_ref, mine, occurred_at, created_at, outstanding, available]
       properties:
         id: {type: string, format: uuid}
-        kind: {type: string, enum: [price_correction, supplier_invoice, supplier_payment]}
+        kind: {type: string, enum: [price_correction, supplier_invoice, supplier_payment, supplier_credit]}
         version: {type: integer}
         status: {type: string, enum: [submitted, approved, returned]}
         reference: {type: string}
@@ -274,6 +437,9 @@ components:
         due_date: {type: string, format: date}
         invoice_id: {type: string, format: uuid}
         invoice_reference: {type: string}
+        return_id: {type: string, format: uuid}
+        return_reference: {type: string}
+        return_receipt_id: {type: string, format: uuid}
         movement_ids: {type: array, items: {type: string, format: uuid}}
         receipts: {type: array, items: {$ref: '#/components/schemas/ReceiptLine'}}
         debit_account: {type: string}
@@ -292,4 +458,4 @@ components:
         settlement_id: {type: string, format: uuid}
         journal_status: {type: string}
         outstanding: {type: string}
-        available: {type: string, description: Sisa faktur setelah dikurangi pengajuan pembayaran yang menunggu pemeriksaan}
+        available: {type: string, description: Sisa utang setelah dikurangi pembayaran yang sedang diperiksa dan retur yang belum dikreditkan}

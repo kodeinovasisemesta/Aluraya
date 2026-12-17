@@ -41,6 +41,28 @@ Setelah migrasi 100–101, jalankan `make demo-finance` pada fasilitas demo loka
 - `make test-finance-cycle` menjalankan skenario empat layanan, dua jurnal aset nonkas, pemeriksaan saldo, penutupan dan pembukaan kembali di basis data sementara. Untuk uji tampilan, gunakan prasyarat di atas dan `node --env-file=.env tests/outpatient-journey.mjs --finance --ui`.
 - `make test-integrations-offline` memeriksa jalur BPJS manual, SATUSEHAT dan pembayaran tanpa menghubungi mitra. Lihat [batas pengujian dan opsi konfigurasi](docs/PANDUAN-UJI-INTEGRASI-EKSTERNAL.md).
 
+### Sprint 8 · SDM, payroll dan pembayaran gaji
+
+Mulai dari [Roster & presensi](http://localhost:3100/people/attendance), lanjut ke [Payroll & slip](http://localhost:3100/people/payroll), lalu cocokkan total di [Akuntansi → Penggajian](http://localhost:3100/revenue/accounting?tab=payroll). Migrasi 115–117 menyediakan empat peran SDM dan payroll dengan verifikasi dua langkah. [Panduan dua staf](docs/PANDUAN-SDM-PAYROLL.md) mencakup koreksi lembur, jasa medis dari rekap manual dan pembukuan satu mutasi bank. Aplikasi hanya mencatat bukti pembayaran. Gunakan `make test-payroll` untuk menguji alur di database sementara.
+
+### Sprint 7 · Gudang, distribusi dan koreksi persediaan
+
+Mulai di [Stok minimum](http://localhost:3100/supply?tab=reorder) atau [Transfer antarunit](http://localhost:3100/supply?tab=transfers) setelah migrasi 112–114. [Panduan uji gudang](docs/PANDUAN-GUDANG-ANTARUNIT.md) mengikuti barang dari gudang ke unit, penghitungan fisik, recall dan pemusnahan sampai valuasi dan jurnal. Latihan kedua menguji usulan pengisian, anggaran dan tujuan penerimaan PO. Jalankan `node tests/t08-smoke.mjs` dan `make test-procurement` pada lingkungan pengembangan.
+
+### Sprint 6 · Aset dan pemeliharaan alat medis
+
+Buka [Aset & IPSRS](http://localhost:3100/supply?tab=equipment) setelah migrasi 109–111. Gunakan [panduan uji IPSRS](docs/PANDUAN-ASET-IPSRS.md) untuk menghubungkan kartu aset dengan register, lokasi, pemeliharaan, kalibrasi, tiket kerusakan, pemeriksaan independen dan jadwal poli atau radiologi. Tinjau jadwal manual sebelum mendaftarkan alat radiologi pertama. `make test-procurement` juga menguji alur alat pada database terpisah.
+
+### Sprint 5 · Perencanaan pembelian dan retur
+
+Mulai di [Anggaran & permintaan](http://localhost:3100/supply?tab=planning) setelah migrasi 106–108. Bandingkan penawaran dan buat PO berdasarkan pilihan pemeriksa. [Panduan uji Sprint 5](docs/PANDUAN-ANGGARAN-DAN-RETUR.md) mengikuti satu permintaan sampai retur stok, nota kredit, pembayaran bersih dan jurnal koreksi. Gunakan `make test-procurement` untuk mengulangnya pada database terpisah.
+
+### Sprint 4 · Pengadaan sampai buku besar
+
+Setelah migrasi 102–105, buka [Pengadaan](http://localhost:3100/supply?tab=procurement) untuk mencatat pemasok, PO dan penerimaan parsial. Di [Jejak pengadaan](http://localhost:3100/revenue/accounting?tab=procurement), Finance dapat membuka valuasi atau kartu aset, mencocokkan faktur dan pembayaran, memeriksa bukti bank serta menelusuri entri buku besar.
+
+Ikuti [panduan peran dan uji manual](docs/PANDUAN-PENGADAAN.md). Jalankan `make test-procurement` untuk menguji siklus lengkap dengan data sintetis di database sementara. Perintah tidak mengubah saldo aplikasi harian.
+
 ### Buat administrator pertama
 
 Tidak ada akun/kata sandi bawaan. Tentukan identitas administrator dan scope sintetis development, lalu jalankan bootstrap satu kali:
@@ -202,10 +224,10 @@ Untuk tindakan poli yang telah dilakukan, DPJP membuka rincian order tindakan ya
 
 1. Login sebagai admin ber-MFA lalu buka **Stok & persediaan** (`/supply`). Siapkan gudang aktif Master dan, untuk obat, formularium Pharmacy aktif yang telah ditinjau. Item obat menyalin identitas/satuan/konversi sumber, bukan membuat master obat klinis baru. Item consumable mempunyai satuan dasar eksplisit; satuan/source tidak dapat diganti setelah item dibuat.
 2. Buat lokasi rak/bin yang merujuk gudang aktif, lalu batch dengan identitas, expiry dan status awal. Item serial memerlukan nomor unik dan satu unit utuh per serial. Kuantitas selalu string desimal dalam satuan dasar, maksimum empat pecahan; faktor konversi6dp adalah metadata, bukan perhitungan dosis atau konversi otomatis.
-3. Catat saldo awal dengan waktu kejadian, cutoff dan bukti, atau penerimaan baru dengan source key stabil. Opening hanya sekali sebelum ada mutasi batch/lokasi; receipt berikutnya tidak boleh dibukukan pada/sebelum cutoff. Input ini berotorisasi melalui layar/API, belum bulk importer atau PO lengkap.
+3. Catat saldo awal dengan waktu kejadian, cutoff dan bukti, atau penerimaan baru dengan source key stabil. Opening hanya sekali sebelum ada mutasi batch/lokasi; receipt berikutnya tidak boleh dibukukan pada/sebelum cutoff. Untuk penerimaan PO gunakan **Pengadaan** agar dokumen pemasok dan lokasi terhubung.
 4. Periksa saldo fisik, reserved, available dan blocked pada **Saldo**. Reservasi mengurangi available tanpa memindahkan barang; release tidak mengubah on-hand. Karantina, recall, expiry atau sumber lokasi nonaktif membuat stok tidak tersedia, sementara saldo/reservasi terdampak tetap terlihat untuk rekonsiliasi.
-5. Transfer membutuhkan lokasi asal/tujuan, kuantitas serta bukti perpindahan fisik. Dua movement bertanda berlawanan dicatat atomik; permintaan barang belum boleh dianggap transfer yang sudah terjadi.
-6. Ajukan hasil stok opname dengan versi saldo, waktu hitung, alasan dan bukti. Reviewer berbeda menyetujui adjustment setelah meninjau ulang; perubahan saldo/reservasi sejak hitung membuat pengajuan stale. Pelepasan karantina juga perlu bukti inspeksi dan reviewer berbeda; batch recalled tidak dirilis kembali pada increment ini.
+5. **Transfer antarunit** mencatat permintaan, pengiriman oleh pemeriksa lain dan penerimaan oleh petugas selain pengirim. Pengiriman mengurangi saldo asal. Penerimaan atau pengembalian menutup transit dan menambah saldo di lokasi yang dikonfirmasi.
+6. Simpan saldo acuan sebelum hitung fisik di **Stok opname**. Pemeriksa lain menyetujui koreksi. Ulangi penghitungan jika saldo, reservasi atau versi batch berubah. **Batch & recall** menampilkan dampak di semua lokasi. **Pemusnahan** memerlukan berita acara, saksi dan pemeriksaan terpisah. Lanjutkan koreksi bernilai ke **Valuasi persediaan**.
 7. Periksa movement dan rekonsiliasi ledger/reservasi per halaman/filter. Pharmacy T10 memakai kontrak Reserve/Release/Issue/Return dari resep yang sah; tidak ada tombol issue/retur tanpa sumber pelayanan pada HTTP Supply. Retur masuk quarantine dan jumlahnya dibatasi issue asli. Trace penerima, recall dan pemusnahan farmasi tersedia melalui pelayanan T10.
 
 SOP/bukti: `docs/uat/t08.md`; arsitektur: `docs/adr/0007-t08-inventory-ledger.md`; penyiapan pilot: `docs/import-templates/README-SUPPLY.md`; OpenAPI: `contracts/openapi/t08.yaml`. Role gudang/farmasi, pengelolaan obat khusus, penerimaan saldo awal, SOP inspeksi/recall dan kapasitas masih memerlukan penerimaan RS.

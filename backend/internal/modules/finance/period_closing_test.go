@@ -9,11 +9,13 @@ func TestClosingReadiness(t *testing.T) {
 	}
 	current.Unposted = 1
 	current.PendingSuppliers = 1
+	current.PendingPayroll = 1
 	current.PendingReversals = 1
 	current.MissingJournals = 1
 	current.PendingAssets = 1
+	current.PendingPurchaseReceipts = 1
 	current.DepreciationDue = 1
-	if len(current.blockers(false)) != 6 {
+	if len(current.blockers(false)) != 8 {
 		t.Error("show all outstanding work together")
 	}
 	if len(current.blockers(true)) != 0 {
@@ -22,7 +24,7 @@ func TestClosingReadiness(t *testing.T) {
 	current.OtherPeriods = 1
 	current.Native = false
 	current.Ended = false
-	if len(current.blockers(false)) != 9 || len(current.blockers(true)) != 2 {
+	if len(current.blockers(false)) != 11 || len(current.blockers(true)) != 2 {
 		t.Error("calendar and owner checks")
 	}
 }

@@ -12,6 +12,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, access identityapi.Access) 
 	add := func(method, path, permission string, h http.HandlerFunc) {
 		mux.Handle(method+" /api/v1/frontdesk/"+path, access.Require(permission)(h))
 	}
+	add("GET", "schedule-equipment", "frontdesk.schedule.write", s.scheduleEquipmentHTTP)
 	add("GET", "schedules", "frontdesk.read", s.schedulesHTTP)
 	add("POST", "schedules", "frontdesk.schedule.write", s.createScheduleHTTP)
 	add("GET", "schedules/{id}", "frontdesk.read", s.getScheduleHTTP)
@@ -35,7 +36,7 @@ func (s *Service) schedulesHTTP(w http.ResponseWriter, r *http.Request) {
 		fdFailure(w, e)
 		return
 	}
-	q := s.db.WithContext(r.Context()).Model(&Schedule{}).Where("facility_id=?", p.FacilityID)
+	q := s.db.WithContext(r.Context()).Table("frontdesk.schedule_info").Where("facility_id=?", p.FacilityID)
 	if v := strings.TrimSpace(r.URL.Query().Get("q")); v != "" {
 		if len(v) > 100 {
 			fdFailure(w, fdInvalid("Pencarian terlalu panjang."))
@@ -43,12 +44,18 @@ func (s *Service) schedulesHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		q = q.Where("(code ILIKE ? OR name ILIKE ?)", "%"+v+"%", "%"+v+"%")
 	}
+	if r.URL.Query().Get("equipment") == "blocked" {
+		q = q.Where("status='published' AND equipment_id IS NOT NULL AND ends_at>now() AND equipment_blocked")
+	}
 	if v := r.URL.Query().Get("status"); v != "" {
 		if v != "draft" && v != "published" && v != "suspended" && v != "cancelled" {
 			fdFailure(w, fdInvalid("Status jadwal tidak valid."))
 			return
 		}
 		q = q.Where("status=?", v)
+		if v == "published" {
+			q = q.Where("NOT equipment_blocked")
+		}
 	}
 	for _, key := range []string{"unit_id", "doctor_staff_id"} {
 		if v := r.URL.Query().Get(key); v != "" {
@@ -91,7 +98,7 @@ func (s *Service) getScheduleHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var item Schedule
-	if e := s.db.WithContext(r.Context()).Where("facility_id=? AND id=?", p.FacilityID, id).Take(&item).Error; e != nil {
+	if e := s.db.WithContext(r.Context()).Table("frontdesk.schedule_info").Where("facility_id=? AND id=?", p.FacilityID, id).Take(&item).Error; e != nil {
 		fdFailure(w, e)
 		return
 	}

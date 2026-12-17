@@ -15,7 +15,7 @@ const flowSources = new Map([
   ["cash_receipt", "Penerimaan tunai"], ["digital_receipt", "Pembayaran digital"],
   ["bank_receipt", "Transfer penjamin"], ["deposit_receipt", "Penerimaan deposit"],
   ["refund", "Pengembalian pembayaran"], ["deposit_refund", "Pengembalian deposit"],
-  ["provider_fee", "Biaya penyedia"], ["supplier_payment", "Pembayaran pemasok"],
+  ["provider_fee", "Biaya penyedia"], ["supplier_payment", "Pembayaran pemasok"], ["payroll_payment", "Pembayaran gaji"],
 ]);
 const ageLabels = new Map([
   ["current", "Belum lewat jatuh tempo"], ["1_30", "1–30 hari"],
@@ -41,7 +41,7 @@ type Aging = {
   invoices: {
     id: string; reference: string; supplier_code: string; supplier_name: string;
     invoice_date: string; due_date: string; overdue_days: number;
-    amount: string; paid: string; reserved: string; outstanding: string;
+    amount: string; paid: string; credited: string; reserved: string; outstanding: string;
   }[];
 };
 
@@ -105,6 +105,7 @@ export function CashFlow() {
     </HStack>
     <Text color="fg.muted" my="4" fontSize="sm" lineHeight="1.65">
       Laporan ini mengikuti tanggal pembukuan kas dan bank, termasuk pembalikan pada periodenya.
+      Pembayaran khusus aset masuk investasi. Faktur campuran aset dan persediaan tetap masuk total kas keluar dan menunggu pemisahan aktivitas.
       Saldo awal dihitung dari jurnal terdahulu. Saldo awal administratif dan mutasi rekening koran tidak ikut dijumlahkan.
     </Text>
     {(periods.error || report.error) && <Notice error>{periods.error || report.error}</Notice>}
@@ -130,7 +131,7 @@ export function CashFlow() {
           <Table.Body>
             {data.breakdown.map(row => <Table.Row key={row.activity + row.source_type}>
               <Table.Cell>{flowSources.get(row.source_type) ?? row.source_type}
-                <Text fontSize="xs" color="fg.muted">{row.activity === "operating" ? "Operasi" : "Belum diklasifikasikan"}</Text>
+                <Text fontSize="xs" color="fg.muted">{row.activity === "operating" ? "Operasi" : row.activity === "investing" ? "Investasi" : "Belum diklasifikasikan"}</Text>
               </Table.Cell>
               <Table.Cell textAlign="end">{row.document_count}</Table.Cell>
               <Flows row={row} />
@@ -211,21 +212,21 @@ export function SupplierAging() {
       </HStack>
     </form>
     <Text my="4" fontSize="sm" color="fg.muted" lineHeight="1.65">
-      Kosongkan tanggal untuk hari ini. Saldo memakai faktur dan pembayaran yang sudah disetujui sampai tanggal laporan.
-      Pembayaran dalam peninjauan masih termasuk dalam sisa utang. Tanggal jatuh tempo dihitung sebagai hari terakhir tanpa keterlambatan.
+      Kosongkan tanggal untuk hari ini. Saldo memakai faktur, pembayaran dan nota kredit yang sudah disetujui sampai tanggal laporan.
+      Nilai yang ditahan mencakup pembayaran dalam pemeriksaan dan retur yang menunggu nota kredit. Tanggal jatuh tempo dihitung sebagai hari terakhir tanpa keterlambatan.
     </Text>
     {report.error && <Notice error>{report.error}</Notice>}
     {report.loading && <Text role="status">Menghitung saldo per faktur…</Text>}
     {data && <>
       <Text fontSize="sm">{data.as_of} · {filters.code || "Semua pemasok"} · {data.supplier_count} pemasok · {data.invoice_count} faktur · {timeLabel(data.checked_at)}</Text>
-      <Summary values={[["Sisa utang", data.outstanding], ["Lewat jatuh tempo", data.overdue], ["Pembayaran dalam peninjauan", data.reserved]]} />
+      <Summary values={[["Sisa utang", data.outstanding], ["Lewat jatuh tempo", data.overdue], ["Ditahan", data.reserved]]} />
       {!data.invoice_count ? <Notice>Tidak ada sisa utang untuk tanggal dan pemasok ini.</Notice> : <>
         <Box overflowX="auto">
           <Table.Root size="sm" aria-label="Umur utang menurut jatuh tempo">
             <Table.Header><Table.Row>
               <Table.ColumnHeader minW="180px">Keterlambatan</Table.ColumnHeader>
               <Table.ColumnHeader textAlign="end">Faktur</Table.ColumnHeader>
-              <Table.ColumnHeader textAlign="end">Dalam peninjauan</Table.ColumnHeader>
+              <Table.ColumnHeader textAlign="end">Ditahan</Table.ColumnHeader>
               <Table.ColumnHeader textAlign="end">Sisa</Table.ColumnHeader>
             </Table.Row></Table.Header>
             <Table.Body>{data.buckets.map(row => <Table.Row key={row.bucket}>
@@ -242,7 +243,7 @@ export function SupplierAging() {
               <Table.ColumnHeader minW="170px">Pemasok</Table.ColumnHeader>
               <Table.ColumnHeader>Faktur</Table.ColumnHeader>
               <Table.ColumnHeader minW="130px">Jatuh tempo</Table.ColumnHeader>
-              {["Nilai faktur", "Dibayar", "Dalam peninjauan", "Sisa"].map(label =>
+              {["Nilai faktur", "Dibayar", "Nota kredit", "Ditahan", "Sisa"].map(label =>
                 <Table.ColumnHeader key={label} textAlign="end">{label}</Table.ColumnHeader>)}
             </Table.Row></Table.Header>
             <Table.Body>{data.invoices.map(row => <Table.Row key={row.id}>
@@ -255,7 +256,7 @@ export function SupplierAging() {
               <Table.Cell>{row.due_date}
                 {row.overdue_days > 0 && <Text fontSize="xs" color="#984119">Terlambat {row.overdue_days} hari</Text>}
               </Table.Cell>
-              <Amount value={row.amount} /><Amount value={row.paid} /><Amount value={row.reserved} /><Amount value={row.outstanding} />
+              <Amount value={row.amount} /><Amount value={row.paid} /><Amount value={row.credited} /><Amount value={row.reserved} /><Amount value={row.outstanding} />
             </Table.Row>)}</Table.Body>
           </Table.Root>
         </Box>

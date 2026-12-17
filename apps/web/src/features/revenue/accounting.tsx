@@ -21,7 +21,9 @@ import { FixedAssets } from "./fixed-assets";
 import { TrialBalance } from "./trial-balance";
 import { ReceivableAging } from "./receivable-aging";
 import { FloorStock } from "./floor-stock";
+import { Procurement } from "./procurement";
 import { SupplierDocuments } from "./supplier-documents";
+import { PayrollTreasury } from "./payroll-treasury";
 import { InventoryValuations } from "./inventory-valuations";
 import { NativeLedgerMovements } from "./native-ledger-movements";
 import { FacilityReconciliation } from "./facility-reconciliation";
@@ -93,10 +95,10 @@ const accountingGroups = [
   ]],
   ["Pencatatan", [
     ["intents", "Antrean posting"], ["journals", "Jurnal draft"], ["reconciliation", "Rekonsiliasi jurnal"],
-    ["native-ledger", "Buku besar native"], ["reversal-proposals", "Usulan pembalikan"],
+    ["native-ledger", "Buku besar native"], ["reversal-proposals", "Usulan pembalikan"], ["payroll", "Penggajian"],
   ]],
   ["Persediaan & aset", [
-    ["floor-stock", "Obat stok unit"], ["inventory-valuations", "Valuasi persediaan"],
+    ["procurement", "Jejak pengadaan"], ["floor-stock", "Obat stok unit"], ["inventory-valuations", "Valuasi persediaan"],
     ["supplier-documents", "Utang pemasok"], ["fixed-assets", "Aset tetap"],
   ]],
   ["Laporan", [
@@ -115,8 +117,8 @@ function entryTab(key?: string): AccountingTab {
 
 type TaskQueue = "none" | "submitted" | "approved";
 
-function Accounting({ initialTab, taskFilter, initialSource, initialJournalID, supplierReference, queueStatus }: {
-  initialSource: JournalSource | null; initialJournalID: string | null; supplierReference?: string; queueStatus?: TaskQueue; initialTab?: string; taskFilter?: "submitted" | "due";
+function Accounting({ initialTab, taskFilter, initialSource, initialJournalID, supplierReference, queueStatus, movementID, assetID, receiptID, statementID, payrollID }: {
+  initialSource: JournalSource | null; initialJournalID: string | null; supplierReference?: string; movementID?: string; assetID?: string; receiptID?: string; statementID?: string; payrollID?: string; queueStatus?: TaskQueue; initialTab?: string; taskFilter?: "submitted" | "due" | "corrections";
 }) {
   const [tab, setTab] = useState<AccountingTab>(initialSource ? "journals" : queueStatus ? "reconciliation" : supplierReference !== undefined ? "supplier-documents" : entryTab(initialTab)), [journalSource, setJournalSource] = useState<JournalSource | null>(initialSource), [journalID, setJournalID] = useState<string | null>(initialJournalID), [intentSource, setIntentSource] = useState<JournalSource | null>(null), [ledgerID, setLedgerID] = useState<string | null>(null), [proposalEntryID, setProposalEntryID] = useState<string | null>(null);
   const [accountDirty, setAccountDirty] = useState(false), [accountBusy, setAccountBusy] = useState(false);
@@ -151,7 +153,7 @@ function Accounting({ initialTab, taskFilter, initialSource, initialJournalID, s
         </Grid>)}
     </Box>
     {tab === "book-closing" && <BookClosing reviewQueue={initialTab === tab && taskFilter === "submitted"} onDirty={setAccountDirty} onBusy={setAccountBusy} />}
-    {tab === "fixed-assets" && <FixedAssets initialFilter={initialTab === tab ? taskFilter : undefined} onDirty={setAccountDirty} onBusy={setAccountBusy} />}
+    {tab === "fixed-assets" && <FixedAssets assetID={initialTab === tab ? assetID : undefined} receiptID={initialTab === tab ? receiptID : undefined} initialFilter={initialTab === tab && taskFilter !== "corrections" ? taskFilter : undefined} onDirty={setAccountDirty} onBusy={setAccountBusy} />}
     {tab === "cash-flow" && <CashFlow />}
     {tab === "supplier-aging" && <SupplierAging />}
     {tab === "accounts" && <Accounts onDirty={setAccountDirty} onBusy={setAccountBusy} />}
@@ -166,17 +168,21 @@ function Accounting({ initialTab, taskFilter, initialSource, initialJournalID, s
     {tab === "trial-balance" && <TrialBalance />}
     {tab === "receivable-aging" && <ReceivableAging />}
     {tab === "floor-stock" && <FloorStock onBusy={setAccountBusy} onDirty={setAccountDirty} />}
-    {tab === "inventory-valuations" && <InventoryValuations onBusy={setAccountBusy} onDirty={setAccountDirty}
+    {tab === "procurement" && <Procurement receiptID={receiptID} onSource={id => switchTab("intents", { kind: "settlement", id })}
+      onEntry={id => switchTab("native-ledger", null, null, id)} />}
+    {tab === "inventory-valuations" && <InventoryValuations movementID={initialTab === tab ? movementID : undefined} corrections={initialTab === tab && taskFilter === "corrections"} receiptID={initialTab === tab ? receiptID : undefined} onBusy={setAccountBusy} onDirty={setAccountDirty}
       onSource={id => switchTab("intents", { kind: "settlement", id })} />}
-    {tab === "supplier-documents" && <SupplierDocuments reviewQueue={initialTab === tab && taskFilter === "submitted"} initialQuery={supplierReference} onBusy={setAccountBusy} onDirty={setAccountDirty}
+    {tab === "payroll" && <PayrollTreasury statementID={initialTab === tab ? statementID : undefined} runID={initialTab === tab ? payrollID : undefined}
+      onBusy={setAccountBusy} onDirty={setAccountDirty} onSource={id => switchTab("intents", { kind: "settlement", id })} />}
+    {tab === "supplier-documents" && <SupplierDocuments statementID={initialTab === tab ? statementID : undefined} receiptID={initialTab === tab ? receiptID : undefined} reviewQueue={initialTab === tab && taskFilter === "submitted"} initialQuery={supplierReference} onBusy={setAccountBusy} onDirty={setAccountDirty}
       onSource={id => switchTab("intents", { kind: "settlement", id })} />}
     {tab === "facility-reconciliation" && <FacilityReconciliation onSource={source => switchTab("intents", source)} onJournal={id => switchTab("journals", null, id)} onEntry={id => switchTab("native-ledger", null, null, id)} />}
     {tab === "reconciliation" && <SourceJournalQueue initialStatus={queueStatus} onSource={source => switchTab("intents", source)} onJournal={(source, id) => switchTab("journals", source, id)} />}
     {tab === "journals" && <Journals onEntry={id => switchTab("native-ledger", null, null, id)} initialSource={journalSource} initialJournalID={journalID} onReturnSource={source => switchTab("intents", source)} onDirty={setAccountDirty} onBusy={setAccountBusy} />}
   </>;
 }
-export function RevenueAccounting({ initialTab, taskFilter, initialSource = null, initialJournalID = null, supplierReference, queueStatus }: {
-  initialSource?: JournalSource | null; initialJournalID?: string | null; supplierReference?: string; queueStatus?: TaskQueue; initialTab?: string; taskFilter?: "submitted" | "due";
+export function RevenueAccounting({ initialTab, taskFilter, initialSource = null, initialJournalID = null, supplierReference, queueStatus, movementID, assetID, receiptID, statementID, payrollID }: {
+  initialSource?: JournalSource | null; initialJournalID?: string | null; supplierReference?: string; movementID?: string; assetID?: string; receiptID?: string; statementID?: string; payrollID?: string; queueStatus?: TaskQueue; initialTab?: string; taskFilter?: "submitted" | "due" | "corrections";
 }) {
-  return <FinanceGate><Accounting taskFilter={taskFilter} initialTab={initialTab} queueStatus={queueStatus} initialSource={initialSource} initialJournalID={initialJournalID} supplierReference={supplierReference} /></FinanceGate>;
+  return <FinanceGate><Accounting payrollID={payrollID} movementID={movementID} assetID={assetID} statementID={statementID} receiptID={receiptID} taskFilter={taskFilter} initialTab={initialTab} queueStatus={queueStatus} initialSource={initialSource} initialJournalID={initialJournalID} supplierReference={supplierReference} /></FinanceGate>;
 }

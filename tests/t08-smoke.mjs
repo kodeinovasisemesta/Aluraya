@@ -26,7 +26,7 @@ const children = [], results = [];
 const uiReview = process.argv.includes("--ui-review"), fixturePath = path.join(root, "work/t08-ui-fixture.json"), donePath = path.join(root, "work/t08-ui-done");
 let fixtureCreated = false;
 function dbURL(value) { const u = new URL(value); assert.ok(["localhost", "127.0.0.1"].includes(u.hostname)); u.pathname = "/"+databaseName; return u.toString(); }
-const env = {...process.env, APP_ENV:"test", APP_VERSION:"t08-smoke", HTTP_ADDR:`127.0.0.1:${apiPort}`, DATABASE_URL:dbURL(process.env.DATABASE_URL), MIGRATIONS_DIR:path.join(root,"migrations"), TRUSTED_ORIGINS:origin, REQUIRE_ADMIN_MFA:"true", SESSION_TTL:"1h", LOG_LEVEL:"error", INTERNAL_API_URL:apiOrigin, NEXT_DIST_DIR:".next-t08-smoke", PORT:String(webPort)};
+const env = {...process.env, APP_ENV:"test", LOCAL_DEMO_PASSWORD_ONLY:"false", APP_VERSION:"t08-smoke", HTTP_ADDR:`127.0.0.1:${apiPort}`, DATABASE_URL:dbURL(process.env.DATABASE_URL), MIGRATIONS_DIR:path.join(root,"migrations"), TRUSTED_ORIGINS:origin, REQUIRE_ADMIN_MFA:"true", SESSION_TTL:"1h", LOG_LEVEL:"error", INTERNAL_API_URL:apiOrigin, NEXT_DIST_DIR:".next-t08-smoke", PORT:String(webPort)};
 assert.equal(Buffer.from(env.IDENTITY_ENCRYPTION_KEY ?? "", "base64").length, 32);
 function command(program,args,{input,commandEnv=env,cwd=root}={}) {
   return new Promise((resolve,reject)=>{const c=spawn(program,args,{cwd,env:commandEnv,stdio:["pipe","pipe","pipe"]});let output="";c.stdout.on("data",b=>{output=(output+b).slice(-65536);});c.stderr.resume();c.once("error",()=>reject(Error(program+" could not start")));c.once("close",code=>code===0?resolve(output):reject(Error(program+" task failed: "+code)));c.stdin.end(input??"");});
@@ -107,17 +107,52 @@ try {
   await item("POST",`supply/reservations/${reservation.id}/release`,maker,mutation({version:reservation.version,reason}),201);
   lastBalance=(await balances(last.id))[0];assert.equal(lastBalance.available,"1.0000");assert.equal(lastBalance.on_hand,"1.0000");
   pass("two requests for the last unit yield one reservation; release restores availability without moving stock");
+  const rule=await item("POST","supply/reorder-rules",checker,mutation({
+    item_id:consumable.id,location_id:dest.id,version:0,active:true,minimum:"0",target:"8",evidence_ref:evidence,
+  }),201);
+  const forecast=async()=> (await call("GET","supply/reorder-rules?id="+rule.id,maker)).items[0];
+  assert.equal(rule.suggested,"8.0000");
   const transferBody=mutation({batch_id:batch.id,from_location_id:loc.id,to_location_id:dest.id,base_quantity:"4",source_key:"SYN_TRANSFER",evidence_ref:evidence,reason});
-  const transfer=await call("POST","supply/transfers",maker,transferBody,201);assert.equal(transfer.movements.length,2);assert.deepEqual(transfer.movements.map(m=>m.base_quantity??m.quantity??m.delta).sort(),["-4.0000","4.0000"]);
-  const transferAgain=await call("POST","supply/transfers",maker,transferBody);assert.deepEqual(transferAgain.movements.map(v=>v.id),transfer.movements.map(v=>v.id));
+  const transfer=await item("POST","supply/transfers",maker,transferBody,201);
+  assert.equal(transfer.status,"requested");
+  assert.equal((await item("POST","supply/transfers",maker,transferBody)).id,transfer.id);
+  const handoff=(version)=>mutation({version,evidence_ref:evidence,reason});
+  const transferPath="supply/transfers/"+transfer.id+"/";
+  assert.equal((await forecast()).suggested,"8.0000");
+  await call("POST",transferPath+"dispatch",maker,handoff(1),403);
+  const sent=await item("POST",transferPath+"dispatch",checker,handoff(1),201);
+  assert.equal(sent.status,"in_transit");assert.ok(sent.out_movement_id);assert.ok(!sent.in_movement_id);
+  assert.equal((await balances(batch.id)).find(v=>v.location_id===loc.id).on_hand,"6.0000");
+  await call("POST",transferPath+"receive",checker,handoff(2),403);
+  const onRoad=await forecast();
+  assert.equal(onRoad.available,"0.0000");
+  assert.equal(onRoad.in_transit,"4.0000");
+  assert.equal(onRoad.suggested,"0.0000");
+  const receiptProof=handoff(2);
+  const delivered=await item("POST",transferPath+"receive",maker,receiptProof,201);
+  assert.equal(delivered.status,"received");assert.equal(delivered.out_movement_id,sent.out_movement_id);
+  assert.ok(delivered.in_movement_id);assert.notEqual(delivered.in_movement_id,sent.out_movement_id);
+  assert.equal((await item("POST",transferPath+"receive",maker,receiptProof)).in_movement_id,delivered.in_movement_id);
+  assert.equal((await balances(batch.id)).find(v=>v.location_id===dest.id).on_hand,"4.0000");
   await call("POST","supply/transfers",maker,mutation({...transferBody,idempotency_key:key(),source_key:"SYN_OVERDRAW",base_quantity:"7"}),409);
   let sourceBalance=(await balances(batch.id)).find(v=>v.location_id===loc.id);assert.equal(sourceBalance.on_hand,"6.0000");
-  pass("physical transfer produces two balanced immutable entries atomically and rejects overdraw/retry duplication");
-  const countInput=balance=>mutation({batch_id:batch.id,location_id:loc.id,balance_version:balance.version,counted_quantity:"5",reason,evidence_ref:evidence,counted_at:now()});
-  const staleCount=await item("POST","supply/counts",maker,countInput(sourceBalance),201);await receive(batch.id,"1");
+  pass("independent dispatch and receipt produce one immutable movement each and reject overdraw/retry duplication");
+  const atDestination=await forecast();
+  assert.equal(atDestination.available,"4.0000");
+  assert.equal(atDestination.in_transit,"0.0000");
+  assert.equal(atDestination.projected,onRoad.projected);
+  pass("minimum zero is allowed and transfers count once in projected stock from dispatch to receipt");
+  const countStock=async balance=>{
+    const snapshot=await item("POST","supply/counts",maker,mutation({batch_id:batch.id,location_id:loc.id,balance_version:balance.version,reason,evidence_ref:evidence}),201);
+    assert.equal(snapshot.status,"cutoff");
+    assert.equal(snapshot.counted_quantity,null);
+    return item("POST",`supply/counts/${snapshot.id}/submit`,maker,mutation({version:snapshot.version,counted_quantity:"5",reason,evidence_ref:evidence}),201);
+  };
+  const staleCount=await countStock(sourceBalance);await receive(batch.id,"1");
   await call("POST",`supply/counts/${staleCount.id}/approve`,checker,mutation({version:staleCount.version,reason,evidence_ref:evidence}),409);
+  await call("POST",`supply/counts/${staleCount.id}/reject`,checker,mutation({version:staleCount.version,reason,evidence_ref:evidence}),201);
   sourceBalance=(await balances(batch.id)).find(v=>v.location_id===loc.id);
-  const count=await item("POST","supply/counts",maker,countInput(sourceBalance),201),approval=mutation({version:count.version,reason,evidence_ref:evidence});
+  const count=await countStock(sourceBalance),approval=mutation({version:count.version,reason,evidence_ref:evidence});
   await call("POST",`supply/counts/${count.id}/approve`,maker,approval,403);
   const approved=await item("POST",`supply/counts/${count.id}/approve`,checker,approval,201);assert.equal(approved.status,"approved");
   assert.equal((await item("POST",`supply/counts/${count.id}/approve`,checker,approval)).id,count.id);
@@ -135,6 +170,23 @@ try {
   await call("POST",`supply/batches/${batch.id}/status`,checker,mutation({version:recalled.version,status:"released",reason,evidence_ref:evidence}),409);
   const history=await call("GET",`supply/batches/${batch.id}`,maker);assert.ok(history.history.length>=4);
   pass("quarantine and irreversible recall block use while retaining physical stock, reservation visibility and status evidence");
+  assert.equal((await forecast()).suggested,"8.0000");
+  const disposeBalance=(await balances(batch.id)).find(v=>v.location_id===dest.id);
+  const disposal=await item("POST","supply/disposals",maker,mutation({
+    batch_id:batch.id,location_id:dest.id,base_quantity:"4",balance_version:disposeBalance.version,
+    batch_version:recalled.version,document_number:"BA-SYN-01",witness_ref:"SYN-WITNESS",reason,evidence_ref:evidence,
+  }),201);
+  const approvePath="supply/disposals/"+disposal.id+"/approve";
+  await call("POST",approvePath,maker,handoff(disposal.version),403);
+  const decision=handoff(disposal.version);
+  const closed=await item("POST",approvePath,checker,decision,201);
+  assert.ok(closed.movement_id);
+  assert.equal((await item("POST",approvePath,checker,decision)).movement_id,closed.movement_id);
+  assert.equal((await call("GET","supply/disposals/"+disposal.id+"/history",maker)).items.length,2);
+  const impact=(await call("GET","supply/batches/"+batch.id,maker)).impact;
+  assert.equal(impact.on_hand,"5.0000");
+  assert.equal(impact.destroyed,"4.0000");
+  pass("recall reopens the shortfall and only an independent disposal decision reduces physical stock once");
   const expired=await makeBatch("SYN_EXPIRED",{expires_on:date(-1),status:"quarantine"});await receive(expired.id,"2");
   assert.equal((await balances(expired.id))[0].available,"0.0000");await call("POST","supply/reservations",maker,reserveInput(expired.id),409);
   const serialItem=await item("POST","supply/items",maker,mutation({code:"SYN_SERIAL",name:"Synthetic Serial Device",kind:"consumable",base_unit:"UNIT",dispense_unit:"UNIT",conversion_factor:"1.000000",serial_tracked:true,expiry_required:false}),201);

@@ -35,6 +35,8 @@ type supplierSubmission struct {
 	CashAccountID  string   `json:"cash_account_id"`
 	StatementID    string   `json:"statement_id"`
 	PaidAt         string   `json:"paid_at"`
+	ReturnID       string   `json:"return_id,omitempty"`
+	CreditedAt     string   `json:"credited_at,omitempty"`
 }
 type supplierReview struct {
 	Version    int64  `json:"version"`
@@ -68,7 +70,10 @@ func (in *supplierSubmission) normalize(now time.Time) error {
 	if in.Kind != "price_correction" && in.PreviousAmount != "" {
 		return invalid("Nilai sebelumnya hanya untuk koreksi.")
 	}
-	if in.Kind != "supplier_payment" {
+	if in.Kind != "supplier_credit" && (in.ReturnID != "" || in.CreditedAt != "") {
+		return invalid("Referensi retur hanya untuk nota kredit.")
+	}
+	if in.Kind != "supplier_payment" && in.Kind != "supplier_credit" {
 		if in.InvoiceID != "" || in.PaidAt != "" || in.CashAccountID != "" || in.StatementID != "" || len(in.MovementIDs) < 1 || len(in.MovementIDs) > 50 {
 			return invalid("Pilih 1–50 penerimaan tanpa data pembayaran.")
 		}
@@ -106,6 +111,16 @@ func (in *supplierSubmission) normalize(now time.Time) error {
 			return invalid("Koreksi memerlukan satu penerimaan dan nilai baru yang berbeda dari nilai sebelumnya.")
 		}
 		in.PreviousAmount = old.String()
+	case "supplier_credit":
+		if len(in.MovementIDs) != 0 || !finUUID.MatchString(in.ReturnID) || in.CashAccountID != "" || in.InvoiceID != "" || in.StatementID != "" || in.PaidAt != "" {
+			return invalid("Pilih satu retur pembelian tanpa data pembayaran.")
+		}
+		when, e := time.Parse(time.RFC3339, in.CreditedAt)
+		if e != nil || when.After(now) || when.Year() < 1900 {
+			return invalid("Periksa tanggal dan waktu nota kredit.")
+		}
+		in.ReturnID = strings.ToLower(in.ReturnID)
+		in.CreditedAt = when.UTC().Format(time.RFC3339Nano)
 	case "supplier_payment":
 		if len(in.MovementIDs) != 0 || !finUUID.MatchString(in.CashAccountID) || !finUUID.MatchString(in.InvoiceID) || (in.StatementID != "" && !finUUID.MatchString(in.StatementID)) {
 			return invalid("Periksa faktur dan sumber pembayaran.")
@@ -125,6 +140,14 @@ func (in *supplierSubmission) normalize(now time.Time) error {
 }
 
 func (in supplierSubmission) create(tx *gorm.DB, p identityapi.Principal, id, hash string) error {
+	if in.Kind == "supplier_credit" {
+		// The database derives the invoice, supplier and both accounts from
+		// the approved return. The maker confirms the exact vendor amount.
+		return tx.Exec(`INSERT INTO finance.supplier_documents
+		 (id,facility_id,kind,status,version,reference,evidence_ref,amount,return_id,occurred_at,created_by,request_key,request_hash)
+		 VALUES (?,?,'supplier_credit','submitted',1,?,?,?,?,?,?,?,?)`,
+			id, p.FacilityID, in.Reference, in.EvidenceRef, in.Amount, in.ReturnID, in.CreditedAt, p.ID, in.RequestKey, hash).Error
+	}
 	corrected := ""
 	if in.Kind == "price_correction" {
 		corrected = in.Amount
@@ -176,15 +199,19 @@ func supplierProblem(err error) error {
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) {
 		switch pg.ConstraintName {
+		case "po_supplier_mismatch":
+			return conflict("Cocokkan kode dan nama pemasok dengan PO. Pisahkan pemasok berbeda dan penerimaan tanpa PO.")
 		case "supplier_receipt", "supplier_receipt_claims_pkey":
 			return conflict("Penerimaan sudah digunakan, akun penampung berbeda atau total faktur tidak cocok. Muat ulang penerimaan.")
 		case "supplier_correction":
 			return conflict("Harga sudah berubah atau sudah dipakai mutasi berikutnya. Periksa kembali penerimaan.")
+		case "supplier_credit_return", "supplier_credit_match":
+			return conflict("Periksa persetujuan dan valuasi retur, tanggal, nominal serta nota kredit yang sudah diajukan.")
 		case "supplier_balance":
-			return conflict("Periksa tanggal, status faktur dan sisa yang tersedia setelah pengajuan pembayaran lain.")
+			return conflict("Periksa tanggal, status faktur dan sisa yang tersedia setelah pembayaran atau retur.")
 		case "supplier_funds", "bank_statement_uses_pkey":
 			return conflict("Periksa rekening, batas saldo awal, tanggal, referensi dan nilai mutasi keluar yang belum terpakai.")
-		case "supplier_invoice_reference", "supplier_payment_reference", "supplier_correction_reference":
+		case "supplier_invoice_reference", "supplier_payment_reference", "supplier_correction_reference", "supplier_credit_reference":
 			return conflict("Nomor referensi sudah digunakan. Periksa dokumen sebelumnya.")
 		}
 	}

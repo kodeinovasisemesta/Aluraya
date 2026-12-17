@@ -1,5 +1,18 @@
 export function permittedPath(segments: string[]): boolean {
   if (segments.some(s => !s || s === "." || s === ".." || /[/\\\x00-\x20]/.test(s))) return false;
+  if (segments[0] === "people" && segments[1] === "attendance-assignments") return segments.length === 2;
+  if ((segments[0] === "people" && ["shifts", "payroll-runs"].includes(segments[1])) ||
+      (segments[0] === "finance" && segments[1] === "payroll")) {
+    if (segments.length === 2) return true;
+    const runs = segments[1] === "payroll-runs";
+    if (runs && segments.length === 3 && segments[2] === "inputs") return true;
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(segments[2])) return false;
+    if (runs && segments.length === 3) return true;
+    if (segments.length !== 4) return false;
+    if (runs) return ["approve", "return"].includes(segments[3]);
+    if (segments[1] === "shifts") return ["history", "approve", "reject", "record"].includes(segments[3]);
+    return ["funds", "accrue", "pay", "approve", "return"].includes(segments[3]);
+  }
   if (segments[0] === "workspace") return segments.length === 2 && segments[1] === "tasks";
   if (segments[0] === "mpi") {
     return /^mpi\/(?:patients(?:\/(?:search|matches|resolve|[^/]+(?:\/(?:corrections|snapshots|ihs))?))?|corrections(?:\/[^/]+(?:\/(?:approve|reject))?)?|merges(?:\/[^/]+(?:\/(?:approve|reject|recoveries))?)?|recoveries(?:\/[^/]+(?:\/(?:approve|reject))?)?)$/.test(segments.join("/"));
@@ -15,16 +28,40 @@ export function permittedPath(segments: string[]): boolean {
     if (segments[1] === "daily-demo") return segments.length === 2;
     if(segments[1]==="episodes")return /^frontdesk\/episodes(?:\/(?:references|[^/]+(?:\/(?:context|coverage|triage|outcome|physical-exit|administrative-completion|cancel))?))?$/.test(segments.join("/"));
     if(segments[1]==="adt")return /^frontdesk\/adt\/(?:references|board|capacity|beds(?:\/[^/]+(?:\/status)?)?|admissions(?:\/[^/]+(?:\/(?:reserve|place|cancel))?)?|allocations(?:\/[^/]+(?:\/(?:expire|exit|tariffs|room-charge))?)?|transfers(?:\/[^/]+(?:\/(?:receive|cancel))?)?|room-policies(?:\/[^/]+(?:\/(?:submit|approve))?)?)$/.test(segments.join("/"));
-    return /^frontdesk\/(?:schedules(?:\/[^/]+(?:\/(?:publish|suspend|cancel|affected-bookings))?)?|leaves(?:\/[^/]+\/revoke)?|bookings(?:\/(?:search|[^/]+(?:\/(?:confirm|reschedule|cancel|no-show|check-in))?))?|encounters(?:\/(?:search|[^/]+(?:\/(?:admin-status|verification|summary|satusehat(?:\/in-progress)?))?))?|queue(?:\/(?:display|[^/]+(?:\/(?:call|start|skip|finish|cancel))?))?)$/.test(segments.join("/"));
+    return /^frontdesk\/(?:schedule-equipment|schedules(?:\/[^/]+(?:\/(?:publish|suspend|cancel|affected-bookings))?)?|leaves(?:\/[^/]+\/revoke)?|bookings(?:\/(?:search|[^/]+(?:\/(?:confirm|reschedule|cancel|no-show|check-in))?))?|encounters(?:\/(?:search|[^/]+(?:\/(?:admin-status|verification|summary|satusehat(?:\/in-progress)?))?))?|queue(?:\/(?:display|[^/]+(?:\/(?:call|start|skip|finish|cancel))?))?)$/.test(segments.join("/"));
   }
   if (segments[0] === "emr") {
     return /^emr\/(?:worklist|encounters\/[^/]+\/(?:context|references|timeline|documents|safety|consents|orders|tasks|critical-results|diagnostic-results|completion|satusehat\/(?:conditions|finished|departure(?:\/(?:corrections|publication))?))|documents\/[^/]+(?:\/(?:finalize|addenda|export))?|consents\/[^/]+\/revoke|orders\/[^/]+(?:\/(?:submit|cancel|corrections|stop|procedure-tariffs|performed))?|critical-results\/[^/]+\/(?:acknowledge|escalate))$/.test(segments.join("/"));
   }
   if (segments[0] === "supply") {
-    return /^supply\/(?:references|items(?:\/[^/]+)?|locations(?:\/[^/]+)?|batches(?:\/[^/]+(?:\/status)?)?|balances|movements|reconciliation|receipts|transfers|reservations(?:\/[^/]+\/release)?|counts(?:\/[^/]+\/approve)?)$/.test(segments.join("/"));
+    if (["transfers", "counts", "disposals"].includes(segments[1])) {
+      if (segments.length === 2) return true;
+      if (segments.length !== 4 || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(segments[2])) return false;
+      if (segments[1] === "transfers") return ["dispatch", "reject", "receive", "return"].includes(segments[3]);
+      return ["approve", "reject", "cancel", "history"].includes(segments[3]) ||
+        (segments[1] === "counts" && segments[3] === "submit");
+    }
+    if (segments[1] === "equipment-assets") return segments.length === 2;
+    if (segments[1] === "equipment") {
+      return segments.length === 2 || (segments.length === 4 &&
+        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(segments[2]) &&
+        ["history", "reassign", "damage", "plan", "reschedule", "start", "complete", "review"].includes(segments[3]));
+    }
+    if (segments[1] === "purchase-returns") {
+      return segments.length === 2 || (segments.length === 4 &&
+        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(segments[2]) &&
+        ["approve", "reject"].includes(segments[3]));
+    }
+    if (segments[1] === "budgets" || segments[1] === "reorder-rules") return segments.length === 2;
+    if (segments[1] === "requisitions") {
+      return segments.length === 2 || (segments.length === 4 &&
+        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(segments[2]) &&
+        ["quotes", "award", "decline", "order"].includes(segments[3]));
+    }
+    return /^supply\/(?:suppliers|purchase-orders(?:\/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\/(?:approve|cancel|receive))?|references|items(?:\/[^/]+)?|locations(?:\/[^/]+)?|batches(?:\/[^/]+(?:\/status)?)?|balances|movements|reconciliation|receipts|reservations(?:\/[^/]+\/release)?)$/.test(segments.join("/"));
   }
   if (segments[0] === "diagnostics") {
-    return /^diagnostics\/(?:references|worklist|profiles(?:\/[^/]+\/(?:submit|approve))?|cases(?:\/[^/]+(?:\/(?:context|label|cancel|specimens|resolve-mismatch|schedule|start|perform|study|viewer|results|communications|escalate))?)?|specimens\/[^/]+\/(?:label|receive|reject|recollect)|results\/[^/]+(?:\/(?:validate|release))?)$/.test(segments.join("/"));
+    return /^diagnostics\/(?:references|worklist|profiles(?:\/[^/]+\/(?:submit|approve))?|cases(?:\/[^/]+(?:\/(?:context|label|cancel|specimens|resolve-mismatch|equipment|schedule|start|perform|study|viewer|results|communications|escalate))?)?|specimens\/[^/]+\/(?:label|receive|reject|recollect)|results\/[^/]+(?:\/(?:validate|release))?)$/.test(segments.join("/"));
   }
   if (segments[0] === "revenue") {
     if(segments[1]==="billing")return /^revenue\/billing\/(?:capabilities|worklist|references|pending-procedures|invoice-patient-lookup|cashier-patient-lookup|cashier\/(?:shifts(?:\/[^/]+\/(?:close|approve-close|return-close|recount))?|payments)|pharmacy-returns(?:\/[^/]+\/invoices)?|invoice-sources\/[^/]+\/context|invoice-operations(?:\/[^/]+\/(?:issue|void))?|procedures\/[^/]+\/(?:tariffs|charge)|invoices(?:\/[^/]+(?:\/(?:context|issue|void|return-valuation))?)?|package-groups(?:\/[^/]+(?:\/(?:approve|reject))?)?|shifts(?:\/[^/]+(?:\/(?:close|approve-close|return-close|recount|history))?)?|payments(?:\/[^/]+(?:\/(?:dispatch|reconcile|cancel))?)?|deposits|deposit-applications|adjustments(?:\/[^/]+(?:\/(?:approve|reject))?)?|return-adjustments(?:\/[^/]+\/(?:approve|reject))?|draft-voids(?:\/[^/]+\/(?:approve|reject))?|refunds(?:\/[^/]+(?:\/(?:approve|reject|execute|dispatch|reconcile))?)?|receipts\/[^/]+|reconciliation)$/.test(segments.join("/"));
@@ -40,7 +77,7 @@ export function permittedPath(segments: string[]): boolean {
         segments[3] === "book-check" || /^(close|reopen)-(request|approve|return)$/.test(segments[3]);
     }
     if (segments[1] === "supplier-documents") {
-      return segments.length === 2 || (segments.length === 3 && ["receipts", "funds"].includes(segments[2])) ||
+      return segments.length === 2 || (segments.length === 3 && ["receipts", "funds", "returns"].includes(segments[2])) ||
         (segments.length === 4 && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(segments[2])
           && ["approve", "return"].includes(segments[3]));
     }
@@ -50,7 +87,7 @@ export function permittedPath(segments: string[]): boolean {
         (["submit", "approve", "return"].includes(segments[3]) ||
           (segments[1] === "inventory-valuations" && segments[3] === "history")));
     }
-    if (segments.length === 2 && ["trial-balance", "receivable-aging", "cash-flow", "supplier-aging"].includes(segments[1])) return true;
+    if (segments.length === 2 && ["trial-balance", "receivable-aging", "cash-flow", "supplier-aging", "procurement"].includes(segments[1])) return true;
     if (segments.length === 4 && ((segments[1] === "journals" && segments[3] === "post") ||
       (segments[1] === "reversal-proposals" && segments[3] === "execute"))) {
       return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(segments[2]);

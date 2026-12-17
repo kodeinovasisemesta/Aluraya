@@ -1,13 +1,14 @@
 openapi: 3.1.0
 info:
   title: Aluraya T08 Supply Inventory
-  version: 0.1.0
-  description: "Development increment: one Supply ledger for quantities in
-    explicit item base units. Admin session/MFA and facility permissions
-    required. This is not clinical acceptance, dispensing/PO/GL or external
-    delivery. Mutations are facility-serialized and commit
-    domain/history/receipts/audit/outbox together; all responses
-    private,no-store."
+  version: 0.2.0
+  description: >-
+    One facility-scoped Supply ledger for quantities in explicit base units.
+    Authenticated staff require supply.read and operation-specific permissions.
+    Mutations use CSRF protection, idempotency keys and facility-level locking.
+    See t18-planning, t18-procurement and t19-inventory-valuations for linked
+    purchasing and accounting operations.
+security: [{session: []}]
 servers:
   - url: /api/v1/supply
 paths:
@@ -266,6 +267,7 @@ paths:
       security:
         - session: []
       parameters:
+        - {name: status, in: query, schema: {type: string, enum: [all, released, quarantine, recalled]}}
         - name: limit
           in: query
           required: false
@@ -434,6 +436,9 @@ paths:
       security:
         - session: []
       parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: id, in: query, schema: {type: string, format: uuid}}
+        - {name: status, in: query, schema: {type: string, enum: [all, cutoff, pending, approved, rejected, cancelled]}}
         - name: limit
           in: query
           required: false
@@ -478,7 +483,8 @@ paths:
         "503": *a7
     post:
       operationId: post__counts
-      summary: Create counts
+      summary: Freeze expected balance, reservation and batch versions
+      description: Submit the physical quantity in a separate operation. See t18-stock-control.yaml for submission, decisions and disposal.
       security:
         - session: []
       parameters:
@@ -687,6 +693,8 @@ paths:
       security:
         - session: []
       parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: control, in: query, description: 'Positive balances only for recall or disposal. Disposal filter also shows drugs for referral to Pharmacy.', schema: {type: string, enum: [all, recall, disposal]}}
         - name: limit
           in: query
           required: false
@@ -891,45 +899,15 @@ paths:
             schema:
               $ref: "#/components/schemas/ReceiptInput"
   /transfers:
-    post:
-      operationId: post__transfers
-      summary: Record evidenced immediate physical transfer atomically
-      description: Distinct active locations and unreserved eligible stock required;
-        balanced outgoing/incoming legs commit with both balances/audit/outbox.
-      security:
-        - session: []
-      parameters:
-        - name: X-CSRF-Token
-          in: header
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Exact idempotent replay
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TransferResult"
-        "201":
-          description: Committed mutation; new result
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TransferResult"
-        "401": *a1
-        "403": *a2
-        "404": *a3
-        "409": *a4
-        "415": *a5
-        "422": *a6
-        "503": *a7
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TransferInput"
+    $ref: "./t18-transfers.yaml#/paths/~1transfers"
+  /transfers/{id}/dispatch:
+    $ref: "./t18-transfers.yaml#/paths/~1transfers~1{id}~1dispatch"
+  /transfers/{id}/reject:
+    $ref: "./t18-transfers.yaml#/paths/~1transfers~1{id}~1reject"
+  /transfers/{id}/receive:
+    $ref: "./t18-transfers.yaml#/paths/~1transfers~1{id}~1receive"
+  /transfers/{id}/return:
+    $ref: "./t18-transfers.yaml#/paths/~1transfers~1{id}~1return"
   "/reservations/{id}/release":
     post:
       operationId: post__reservations__id__release
@@ -976,53 +954,26 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/ReleaseInput"
-  "/counts/{id}/approve":
-    post:
-      operationId: post__counts__id__approve
-      summary: Approve stock count and apply exact adjustment
-      description: supply.review and reviewer different from maker. Current balance
-        version must equal count snapshot, counted>=active reserved, serial
-        bounds retained. A stale count needs a new count.
-      security:
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-        - name: X-CSRF-Token
-          in: header
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Exact idempotent replay
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CountResult"
-        "201":
-          description: Committed mutation; new result
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CountResult"
-        "401": *a1
-        "403": *a2
-        "404": *a3
-        "409": *a4
-        "415": *a5
-        "422": *a6
-        "503": *a7
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ApproveInput"
+  /counts/{id}/submit:
+    $ref: "./t18-stock-control.yaml#/paths/~1counts~1{id}~1submit"
+  /counts/{id}/approve:
+    $ref: "./t18-stock-control.yaml#/paths/~1counts~1{id}~1approve"
+  /counts/{id}/reject:
+    $ref: "./t18-stock-control.yaml#/paths/~1counts~1{id}~1reject"
+  /counts/{id}/cancel:
+    $ref: "./t18-stock-control.yaml#/paths/~1counts~1{id}~1cancel"
+  /counts/{id}/history:
+    $ref: "./t18-stock-control.yaml#/paths/~1counts~1{id}~1history"
+  /disposals:
+    $ref: "./t18-stock-control.yaml#/paths/~1disposals"
+  /disposals/{id}/approve:
+    $ref: "./t18-stock-control.yaml#/paths/~1disposals~1{id}~1approve"
+  /disposals/{id}/reject:
+    $ref: "./t18-stock-control.yaml#/paths/~1disposals~1{id}~1reject"
+  /disposals/{id}/cancel:
+    $ref: "./t18-stock-control.yaml#/paths/~1disposals~1{id}~1cancel"
+  /disposals/{id}/history:
+    $ref: "./t18-stock-control.yaml#/paths/~1disposals~1{id}~1history"
 components:
   securitySchemes:
     session:
@@ -1463,6 +1414,10 @@ components:
     BalanceView:
       type: object
       properties:
+        item_kind: {type: string, enum: [drug, consumable]}
+        serial_number: {type: string}
+        batch_version: {type: integer, minimum: 1}
+        asset_purchase: {type: boolean}
         id:
           type: string
           format: uuid
@@ -1676,59 +1631,9 @@ components:
         - balance
       additionalProperties: false
     TransferInput:
-      type: object
-      properties:
-        idempotency_key:
-          $ref: "#/components/schemas/IdempotencyKey"
-        batch_id:
-          type: string
-          format: uuid
-        from_location_id:
-          type: string
-          format: uuid
-        to_location_id:
-          type: string
-          format: uuid
-        base_quantity:
-          $ref: "#/components/schemas/Quantity"
-        source_key:
-          type: string
-        evidence_ref:
-          type: string
-          description: Referensi bukti lokal yang ditelaah petugas; bukan validasi
-            keaslian eksternal.
-          minLength: 3
-          maxLength: 500
-        reason:
-          type: string
-          description: Alasan 10–1000 karakter sesuai kejadian yang diverifikasi.
-          minLength: 10
-          maxLength: 1000
-      required:
-        - idempotency_key
-        - batch_id
-        - from_location_id
-        - to_location_id
-        - base_quantity
-        - source_key
-        - evidence_ref
-        - reason
-      additionalProperties: false
+      $ref: './t18-transfers.yaml#/components/schemas/TransferInput'
     TransferResult:
-      type: object
-      properties:
-        movements:
-          type: array
-          items:
-            $ref: "#/components/schemas/Movement"
-        balances:
-          type: array
-          items:
-            $ref: "#/components/schemas/Balance"
-      required:
-        - movements
-        - balances
-      additionalProperties: false
+      $ref: './t18-transfers.yaml#/components/schemas/TransferResult'
     Reservation:
       type: object
       properties:
@@ -1821,116 +1726,9 @@ components:
         - reason
       additionalProperties: false
     Count:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        facility_id:
-          type: string
-          format: uuid
-        batch_id:
-          type: string
-          format: uuid
-        location_id:
-          type: string
-          format: uuid
-        balance_version:
-          type: integer
-          minimum: 1
-        expected_quantity:
-          $ref: "#/components/schemas/Quantity"
-        counted_quantity:
-          $ref: "#/components/schemas/Quantity"
-        status:
-          type: string
-          enum:
-            - pending
-            - approved
-        version:
-          type: integer
-          minimum: 1
-        created_by:
-          type: string
-          format: uuid
-        approved_by:
-          anyOf:
-            - type: string
-              format: uuid
-            - type: "null"
-        created_at:
-          type: string
-          format: date-time
-        counted_at:
-          type: string
-          format: date-time
-        approved_at:
-          anyOf:
-            - type: string
-              format: date-time
-            - type: "null"
-        reason:
-          type: string
-        evidence_ref:
-          type: string
-      required:
-        - id
-        - facility_id
-        - batch_id
-        - location_id
-        - balance_version
-        - expected_quantity
-        - counted_quantity
-        - status
-        - version
-        - created_by
-        - approved_by
-        - created_at
-        - counted_at
-        - approved_at
-        - reason
-        - evidence_ref
-      additionalProperties: false
+      $ref: './t18-stock-control.yaml#/components/schemas/Count'
     CountInput:
-      type: object
-      properties:
-        idempotency_key:
-          $ref: "#/components/schemas/IdempotencyKey"
-        batch_id:
-          type: string
-          format: uuid
-        location_id:
-          type: string
-          format: uuid
-        balance_version:
-          type: integer
-          minimum: 1
-        counted_quantity:
-          $ref: "#/components/schemas/Quantity"
-        counted_at:
-          type: string
-          format: date-time
-        reason:
-          type: string
-          description: Alasan 10–1000 karakter sesuai kejadian yang diverifikasi.
-          minLength: 10
-          maxLength: 1000
-        evidence_ref:
-          type: string
-          description: Referensi bukti lokal yang ditelaah petugas; bukan validasi
-            keaslian eksternal.
-          minLength: 3
-          maxLength: 500
-      required:
-        - idempotency_key
-        - batch_id
-        - location_id
-        - balance_version
-        - counted_quantity
-        - counted_at
-        - reason
-        - evidence_ref
-      additionalProperties: false
+      $ref: './t18-stock-control.yaml#/components/schemas/Cutoff'
     ApproveInput:
       type: object
       properties:
@@ -2065,6 +1863,16 @@ components:
     BatchDetail:
       type: object
       properties:
+        impact:
+          type: object
+          properties:
+            on_hand: {type: string}
+            reserved: {type: string}
+            in_transit: {type: string}
+            issued: {type: string, description: Gross quantity of issues before returns.}
+            destroyed: {type: string}
+            active_reservations: {type: integer}
+            location_count: {type: integer}
         item:
           $ref: "#/components/schemas/Batch"
         history:

@@ -1,4 +1,5 @@
 "use client";
+import { assetSourceLabel } from "@/features/revenue/fixed-asset";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { JournalSourceLink } from "@/features/revenue/journal-source-link";
@@ -30,8 +31,9 @@ export function CashMappings({onOpenAR, onDirty, onBusy}: {
           <Button size="sm" variant="outline" disabled={command.busy || self} onClick={() => action(selected, "return")}>Kembalikan</Button>
         </>}{canWrite && ["active", "retired"].includes(selected.status) && <Button size="sm" variant="outline" disabled={command.busy} onClick={() => action(selected, "revisions")}>Buat draft revisi mapping</Button>}<Button size="sm" variant="ghost" disabled={command.busy} onClick={() => setSelected(null)}>Tutup mapping</Button></HStack></Panel>}</>; }
 function settlementLabel(row: Settlement) {
-  if (row.kind === "asset_opening") return "Saldo awal aset tetap";
-  if (row.kind === "asset_depreciation") return "Penyusutan aset tetap";
+  if (row.kind === "payroll_accrual") return "Beban dan utang gaji";
+  if (row.kind === "payroll_payment") return "Pembayaran gaji";
+  if (row.kind === "asset_opening" || row.kind === "asset_depreciation") return assetSourceLabel(row.kind, row.lines);
   if (Object.hasOwn(supplierKinds, row.kind)) return supplierKinds[row.kind as keyof typeof supplierKinds];
   if (row.kind === "provider_fee") return "Biaya provider · Grup bank";
   if (row.kind === "bank_receipt") return "Penerimaan transfer bank penjamin";
@@ -41,7 +43,7 @@ function settlementLabel(row: Settlement) {
       receipt: "Penerimaan persediaan",
       issue: row.mapping_snapshot.offset_dimension === "cogs" ? "HPP penyerahan farmasi" : "Beban pemakaian unit",
       return: row.mapping_snapshot.offset_dimension === "cogs" ? "Retur penyerahan farmasi" : "Retur pemakaian unit",
-      adjustment: "Selisih stok opname",
+      adjustment: row.mapping_snapshot.source_domain === "supply.purchase_return" ? "Retur pembelian" : "Selisih stok opname",
       destruction: "Beban pemusnahan stok",
     };
     return labels[String(row.mapping_snapshot.movement_kind)] ?? "Valuasi persediaan";
@@ -50,10 +52,20 @@ function settlementLabel(row: Settlement) {
 }
 
 function settlementOrigin(row: Settlement) {
+  if (row.kind === "payroll_accrual" || row.kind === "payroll_payment") {
+    const { run_id, accounting_date, statement_id } = row.mapping_snapshot;
+    return <>
+      <Datum label="Dokumen penggajian" value={shortID(row.source_id)} />
+      {typeof accounting_date === "string" && <Datum label="Tanggal akuntansi" value={accounting_date} />}
+      {typeof statement_id === "string" && <Datum label="Mutasi keluar bank" value={shortID(statement_id)} />}
+      {typeof run_id === "string" && <Button asChild variant="outline" size="sm"><Link href={"/revenue/accounting?tab=payroll&run=" + encodeURIComponent(run_id)}>Buka penggajian</Link></Button>}
+    </>;
+  }
   if (row.kind === "asset_opening" || row.kind === "asset_depreciation") {
     const doc = row.mapping_snapshot;
     return <>
       <Datum label="Dokumen aset" value={row.source_id} />
+      {typeof doc.receipt_id === "string" && <Datum label="ID penerimaan PO" value={doc.receipt_id} />}
       {typeof doc.code === "string" && <Datum label="Kode aset" value={doc.code} />}
       {typeof doc.accounting_date === "string" && <Datum label="Tanggal akuntansi" value={doc.accounting_date} />}
       {row.kind === "asset_depreciation" && typeof doc.installment === "number" &&
@@ -73,6 +85,7 @@ function settlementOrigin(row: Settlement) {
         <Datum label="Nilai semula"><Money value={String(snapshot.previous_amount)} /></Datum>
         <Datum label="Nilai setelah koreksi"><Money value={String(snapshot.corrected_amount)} /></Datum>
       </>}
+      {typeof snapshot.return_id === "string" && <Datum label="Retur pembelian" value={snapshot.return_id} />}
       {typeof snapshot.invoice_id === "string" && <Datum label="Faktur pemasok" value={snapshot.invoice_id} />}
       {typeof snapshot.cash_account_id === "string" && <Datum label="Kas atau rekening" value={snapshot.cash_account_id} />}
       {typeof snapshot.statement_id === "string" && <Datum label="Mutasi keluar bank" value={snapshot.statement_id} />}

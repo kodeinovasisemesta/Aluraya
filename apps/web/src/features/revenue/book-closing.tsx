@@ -19,6 +19,8 @@ const checks = [
   ["unposted", "Jurnal belum dibukukan"],
   ["pending_reversals", "Usulan pembalikan"],
   ["pending_suppliers", "Dokumen pemasok"],
+  ["pending_payroll", "Penggajian belum selesai"],
+  ["pending_purchase_receipts", "Penerimaan PO atau retur yang belum selesai"],
   ["pending_assets", "Dokumen aset"],
   ["depreciation_due", "Aset perlu disusutkan"],
 ] as const;

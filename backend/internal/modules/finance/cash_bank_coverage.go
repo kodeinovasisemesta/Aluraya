@@ -10,14 +10,15 @@ import (
 	"gorm.io/gorm"
 )
 
-// Include supplier payments alongside receipts/refunds for this historical COA.
+// Include supplier and payroll payments alongside receipts/refunds for this historical COA.
 // Matching a COA does not establish the physical cash box or bank account.
 const cashBankCoverageCTE = `WITH candidates AS (
  SELECT si.id AS settlement_id, si.kind, si.source_id, si.payment_id, si.invoice_id,
         si.amount, si.occurred_at,
-        COALESCE(rb.account_id,tr.account_id,fb.account_id,sd.cash_account_id) AS binding_account_id,
+        COALESCE(rb.account_id,tr.account_id,fb.account_id,sd.cash_account_id,pd.cash_account_id) AS binding_account_id,
         p.kind AS payment_kind,
-        CASE WHEN si.kind='supplier_payment' THEN finance.supplier_payment_source_valid(si.facility_id,si.id,sd.cash_account_id)
+        CASE WHEN si.kind='payroll_payment' THEN finance.payroll_payment_source_valid(si.facility_id,si.id,pd.cash_account_id)
+             WHEN si.kind='supplier_payment' THEN finance.supplier_payment_source_valid(si.facility_id,si.id,sd.cash_account_id)
              WHEN cb.kind='cash' AND si.kind IN ('cash_receipt','deposit_receipt') THEN finance.cash_bank_receipt_source_valid(si.facility_id,si.id,ca.code)
              WHEN cb.kind='cash' AND si.kind IN ('refund','deposit_refund') THEN finance.cash_bank_refund_source_valid(si.facility_id,si.id,ca.code)
              WHEN cb.kind='bank' AND si.kind='bank_receipt' THEN finance.bank_transfer_source_valid(si.facility_id,si.id,ca.code)
@@ -29,11 +30,13 @@ const cashBankCoverageCTE = `WITH candidates AS (
  FROM finance.cash_bank_accounts cb
  JOIN finance.accounts ca ON ca.id=cb.coa_account_id AND ca.facility_id=cb.facility_id
  JOIN finance.settlement_intents si ON si.facility_id=cb.facility_id AND (
-    (si.kind='supplier_payment' AND si.mapping_snapshot->>'credit_account_id'=ca.id::text
+    (si.kind IN ('supplier_payment','payroll_payment') AND si.mapping_snapshot->>'credit_account_id'=ca.id::text
        AND si.mapping_snapshot->>'credit_dimension'=cb.kind)
     OR (cb.kind='cash' AND si.method='cash' AND si.mapping_snapshot->'cash'->>'cash_account'=ca.code)
     OR (cb.kind='bank' AND si.method IN ('digital','bank_transfer') AND si.mapping_snapshot->'cash'->>'bank_account'=ca.code)
  )
+ LEFT JOIN finance.payroll_documents pd ON si.kind='payroll_payment' AND pd.kind=si.kind
+    AND pd.facility_id=si.facility_id AND pd.id=si.source_id
  LEFT JOIN finance.supplier_documents sd ON si.kind='supplier_payment' AND sd.kind=si.kind
     AND sd.facility_id=si.facility_id AND sd.id=si.source_id
  LEFT JOIN revenue.billing_payments p ON p.id=si.payment_id AND p.facility_id=si.facility_id
@@ -47,7 +50,7 @@ const cashBankCoverageCTE = `WITH candidates AS (
  WHERE cb.id=? AND cb.facility_id=?
 ), classified AS (
  SELECT *,
- CASE WHEN kind NOT IN ('bank_receipt','cash_receipt','digital_receipt','deposit_receipt','refund','deposit_refund','supplier_payment') THEN 'unsupported'
+ CASE WHEN kind NOT IN ('bank_receipt','cash_receipt','digital_receipt','deposit_receipt','refund','deposit_refund','supplier_payment','payroll_payment') THEN 'unsupported'
       WHEN source_valid IS NOT TRUE THEN 'source_inconsistent'
       WHEN binding_account_id IS NULL THEN 'unlinked'
       WHEN binding_account_id=?::uuid THEN 'linked_this'
@@ -67,6 +70,8 @@ const linkedPositionSQL = `, attributed AS (
   count(*) FILTER (WHERE journal_status IS NULL OR journal_status NOT IN ('posted','reversed')) AS waiting,
   coalesce(sum(amount) FILTER (WHERE journal_status='posted' AND kind IN ('bank_receipt','digital_receipt','cash_receipt','deposit_receipt')),0) AS receipts,
   coalesce(sum(amount) FILTER (WHERE journal_status='posted' AND kind IN ('refund','deposit_refund')),0) AS refunds,
+  coalesce(sum(amount) FILTER (WHERE kind='payroll_payment'),0.0000) AS approved_payroll_payments,
+  coalesce(sum(amount) FILTER (WHERE kind='payroll_payment' AND journal_status='posted'),0.0000) AS applied_payroll_payments,
   coalesce(sum(amount) FILTER (WHERE kind='supplier_payment'),0.0000) AS approved_supplier_payments,
   coalesce(sum(amount) FILTER (WHERE kind='supplier_payment' AND journal_status='posted'),0.0000) AS applied_supplier_payments
  FROM attributed
@@ -90,7 +95,8 @@ const linkedPositionSQL = `, attributed AS (
  FROM finance.bank_statement_groups g WHERE g.facility_id=? AND g.account_id=? AND g.status='approved' AND g.fee_amount>0
 )
 SELECT posted, reversed, waiting, receipts::text AS receipts, refunds::text AS refunds,
- opening::text AS opening, (opening + receipts - refunds - applied_fees - applied_supplier_payments)::text AS linked_balance,
+ opening::text AS opening, (opening + receipts - refunds - applied_fees - applied_supplier_payments - applied_payroll_payments)::text AS linked_balance,
+ approved_payroll_payments::text AS approved_payroll_payments, applied_payroll_payments::text AS applied_payroll_payments,
  approved_supplier_payments::text AS approved_supplier_payments, applied_supplier_payments::text AS applied_supplier_payments,
  (SELECT count(*) FROM classified WHERE status='linked_this' AND cutoff_relation='before') AS before_cutoff,
  (SELECT count(*) FROM classified WHERE cutoff_relation='at_or_after' AND status='unlinked') AS unlinked,
@@ -98,6 +104,8 @@ SELECT posted, reversed, waiting, receipts::text AS receipts, refunds::text AS r
 FROM amounts CROSS JOIN fees CROSS JOIN openings`
 
 type linkedCashPosition struct {
+	ApprovedPayrollPayments  string `json:"approved_payroll_payments"`
+	AppliedPayrollPayments   string `json:"applied_payroll_payments"`
 	Opening                  string `json:"opening"`
 	Receipts                 string `json:"receipts"`
 	Refunds                  string `json:"refunds"`

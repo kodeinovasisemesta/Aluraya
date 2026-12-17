@@ -19,7 +19,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, access identityapi.Access) 
 	for _, kind := range []string{"profiles", "worklist", "cases", "references"} {
 		mux.Handle("GET /api/v1/diagnostics/"+kind, access.Require("scope.read")(diagGate("read", s.listHTTP(kind))))
 	}
-	for _, suffix := range []string{"", "/context", "/label", "/viewer"} {
+	for _, suffix := range []string{"", "/context", "/label", "/viewer", "/equipment"} {
 		mux.Handle("GET /api/v1/diagnostics/cases/{id}"+suffix, access.Require("scope.read")(diagGate("read", s.caseHTTP(suffix))))
 	}
 	mux.Handle("GET /api/v1/diagnostics/specimens/{id}/label", access.Require("scope.read")(diagGate("read", s.specimenLabelHTTP())))
@@ -450,6 +450,14 @@ func (s *Service) caseHTTP(suffix string) http.HandlerFunc {
 					return e
 				}
 				label = humanLabel(label, "Pasien: "+patient.Canonical.Name, "MRN: "+patient.Canonical.MRN+" | MRN asal: "+patient.Original.MRN, "Pemeriksaan: "+o.Kind+" / "+o.Code, "Identitas label: snapshot penerimaan order; cocokkan dengan konteks terkini sebelum tindakan.")
+			} else if suffix == "/equipment" {
+				if c.Kind != "radiology" || !canKind(p, "write", "radiology") {
+					return forbidden("Pilihan alat hanya tersedia untuk penjadwalan radiologi.")
+				}
+				value, e = s.equipmentOptions(tx, c, r)
+				if e != nil {
+					return e
+				}
 			} else if suffix == "/viewer" {
 				if s.ports.AuthorizeViewer == nil {
 					return forbidden("Otorisasi viewer belum tersedia.")
@@ -484,6 +492,15 @@ func (s *Service) caseHTTP(suffix string) http.HandlerFunc {
 				}
 				var studyValue any
 				if studyErr == nil {
+					if c.Status == "accepted" {
+						if e = study.readiness(tx); e != nil {
+							return e
+						}
+					} else if study.EquipmentID != nil {
+						if e = study.describeEquipment(tx); e != nil {
+							return e
+						}
+					}
 					studyValue = study
 				}
 				value = map[string]any{"item": c, "specimens": specimens, "results": results, "history": history, "communications": communications, "study": studyValue}
