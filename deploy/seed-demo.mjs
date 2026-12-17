@@ -20,17 +20,18 @@
 //   ALURAYA_ORIGIN   (bawaan = ALURAYA_URL)            header Origin yang dipercaya server
 //   ADMIN_EMAIL      (bawaan admin@aluraya.local)
 //   REVIEWER_EMAIL   (bawaan reviewer@aluraya.local)   dibuat sebagai admin kedua bila belum ada
-//   DEMO_PASSWORD    (bawaan demoaluraya1234)          sandi untuk reviewer & akun demo baru
+//   DEMO_PASSWORD    (bila kosong, dibuat acak dan ditampilkan sekali di akhir)  sandi untuk reviewer & akun demo baru
 // Catatan: login dibatasi 10x per akun / 15 menit; skrip ini hanya login 2 kali.
 
 import { randomUUID } from "node:crypto";
+import { resolveDemoPassword } from "./demo-password.mjs";
 
 const BASE = (process.env.ALURAYA_URL ?? "http://localhost:3100").replace(/\/$/, "");
 const ORIGIN = process.env.ALURAYA_ORIGIN ?? BASE;
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "admin@aluraya.local";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const REVIEWER_EMAIL = process.env.REVIEWER_EMAIL ?? "reviewer@aluraya.local";
-const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? "demoaluraya1234";
+const { password: DEMO_PASSWORD, generated: DEMO_PASSWORD_GENERATED } = resolveDemoPassword();
 if (!ADMIN_PASSWORD) {
   console.error("Set ADMIN_PASSWORD untuk akun admin (mis. ADMIN_PASSWORD=... node deploy/seed-demo.mjs).");
   process.exit(1);
@@ -182,7 +183,12 @@ async function main() {
 
   // Reviewer (admin kedua) untuk persetujuan maker–checker.
   let users = await api(admin, "GET", "admin/users").then(v => v.users ?? []);
-  if (!users.some(u => u.email === REVIEWER_EMAIL)) {
+  const reviewerExists = users.some(u => u.email === REVIEWER_EMAIL);
+  if (reviewerExists && DEMO_PASSWORD_GENERATED && !process.env.REVIEWER_PASSWORD) {
+    console.error(`Akun ${REVIEWER_EMAIL} sudah ada. Isi REVIEWER_PASSWORD (atau DEMO_PASSWORD) dengan sandinya, karena sandi demo tidak lagi memakai nilai bawaan.`);
+    process.exit(1);
+  }
+  if (!reviewerExists) {
     await api(admin, "POST", "admin/users", { email: REVIEWER_EMAIL, name: "DEMO Reviewer Lokal", role: "admin", password: DEMO_PASSWORD, facility_id: facility, unit_id: admin.user.unit_id });
     log(`+ akun reviewer ${REVIEWER_EMAIL}`);
   }
@@ -276,6 +282,7 @@ async function main() {
   }
 
   log("Selesai. Daftar akun demo: akun-demo-lokal.txt. Data ini sintetis dan bukan tarif/katalog resmi RS.");
+  if (DEMO_PASSWORD_GENERATED) log(`Sandi akun demo yang baru dibuat (simpan sekarang, tidak ditampilkan lagi): ${DEMO_PASSWORD}`);
 }
 
 main().catch(error => { console.error(`Seed gagal: ${error.message}`); process.exit(1); });
