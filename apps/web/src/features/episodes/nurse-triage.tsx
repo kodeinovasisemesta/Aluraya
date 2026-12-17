@@ -52,7 +52,7 @@ export function NurseTriageForm({ detail, context, done, cancel }: { detail: Epi
       <Select name="protocol_document_id" label="Protokol triase efektif" value={protocolID} onChange={value => { setProtocolID(value); setLevel(""); }} options={protocols.map(row => ({ value: row.id, label: row.title }))} />
       <Select name="level_code" label="Tingkat menurut protokol RS" value={level} onChange={setLevel} disabled={!protocol} options={protocol?.levels.map(row => ({ value: row.code, label: row.label })) ?? []} />
       {!templates.loading && !protocols.length && <Notice>Belum ada protokol triase terbit yang dapat dibaca. Hubungi komite medik/superadmin.</Notice>}
-      <TriageChecklist onChange={setChecklist} arrivedAt={detail.item.registered_at} targetMinutes={chosen?.max_wait_minutes ?? null} levelLabel={chosen?.label} />
+      <TriageChecklist onChange={setChecklist} arrivedAt={detail.item.registered_at} targetMinutes={chosen?.max_wait_minutes ?? null} levelLabel={chosen?.label} danger={protocol?.danger ?? null} dangerError={protocol?.dangerError ?? ""} protocolChosen={!!protocol} />
       <Evidence />
       <Confirmation>Saya perawat/bidan yang bertugas di IGD, telah mencocokkan identitas pasien dan menilai sesuai protokol RS. Catatan final tidak dapat diubah, hanya ditambah addendum.</Confirmation>
       <FormButtons busy={command.busy} label={note ? "Lanjutkan penyimpanan triase" : "Simpan & tautkan triase"} cancel={cancel} disabled={!protocolID || !level} />

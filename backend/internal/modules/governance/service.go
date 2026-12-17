@@ -86,7 +86,24 @@ var errConflict = errors.New("version or state conflict")
 var errSelfReview = errors.New("reviewer must be different")
 var errInvalid = errors.New("invalid input")
 
-func validDocument(d Document) bool {
+func validDocument(d Document) bool { return checkDocument(d) == nil }
+
+// checkDocument returns errTriageThresholds for a triage protocol whose danger
+// thresholds are malformed, so the reviewer sees a specific reason.
+func checkDocument(d Document) error {
+	if !validDocumentShape(d) {
+		return errInvalid
+	}
+	if d.Type == "clinical_template" && d.ContentType == "application/json" {
+		if _, ok, e := ParseScreeningInstrument(d.Body); ok {
+			return e
+		}
+		return validateTriageProtocolBody(d.Body)
+	}
+	return nil
+}
+
+func validDocumentShape(d Document) bool {
 	if d.Type != "clinical_template" && d.Type != "configuration" && d.Type != "sop" {
 		return false
 	}
@@ -149,6 +166,11 @@ func (s *Service) transition(r *http.Request, p identityapi.Principal, id, actio
 			return errConflict
 		}
 		updates := map[string]any{"version": d.Version + 1, "updated_at": s.now()}
+		if action == "submit" || action == "approve" || action == "publish" {
+			if e = checkDocument(d); errors.Is(e, errTriageThresholds) || errors.Is(e, ErrScreeningInstrument) {
+				return e
+			}
+		}
 		switch action {
 		case "submit":
 			if d.Status != "draft" {

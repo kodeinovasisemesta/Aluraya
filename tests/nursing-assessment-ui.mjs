@@ -38,7 +38,8 @@ try {
   await page.goto(fixture.origin + "/care/encounters/" + fixture.sample_encounter_id);
   await page.getByRole("button", { name: "Buat asesmen awal" }).click();
   const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Simpan draft asesmen" }) });
-  await form.locator('[name="complaint"]').fill("Synthetic UI assessment complaint");
+  await page.getByTestId("complaint-options").getByRole("button", { name: "Demam" }).click();
+  await page.locator('[name="complaint_note_input"]').fill("Synthetic UI assessment complaint");
   await form.locator('[name="systolic"]').fill("120");
   await form.locator('[name="temperature"]').fill("36.5");
   await form.locator('[name="allergy_status"]').selectOption("present");
@@ -54,6 +55,8 @@ try {
   assert.equal(saved.status(), 201);
   const note = (await saved.json()).item;
   assert.equal(note.assessment.allergy.status, "present");
+  assert.deepEqual(note.assessment.complaint_options, ["Demam"]);
+  assert.equal(note.assessment.complaint, "Demam. Catatan: Synthetic UI assessment complaint");
   assert.equal(note.assessment.vitals.find(row => row.code === "temperature").unit, "°C");
   const card = page.locator(`[data-record-id="${note.id}"]`);
   await card.getByText("Synthetic UI assessment complaint").first().waitFor();

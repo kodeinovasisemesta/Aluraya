@@ -18,7 +18,7 @@ Daftar memakai pagination dan sumber API. Pemilih referensi memuat paling banyak
 ## Persiapan
 
 1. Siapkan MPI serta kandidat pasien; unit/ruang/bed dan kelas layanan aktif pada Master; dokter aktif dengan penugasan, credential dan privilege yang berlaku pada unit/tindakan tujuan.
-2. Publikasikan protokol triase RS melalui Governance sebagai `clinical_template` yang berlaku. Body JSON harus berisi `purpose: "emergency_triage"` dan daftar `levels` dengan `code` serta `label`. Daftar tingkat berasal dari dokumen tersebut, tanpa tingkat atau algoritme bawaan aplikasi.
+2. Publikasikan protokol triase RS melalui Governance sebagai `clinical_template` yang berlaku. Body JSON harus berisi `purpose: "emergency_triage"` dan daftar `levels` dengan `code` serta `label`. Daftar tingkat berasal dari dokumen tersebut, tanpa tingkat atau algoritme bawaan aplikasi. Ambang penanda tanda bahaya bersifat opsional pada objek `danger_thresholds` di protokol yang sama; lihat [panduan ambang triase](../PANDUAN-AMBANG-TRIASE.md).
 3. Untuk biaya kamar, siapkan tarif kamar yang cocok dengan kode ruang, kelas dan waktu pelayanan serta kebijakan satuan yang disetujui pemeriksa independen. Penjamin dan kontrak opsional harus dipilih sebagai pasangan yang sah.
 4. Cocokkan zona waktu seluruh kejadian. Form menampilkan WIB dan mengirim waktu UTC. Waktu awal adalah bantuan isian; petugas tetap mencocokkannya dengan kejadian sebenarnya.
 

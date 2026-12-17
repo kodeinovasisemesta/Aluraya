@@ -1,3 +1,4 @@
+import type { DangerThresholds } from "./triage-rules";
 import type { IdentitySnapshot, Patient } from "@/features/billing/types";
 import type { ClinicalContext, ClinicalDocument } from "@/features/emr/types";
 
@@ -20,7 +21,7 @@ export type EpisodeCoverage = {
   guarantor_name?: string; contract_name?: string; service_class_name?: string;
 };
 export type EpisodeDetail = { coverage?: EpisodeCoverage; linked_inpatient?: InpatientHandoff | null; can_open_emergency_parent?: boolean; item: Episode; patient: IdentitySnapshot; encounter: ClinicalContext["encounter"]; history: EpisodeHistory[]; clinical_references: ClinicalReceipt[] };
-export type TriageProtocol = { id: string; title: string; content_hash: string; levels: { code: string; label: string; max_wait_minutes?: number | null }[] };
+export type TriageProtocol = { id: string; title: string; content_hash: string; levels: { code: string; label: string; max_wait_minutes?: number | null }[]; danger: DangerThresholds | null; dangerError: string };
 export type AcuteDocument = ClinicalDocument & { content: ClinicalDocument["content"] & { triage?: { protocol_document_id: string; protocol_hash: string; level_code: string; source: string }; outcome?: { code: string; event_at: string; destination_ref?: string } } };
 export type PatientSelection = Patient;
 export const patientContext = (detail: EpisodeDetail) => ({ patient_id: detail.patient.canonical.id, patient_version: detail.patient.canonical.version, identity_confirmed: true, version: detail.item.version });

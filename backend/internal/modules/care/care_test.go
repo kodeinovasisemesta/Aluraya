@@ -199,6 +199,22 @@ func TestCarePostgresIntegration(t *testing.T) {
 			t.Fatal("owner failure persisted note")
 		}
 	})
+	t.Run("emergency_structured_assessment_is_separate_from_triage", func(t *testing.T) {
+		assessment := func() *NursingAssessment {
+			return &NursingAssessment{ComplaintOptions: []string{"Nyeri dada"}, Vitals: []AssessmentVital{}, Allergy: AssessmentAllergy{Status: "unknown", Source: "Synthetic family"}}
+		}
+		d, _, e := svc.CreateNote(ctx, nurse, enc, NoteInput{Action: action(0), Kind: "assessment", Title: "Synthetic emergency assessment", Text: "Synthetic emergency assessment", EventAt: now, Assessment: assessment()})
+		must(e)
+		var v struct{ Item Note }
+		must(json.Unmarshal(d, &v))
+		if v.Item.Assessment == nil || v.Item.Assessment.Complaint != "Nyeri dada" || v.Item.Triage != nil {
+			t.Fatalf("emergency assessment not stored as its own note: %+v", v.Item.Assessment)
+		}
+		combined := NoteInput{Action: action(0), Kind: "assessment", Title: "Synthetic combined", Text: "Synthetic combined", EventAt: now, Assessment: assessment(), Triage: &NurseTriage{}}
+		if _, _, e := svc.CreateNote(ctx, nurse, enc, combined); e == nil {
+			t.Fatal("triage and assessment accepted in one note")
+		}
+	})
 	t.Run("late_and_future_events_are_explicit_and_finalization_author_only", func(t *testing.T) {
 		if _, _, e := svc.CreateNote(ctx, nurse, enc, NoteInput{Action: action(0), Kind: "care_note", Title: "Synthetic late", Text: "Synthetic late source", EventAt: now.Add(-90 * time.Minute)}); e == nil {
 			t.Fatal("late event lost provenance")

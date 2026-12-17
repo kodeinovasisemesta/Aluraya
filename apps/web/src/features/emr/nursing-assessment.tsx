@@ -5,12 +5,15 @@ import { Box, Button, Grid, HStack, Text } from "@chakra-ui/react";
 import { Notice } from "@/components/platform/shell";
 import { apiRequest } from "@/lib/api/client";
 import { Datum, errorMessage, Panel, Status, timeLabel } from "./shared";
+import type { AssessmentScreening } from "@/features/care/types";
+import { screeningDomains } from "@/features/care/screening-rules";
 
 type Assessment = {
   complaint: string;
   vitals: { code: string; value: string; unit: string; occurred_at: string }[];
   allergy: { status: "present" | "denied" | "unknown"; allergen: string; reaction: string; source: string };
   recorded_by_name?: string;
+  screenings?: AssessmentScreening[];
 };
 type AssessmentNote = {
   id: string; kind: string; title: string; text: string; status: string; event_at: string;
@@ -50,7 +53,7 @@ export function NursingAssessmentSummary({ encounterID }: { encounterID: string 
 
   return <Panel title="Asesmen awal perawat">
     <HStack justify="space-between" align="start" gap="4" flexWrap="wrap" mb="4">
-      <Text fontSize="12px" color="fg.muted">Keluhan, tanda vital dan riwayat alergi yang dicatat pada kunjungan ini.</Text>
+      <Text fontSize="12px" color="fg.muted">Keluhan, tanda vital, riwayat alergi dan hasil skrining yang dicatat pada kunjungan ini.</Text>
       <Button size="xs" variant="outline" onClick={() => setRevision(value => value + 1)}>Muat ulang asesmen</Button>
     </HStack>
     {!current && <Text fontSize="12px" role="status">Memuat asesmen…</Text>}
@@ -82,6 +85,12 @@ export function NursingAssessmentSummary({ encounterID }: { encounterID: string 
               value={`${vital.value} ${vital.unit} · ${timeLabel(vital.occurred_at)}`} />)}
           </Grid>
         </Box>}
+        {assessment.screenings?.map(screening => screening.result && <Box key={screening.instrument_document_id} mt="4" p="3" borderWidth="1px" borderRadius="md" data-testid="screening-result">
+          <Text fontWeight="600" fontSize="sm">{screeningDomains[screening.result.domain] ?? screening.result.domain} · {screening.instrument_title}</Text>
+          <Text fontSize="13px" mt="1">Skor {screening.result.total} · <b>{screening.result.band_label}</b>{screening.result.follow_up ? ` · Tindak lanjut: ${screening.result.follow_up}` : ""}</Text>
+          <Text fontSize="12px" color="fg.muted" mt="1">{screening.result.answers.map(answer => `${answer.item_label}: ${answer.option_label} (${answer.score})`).join("; ")}</Text>
+          <Text fontSize="11px" color="fg.muted" mt="1">Acuan: {screening.result.source}</Text>
+        </Box>)}
         {note.text && <Box mt="4"><Datum label="Catatan tambahan" value={note.text} /></Box>}
         {current?.addenda?.filter(item => item.note_id === note.id)
           .sort((a, b) => a.created_at.localeCompare(b.created_at))

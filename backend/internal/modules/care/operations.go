@@ -62,14 +62,20 @@ func (s *Service) CreateNote(ctx context.Context, p identityapi.Principal, encou
 		default:
 			return nil, invalid("Jenis catatan Care tidak sah.")
 		}
+		if in.Assessment != nil && in.Triage != nil {
+			return nil, invalid("Triase dan asesmen awal dicatat sebagai catatan terpisah.")
+		}
 		if in.Assessment != nil {
-			if in.Kind != "assessment" || c.Encounter.EncounterKind != "outpatient" {
-				return nil, invalid("Asesmen terstruktur ini tersedia untuk rawat jalan.")
+			if in.Kind != "assessment" || !structuredAssessmentAllowed(c.Encounter.EncounterKind) {
+				return nil, invalid("Asesmen awal terstruktur tersedia untuk rawat jalan, IGD dan rawat inap.")
 			}
 			if c.Profession != "nurse" && c.Profession != "midwife" {
 				return nil, forbidden("Asesmen terstruktur memerlukan penugasan perawat atau bidan.")
 			}
 			if e := validateAssessment(in.Assessment, c.Encounter.RegisteredAt, s.now()); e != nil {
+				return nil, e
+			}
+			if e := s.validateScreenings(ctx, tx, p.FacilityID, c.Encounter.EncounterKind, in.Assessment); e != nil {
 				return nil, e
 			}
 			for _, vital := range in.Assessment.Vitals {

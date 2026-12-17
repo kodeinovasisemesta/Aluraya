@@ -69,6 +69,10 @@ func resultError(w http.ResponseWriter, err error) {
 		fail(w, 409, "VERSION_CONFLICT", "Versi atau status berubah. Muat ulang data.")
 	case errors.Is(err, errSelfReview):
 		fail(w, 403, "SEPARATE_REVIEWER_REQUIRED", "Review harus dilakukan petugas berbeda dari pembuat.")
+	case errors.Is(err, errTriageThresholds):
+		fail(w, 422, "INVALID_TRIAGE_THRESHOLDS", "Ambang tanda bahaya pada protokol triase belum sesuai format. Periksa sumber, kelompok usia, tanda vital (min/maks) dan angka bulat GCS, nyeri serta target waktu tanggap.")
+	case errors.Is(err, ErrScreeningInstrument):
+		fail(w, 422, "INVALID_SCREENING_INSTRUMENT", "Instrumen skrining belum sesuai format. Periksa domain, sumber, tempat pakai (outpatient, emergency, inpatient), butir dan pilihan berskor bulat, serta kategori skor yang berurutan tanpa celah dan menutup seluruh rentang skor.")
 	case errors.Is(err, errInvalid):
 		fail(w, 422, "INVALID_INPUT", "Data atau waktu efektif belum memenuhi syarat.")
 	default:
@@ -144,8 +148,8 @@ func (s *Service) createDocument(w http.ResponseWriter, r *http.Request) {
 	if d.ContentType == "" {
 		d.ContentType = "text/plain"
 	}
-	if !validDocument(d) {
-		resultError(w, errInvalid)
+	if e := checkDocument(d); e != nil {
+		resultError(w, e)
 		return
 	}
 	var err error
@@ -212,8 +216,8 @@ func (s *Service) patchDocument(w http.ResponseWriter, r *http.Request) {
 		if input.EffectiveAt != nil {
 			d.EffectiveAt = input.EffectiveAt.UTC()
 		}
-		if !validDocument(d) {
-			return errInvalid
+		if e = checkDocument(d); e != nil {
+			return e
 		}
 		d.Version++
 		d.LastEditedBy = p.ID
@@ -306,8 +310,8 @@ func (s *Service) revise(w http.ResponseWriter, r *http.Request) {
 		if input.Body != nil {
 			d.Body = *input.Body
 		}
-		if !validDocument(d) {
-			return errInvalid
+		if e = checkDocument(d); e != nil {
+			return e
 		}
 		if e = tx.Create(&d).Error; e != nil {
 			return e
