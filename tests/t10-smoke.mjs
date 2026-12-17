@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ensureMappingAccounts } from "./finance-coa-fixture.mjs";
 // T10: real browser-origin Next proxy -> Go -> fresh PostgreSQL database.
 // All users, organization and clinical references are synthetic. No credentials
 // are logged, no existing database is reset/deleted, and no external API is used.
@@ -278,6 +279,7 @@ try {
   assert.equal((await call("GET","revenue/charges",maker)).items.length,0);
   pass("preparation reserves stock; independent controlled-drug verification and missing-Finance rollback prevent partial handover effects");
   let mapping=await item("POST","finance/mappings",maker,{code:"SYN_PH_ACCOUNT",name:"Synthetic Pharmacy Accounting",patient_ar_account:"SYN_PATIENT_AR",payer_ar_account:"SYN_PAYER_AR",unbilled_revenue_account:"SYN_UNBILLED"},201);
+  await ensureMappingAccounts({ item, call, maker, checker }, mapping);
   mapping=await item("POST","finance/mappings/"+mapping.id+"/submit",maker,{version:mapping.version});await item("POST","finance/mappings/"+mapping.id+"/approve",checker,{version:mapping.version});
   const commit=await commitBody(c.id,prep.id);
   await call("POST",prefix+"preparations/"+prep.id+"/commit",maker,{...commit,idempotency_key:key(),pharmacist_staff_id:makerPharmacist.staff.id},403);
@@ -299,6 +301,7 @@ try {
   const issued=await item("POST",billing+"invoices/"+draft.id+"/issue",maker,financial({version:draft.version}),201);
   assert.equal(issued.status,"issued");assert.equal(issued.patient_amount,firstCharge.net_amount);
   let cash=await item("POST","finance/cash-mappings",maker,{code:"SYN_PH_CASH",name:"Synthetic Pharmacy Cash Accounts",cash_account:"SYN_CASH",bank_account:"SYN_BANK",deposit_liability_account:"SYN_DEPOSIT",discount_account:"SYN_DISCOUNT"},201);
+  await ensureMappingAccounts({ item, call, maker, checker }, cash);
   cash=await item("POST","finance/cash-mappings/"+cash.id+"/submit",maker,{version:cash.version});
   await item("POST","finance/cash-mappings/"+cash.id+"/approve",checker,{version:cash.version});
   const shift=await item("POST",billing+"shifts",maker,{idempotency_key:key(),opening_cash:"0",reason,evidence_ref:evidence},201);

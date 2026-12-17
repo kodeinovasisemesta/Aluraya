@@ -6,6 +6,7 @@ import { Box, Button, Field, Grid, Input, Text } from "@chakra-ui/react";
 import { Check, KeyRound, ShieldCheck } from "lucide-react";
 import { Notice, PageIntro, useSession } from "@/components/platform/shell";
 import { apiRequest } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/types";
 import { roleHome, roleLabel } from "@/lib/role-navigation";
 
 export function SecurityPanel() {
@@ -15,6 +16,19 @@ export function SecurityPanel() {
   const [codes, setCodes] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  async function signInWithVerification() {
+    setError(""); setBusy(true);
+    try {
+      await apiRequest("auth/logout", { method: "POST", body: "{}" }, session.csrf_token);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401)) {
+        setError("Sesi belum berhasil diakhiri. Periksa koneksi dan coba lagi.");
+        setBusy(false);
+        return;
+      }
+    }
+    window.location.replace("/login?verify=1");
+  }
   async function begin() {
     setError(""); setBusy(true);
     try { setSetup(await apiRequest("auth/mfa/setup", { method: "POST", body: "{}" }, session.csrf_token)); }
@@ -29,12 +43,19 @@ export function SecurityPanel() {
     finally { setBusy(false); }
   }
   return <>
-    <PageIntro eyebrow="PLATFORM / KEAMANAN" title="Lindungi akses personal Anda." description="Autentikasi dua langkah menambahkan kode dari aplikasi autentikator pada proses masuk. Petugas yang diwajibkan harus menyelesaikannya sebelum membuka ruang kerja." />
+    <PageIntro eyebrow="PLATFORM / KEAMANAN" title="Lindungi akses personal Anda." description={session.local_demo_password_only
+      ? "Anda masuk dengan email dan kata sandi untuk demo lokal. Sejumlah tindakan Finance tetap memerlukan verifikasi dua langkah."
+      : "Autentikasi dua langkah menambahkan kode dari aplikasi autentikator pada proses masuk. Petugas yang diwajibkan harus menyelesaikannya sebelum membuka ruang kerja."} />
     {error && <Notice error>{error}</Notice>}
     <Grid templateColumns={{ base: "1fr", lg: "1.5fr 1fr" }} gap="6">
       <Box p="7" borderRadius="xl" border="1px solid #D7DFE5" bg="white">
         <ShieldCheck size={25} color="#0A87BA" /><Text as="h2" fontSize="17px" fontWeight="600" mt="5" mb="3">Autentikasi dua langkah</Text>
-        {codes.length > 0 ? <>
+        {session.local_demo_password_only ? <>
+          <Text fontSize="sm" mb="4">{session.user.mfa_enabled
+            ? "Autentikator masih terhubung ke akun ini. Anda dapat masuk kembali dengan kode untuk memverifikasi sesi."
+            : "Untuk menautkan autentikator, masuk kembali dengan verifikasi dan buka Keamanan akun."}</Text>
+          <Button colorPalette="brand" onClick={signInWithVerification} loading={busy}>Keluar dan masuk dengan verifikasi</Button>
+        </> : codes.length > 0 ? <>
           <Notice>Simpan kode pemulihan ini sekarang. Setiap kode hanya dapat digunakan satu kali dan tidak akan ditampilkan kembali.</Notice>
           <Box as="pre" whiteSpace="pre-wrap" p="5" bg="#EFF3F5" borderRadius="lg" fontSize="13px" lineHeight="2">{codes.join("\n")}</Box>
           <Button mt="5" colorPalette="brand" onClick={() => { setCodes([]); router.replace(roleHome(session.user.role)); router.refresh(); }}><Check size={15} />Saya sudah menyimpan kode</Button>

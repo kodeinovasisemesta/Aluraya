@@ -177,6 +177,82 @@ func TestRevenueMastersPricingIntegration(t *testing.T) {
 	if price["net_amount"] != "231.0000" || price["payer_amount"] != "100.0000" || price["patient_amount"] != "131.0000" || price["unrounded_net_amount"] != "231.2500" {
 		t.Fatalf("exact per-quote split wrong: %+v", price)
 	}
+	t.Run("outpatient procedure pricing preview", func(t *testing.T) {
+		ctx := context.Background()
+		tx := db.Begin()
+		defer tx.Rollback()
+		in := revenueapi.ProcedureCharge{
+			OrderID: id(), SourceID: id(), PatientID: id(), ServiceCode: "SYNTHETIC_SERVICE", Quantity: "2.5000",
+			OccurredAt: clock, TariffID: tariffID, ContractID: &contractID, GuarantorID: &payerID, ServiceClassID: &classID,
+		}
+		preview, err := s.PreviewProcedureTariff(ctx, tx, facility, in)
+		if err != nil || preview == nil || len(preview.Token) != 64 || preview.TariffID != tariffID || preview.UnitPrice != "100.5000" ||
+			preview.NetAmount != "231.0000" || preview.PatientAmount != "131.0000" || preview.PayerAmount != "100.0000" {
+			t.Fatalf("wrong procedure split: %+v, %v", preview, err)
+		}
+		for _, change := range []func(*revenueapi.ProcedureCharge){
+			func(v *revenueapi.ProcedureCharge) { v.ServiceClassID = &foreignClass },
+			func(v *revenueapi.ProcedureCharge) { v.GuarantorID = &foreign },
+			func(v *revenueapi.ProcedureCharge) { v.ContractID = nil },
+			func(v *revenueapi.ProcedureCharge) { v.OccurredAt = clock.AddDate(0, 0, -3) },
+		} {
+			altered := in
+			change(&altered)
+			if result, err := s.PreviewProcedureTariff(ctx, tx, facility, altered); err != nil || result != nil {
+				t.Fatalf("unexpected cross-context preview: %+v, %v", result, err)
+			}
+		}
+		reject := func(v revenueapi.ProcedureCharge) {
+			t.Helper()
+			_, err := s.CaptureProcedure(ctx, tx, facility, v, admin, id())
+			if problem, ok := err.(*chargeProblem); !ok || problem.Status != 409 {
+				t.Fatalf("expected monetary conflict before capture, got %v", err)
+			}
+		}
+		in.AutoTariffToken = &preview.Token
+		altered := in
+		altered.OccurredAt = clock.Add(-time.Second)
+		reject(altered)
+		altered = in
+		altered.OrderID = id()
+		reject(altered)
+		// A general rate becomes available after the contract-only preview.
+		if err = tx.Exec(`INSERT INTO revenue.tariffs(id,facility_id,lineage_id,revision,code,name,currency,service_kind,service_code,price,service_snapshot,effective_from,status,created_by,updated_by,submitted_by,reviewed_by,reviewed_at)
+              VALUES(?,?,?,1,'SYN_GENERAL','General','IDR','procedure','SYNTHETIC_SERVICE',125,'{}',?,'active',?,?,?,?,now())`, id(), facility, id(), start, admin, admin, admin, reviewer).Error; err != nil {
+			t.Fatal(err)
+		}
+		reject(in)
+		var count int64
+		if err = tx.Model(&Quote{}).Where("facility_id=?", facility).Count(&count).Error; err != nil || count != 1 {
+			t.Fatalf("preview or rejected capture created quotes: %d %v", count, err)
+		}
+	})
+	t.Run("supporting service tariffs include effective WIB date", func(t *testing.T) {
+		tx := db.Begin()
+		defer tx.Rollback()
+		at := time.Date(2026, 12, 16, 17, 0, 0, 0, time.UTC)
+		for kind, list := range map[string]func(context.Context, *gorm.DB, string, time.Time, int, int) ([]json.RawMessage, error){
+			"examination": s.ListDiagnosticTariffs,
+			"drug":        s.ListDispensingTariffs,
+		} {
+			if err := tx.Exec(`INSERT INTO revenue.tariffs(id,facility_id,lineage_id,revision,code,name,currency,service_kind,service_code,price,service_snapshot,effective_from,status,created_by,updated_by,submitted_by,reviewed_by,reviewed_at)
+                  VALUES(?,?,?,1,?,'General','IDR',?,'SYNTHETIC_SERVICE',125,'{}','2026-12-17','active',?,?,?,?,now())`, id(), facility, id(), "SYN_"+kind, kind, admin, admin, admin, reviewer).Error; err != nil {
+				t.Fatal(err)
+			}
+			items, err := list(context.Background(), tx, facility, at.Add(-time.Second), 100, 0)
+			if err != nil || len(items) != 0 {
+				t.Fatalf("early %s tariff %v", kind, err)
+			}
+			items, err = list(context.Background(), tx, facility, at, 100, 0)
+			var row struct {
+				PricedOn string `json:"priced_on"`
+				Kind     string `json:"service_kind"`
+			}
+			if err != nil || len(items) != 1 || json.Unmarshal(items[0], &row) != nil || row.Kind != kind || row.PricedOn != "2026-12-17" {
+				t.Fatalf("wrong %s day: %+v, %v", kind, row, err)
+			}
+		}
+	})
 	competing := map[string]any{}
 	for k, v := range tariffBody {
 		competing[k] = v

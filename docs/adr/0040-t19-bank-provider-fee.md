@@ -1,8 +1,8 @@
 # ADR-0040: Biaya provider pada pencocokan bank gabungan
 
-Status: fondasi development; belum ada posting, saldo atau verifikasi langsung bank.
+Keputusan awal ini diperluas pada migrasi 95. Persetujuan grup kini menyiapkan sumber biaya. Pembukuan, pembalikan dan pengaruhnya pada saldo tertaut dijelaskan dalam [panduan Cash & Bank](../PANDUAN-CASH-BANK.md). Verifikasi langsung dengan bank belum tersedia.
 
-## Keputusan
+## Keputusan awal
 
 Untuk grup penerimaan digital pada bukti mutasi bank masuk, Finance dapat mencatat biaya provider secara eksplisit dengan nominal, akun COA beban bersaldo normal debit, dan referensi bukti. Total sumber bruto dikurangi biaya harus sama persis dengan nominal bukti mutasi. Biaya tidak disimpulkan otomatis dari selisih; grup refund belum mendukung biaya. Grup tanpa biaya tetap mengikuti aturan sebelumnya.
 

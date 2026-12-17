@@ -1,12 +1,14 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Box, chakra, CloseButton, Drawer, Flex, HStack, IconButton, Portal, Text, VStack } from "@chakra-ui/react";
 import { Activity, ArrowLeft, BedDouble, CircleAlert, Info, BookOpen, Boxes, Building2, CalendarDays, ChevronDown, ChevronRight, Eye, EyeOff, Menu, PanelLeftClose, PanelLeftOpen, Plus, ClipboardList, ContactRound, FileCheck2, FileLock2, Fingerprint, FlaskConical, HeartPulse, Landmark, LayoutDashboard, LogOut, Pill, ReceiptText, ScanLine, Search, ShieldCheck, Siren, UserCheck, UsersRound, Wallet, Workflow } from "lucide-react";
 import { ApiError, type Session } from "@/lib/api/types";
 import { apiRequest } from "@/lib/api/client";
+import { TaskProvider } from "@/features/platform/task-feed";
+import { TaskBell } from "@/features/platform/task-panel";
 import { isBillingRole, isFinanceRole, roleLabel } from "@/lib/role-navigation";
 import { PrivacyProvider, usePrivacy } from "./privacy";
 
@@ -24,7 +26,7 @@ type NavSection = { key: string; title: string; items: NavItem[] };
 // server tetap memeriksa setiap akses.
 const sections: NavSection[] = [
   { key: "pelayanan", title: "Pelayanan pasien", items: [
-    { href: "/workspace", label: "Ringkasan", icon: LayoutDashboard, keywords: "beranda dashboard home" },
+    { href: "/workspace", label: "Ringkasan", icon: LayoutDashboard, keywords: "beranda dashboard home tugas notifikasi antarunit" },
     { href: "/patients", label: "Data pasien (MPI)", icon: ContactRound, permission: "mpi.read", keywords: "identitas rm mrn cari pasien" },
     { href: "/frontdesk", label: "Pendaftaran & antrean", icon: CalendarDays, permission: "frontdesk.read", keywords: "loket rawat jalan booking jadwal" },
     { href: "/acute", label: "IGD & rawat inap", icon: Siren, permission: "episodes.read", keywords: "gawat darurat triase admisi" },
@@ -66,10 +68,18 @@ const sections: NavSection[] = [
   ] },
 ];
 
+// Use the same initial markup on the server and during hydration. Local time
+// and persisted navigation preferences can be displayed after hydration.
+const hydrationSubscription = () => () => {};
+export function useHydrated() {
+  return useSyncExternalStore(hydrationSubscription, () => true, () => false);
+}
+
 function NavClock() {
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => { const first = setTimeout(() => setNow(new Date()), 0); const t = setInterval(() => setNow(new Date()), 30000); return () => { clearTimeout(first); clearInterval(t); }; }, []);
-  if (!now) return null;
+  const hydrated = useHydrated();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
+  if (!hydrated) return null;
   const date = now.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long" });
   const time = now.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" });
   return <Box textAlign="right" display={{ base: "none", xl: "block" }}><Text fontSize="15px" fontWeight="650" lineHeight="1.1" style={{ fontVariantNumeric: "tabular-nums" }}>{time} <Text as="span" fontSize="11px" color="fg.muted" fontWeight="500">WIB</Text></Text><Text fontSize="11px" color="fg.muted">{date}</Text></Box>;
@@ -93,7 +103,7 @@ function QuickMenu({ items, onGo }: { items: (NavItem & { section: string })[]; 
         onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setIndex(i => Math.min(i + 1, results.length - 1)); } else if (event.key === "ArrowUp") { event.preventDefault(); setIndex(i => Math.max(i - 1, 0)); } else if (event.key === "Enter" && results[index]) { event.preventDefault(); go(results[index].href); } else if (event.key === "Escape") { setOpen(false); input.current?.blur(); } }} />
       <Box as="kbd" display={{ base: "none", md: "inline-flex" }} fontSize="11px" fontFamily="inherit" color="fg.muted" bg="white" border="1px solid" borderColor="border.line" borderRadius="md" px="1.5" py="0.5">Ctrl K</Box>
     </HStack>
-    {open && <Box position="absolute" top="48px" left="0" right="0" bg="white" border="1px solid" borderColor="border.line" borderRadius="lg" boxShadow="0 12px 32px rgba(15,37,55,.14)" zIndex="30" py="1.5" maxH="380px" overflowY="auto">
+    {open && <Box position="absolute" top="48px" left={{ base: "-44px", md: "0" }} right="0" w={{ base: "min(340px, calc(100vw - 24px))", md: "auto" }} bg="white" border="1px solid" borderColor="border.line" borderRadius="lg" boxShadow="0 12px 32px rgba(15,37,55,.14)" zIndex="30" py="1.5" maxH="380px" overflowY="auto">
       {results.length === 0 && <Text px="4" py="3" fontSize="13px" color="fg.muted">Menu tidak ditemukan. Coba kata lain, misalnya &quot;resep&quot; atau &quot;antrean&quot;.</Text>}
       {results.map((item, i) => { const Icon = item.icon; return <chakra.button key={item.href} type="button" w="100%" display="flex" alignItems="center" gap="3" px="4" py="2.5" textAlign="left" bg={i === index ? "brand.50" : "transparent"} color={i === index ? "brand.700" : "fg"} onMouseEnter={() => setIndex(i)} onMouseDown={(event: React.MouseEvent) => { event.preventDefault(); go(item.href); }}><Icon size={17} strokeWidth={1.8} /><Box><Text fontSize="14px" fontWeight="550">{item.label}</Text><Text fontSize="11px" color="fg.muted">{item.section}</Text></Box></chakra.button>; })}
     </Box>}
@@ -103,6 +113,7 @@ function QuickMenu({ items, onGo }: { items: (NavItem & { section: string })[]; 
 export function navigationFor(session: Session) {
   const allowed = (item: NavItem) => {
     if (session.mfa_setup_required) return item.href === "/security";
+    if (item.href === "/workspace") return true;
     if (isFinanceRole(session.user.role) && !["/revenue/accounting", "/revenue/cash-bank", "/security"].includes(item.href)) return false;
     if (isBillingRole(session.user.role) && !["/billing", "/security"].includes(item.href)) return false;
     return !item.permission || [item.permission].flat().some(code => session.permissions.includes(code));
@@ -157,12 +168,21 @@ export function Shell({ session, children }: { session: Session; children: React
   const router = useRouter(), query = useSearchParams();
   const visibleSections = navigationFor(session);
   const navigation = visibleSections.flatMap(section => section.items.map(item => ({ ...item, section: section.title })));
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({}), [mini, setMini] = useState(false), [drawer, setDrawer] = useState(false);
-  useEffect(() => {
-    let saved: Record<string, boolean> | null = null, savedMini = false;
-    try { const raw = window.localStorage.getItem("aluraya.nav.collapsed"); if (raw) saved = JSON.parse(raw); savedMini = window.localStorage.getItem("aluraya.nav.mini") === "1"; } catch { /* preferensi tampilan opsional */ }
-    queueMicrotask(() => { if (saved) setCollapsed(saved); if (savedMini) setMini(true); });
-  }, []);
+  const hydrated = useHydrated();
+  const [preferences, setCollapsed] = useState<Record<string, boolean>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const saved = window.localStorage.getItem("aluraya.nav.collapsed");
+      return saved ? JSON.parse(saved) ?? {} : {};
+    } catch { return {}; }
+  });
+  const collapsed = hydrated ? preferences : {};
+  const [miniPreference, setMini] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try { return window.localStorage.getItem("aluraya.nav.mini") === "1"; } catch { return false; }
+  });
+  const mini = hydrated && miniPreference;
+  const [drawer, setDrawer] = useState(false);
   function toggleSection(key: string) { setCollapsed(current => { const next = { ...current, [key]: !current[key] }; try { window.localStorage.setItem("aluraya.nav.collapsed", JSON.stringify(next)); } catch { /* abaikan */ } return next; }); }
   function toggleMini() { setMini(current => { const next = !current; try { window.localStorage.setItem("aluraya.nav.mini", next ? "1" : "0"); } catch { /* abaikan */ } return next; }); }
   function activeLink(href: string) {
@@ -188,7 +208,7 @@ export function Shell({ session, children }: { session: Session; children: React
   }
   const width = mini ? "76px" : "264px";
   const navProps = { sections: visibleSections, collapsed, toggleSection, activeLink };
-  return <SessionContext.Provider value={session}><PrivacyProvider>
+  return <SessionContext.Provider value={session}><PrivacyProvider><TaskProvider session={session}>
     <Flex minH="100vh" align="stretch">
       <Flex as="aside" direction="column" w={width} bg="sidebar.bg" position="fixed" inset="0 auto 0 0" zIndex="20" display={{ base: "none", lg: "flex" }} transition="width .2s ease">
         <Brand mini={mini} />
@@ -213,9 +233,10 @@ export function Shell({ session, children }: { session: Session; children: React
             <PrivacyToggle />
             <HStack display={{ base: "none", md: "flex" }} gap="1.5" px="2.5" py="1" bg="#FEF3E2" borderRadius="full"><Box w="6px" h="6px" bg="#B45309" borderRadius="full" /><Text fontSize="11px" fontWeight="650" color="#B45309">Development</Text></HStack>
             <NavClock />
+            <TaskBell />
             <HStack gap="2.5" pl={{ base: "1", md: "4" }} borderLeft={{ md: "1px solid" }} borderColor={{ md: "border.line" }}>
               <Box w="36px" h="36px" borderRadius="full" bg="brand.50" color="brand.700" display="flex" alignItems="center" justifyContent="center" fontSize="14px" fontWeight="700" flexShrink="0" aria-hidden>{userInitial(session)}</Box>
-              <Box display={{ base: "none", sm: "block" }} maxW="180px"><Text fontSize="13px" fontWeight="650" truncate>{userName(session)}</Text><Text fontSize="11px" color="fg.muted" truncate>{userRole(session)}</Text></Box>
+              <Box display={{ base: "none", sm: "block" }} maxW={{ base: "27vw", lg: "180px" }}><Text fontSize="13px" fontWeight="650" truncate>{userName(session)}</Text><Text fontSize="11px" color="fg.muted" truncate>{userRole(session)}</Text></Box>
             </HStack>
           </HStack>
         </Flex>
@@ -224,7 +245,7 @@ export function Shell({ session, children }: { session: Session; children: React
         <Box as="main" p={{ base: "4", md: "6", xl: "8" }} maxW="1600px" mx="auto">{children}</Box>
       </Box>
     </Flex>
-  </PrivacyProvider></SessionContext.Provider>;
+  </TaskProvider></PrivacyProvider></SessionContext.Provider>;
 }
 
 function PrivacyToggle() {

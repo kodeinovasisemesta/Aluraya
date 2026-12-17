@@ -311,17 +311,26 @@ func IsChargeBillingBound(ctx context.Context, tx *gorm.DB, facility, id string)
 	e := tx.WithContext(ctx).Model(&BillingBinding{}).Where("facility_id=? AND charge_id=? AND active", facility, id).Count(&n).Error
 	return n > 0, e
 }
+
+type billingMovements struct{ PatientCredit, PayerCredit, PatientPaid, PayerPaid amount.Decimal }
+
 func (s *BillingService) balance(ctx context.Context, tx *gorm.DB, invoice BillingInvoice) (BillingBalance, error) {
 	var result BillingBalance
-	var a struct{ PatientCredit, PayerCredit, PatientPaid, PayerPaid amount.Decimal }
+	var a billingMovements
 	e := tx.WithContext(ctx).Raw(`SELECT
- COALESCE((SELECT sum(patient_amount) FROM revenue.billing_adjustments WHERE facility_id=? AND invoice_id=? AND status='approved' AND kind IN('credit','discount')),0)::numeric(20,4) AS patient_credit,
- COALESCE((SELECT sum(payer_amount) FROM revenue.billing_adjustments WHERE facility_id=? AND invoice_id=? AND status='approved' AND kind IN('credit','discount')),0)::numeric(20,4) AS payer_credit,
- (COALESCE((SELECT sum(amount) FROM revenue.billing_allocations WHERE facility_id=? AND invoice_id=? AND party='patient'),0)-COALESCE((SELECT sum(amount) FROM revenue.billing_refunds WHERE facility_id=? AND invoice_id=? AND party='patient' AND status='confirmed'),0))::numeric(20,4) AS patient_paid,
- (COALESCE((SELECT sum(amount) FROM revenue.billing_allocations WHERE facility_id=? AND invoice_id=? AND party='payer'),0)-COALESCE((SELECT sum(amount) FROM revenue.billing_refunds WHERE facility_id=? AND invoice_id=? AND party='payer' AND status='confirmed'),0))::numeric(20,4) AS payer_paid`, invoice.FacilityID, invoice.ID, invoice.FacilityID, invoice.ID, invoice.FacilityID, invoice.ID, invoice.FacilityID, invoice.ID, invoice.FacilityID, invoice.ID, invoice.FacilityID, invoice.ID).Scan(&a).Error
+ coalesce(sum(patient_credit),0)::numeric(20,4) AS patient_credit,
+ coalesce(sum(payer_credit),0)::numeric(20,4) AS payer_credit,
+ coalesce(sum(patient_paid),0)::numeric(20,4) AS patient_paid,
+ coalesce(sum(payer_paid),0)::numeric(20,4) AS payer_paid
+ FROM (`+billingBalanceMovements+`) m WHERE facility_id=? AND invoice_id=?`, invoice.FacilityID, invoice.ID).Scan(&a).Error
 	if e != nil {
 		return result, e
 	}
+	return balanceFromMovements(invoice, a)
+}
+
+func balanceFromMovements(invoice BillingInvoice, a billingMovements) (BillingBalance, error) {
+	var result BillingBalance
 	result.PatientCredit = a.PatientCredit
 	result.PayerCredit = a.PayerCredit
 	result.PatientPaid = a.PatientPaid

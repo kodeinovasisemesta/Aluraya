@@ -19,6 +19,10 @@ import (
 const cookieName = "aluraya_session"
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/auth/login-policy", func(w http.ResponseWriter, r *http.Request) {
+		private(w)
+		respond(w, http.StatusOK, map[string]bool{"local_demo_password_only": s.cfg.Environment == "development" && s.cfg.LocalDemoPasswordOnly})
+	})
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
 	mux.Handle("GET /api/v1/auth/me", s.wrap("", true, http.HandlerFunc(s.handleMe)))
 	mux.Handle("POST /api/v1/auth/logout", s.wrap("", true, http.HandlerFunc(s.handleLogout)))
@@ -60,7 +64,11 @@ func (s *Service) wrap(permission string, allowMFASetup bool, next http.Handler)
 			}
 			return
 		}
-		if !allowMFASetup && s.requiresMFA(p.Role) && !p.MFAAuthenticated {
+		if p.localDemoPasswordOnly && strings.HasPrefix(r.URL.Path, "/api/v1/auth/mfa/") {
+			failure(w, r, 403, "MFA_REQUIRED", "Masuk dengan verifikasi untuk mengatur autentikator.")
+			return
+		}
+		if !allowMFASetup && s.requiresPrincipalMFA(p) && !p.MFAAuthenticated {
 			failure(w, r, 403, "MFA_REQUIRED", "Aktifkan autentikasi dua faktor terlebih dahulu.")
 			return
 		}
@@ -141,7 +149,11 @@ func (s *Service) mePayload(p Principal) map[string]any {
 	if code == "" {
 		code = p.Role
 	}
-	return map[string]any{"user": userView{p.ID, p.Email, p.Name, code, p.FacilityID, p.UnitID, true, p.MFAEnabled, p.RoleName, nil}, "permissions": perms, "csrf_token": s.csrf(p.token), "mfa_setup_required": s.requiresMFA(p.Role) && !p.MFAAuthenticated}
+	payload := map[string]any{"user": userView{p.ID, p.Email, p.Name, code, p.FacilityID, p.UnitID, true, p.MFAEnabled, p.RoleName, nil}, "permissions": perms, "csrf_token": s.csrf(p.token), "mfa_setup_required": s.requiresPrincipalMFA(p) && !p.MFAAuthenticated}
+	if p.localDemoPasswordOnly {
+		payload["local_demo_password_only"] = true
+	}
+	return payload
 }
 func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	private(w)
@@ -154,6 +166,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Password     string `json:"password"`
 		MFACode      string `json:"mfa_code"`
 		RecoveryCode string `json:"recovery_code"`
+		VerifyMFA    bool   `json:"verify_mfa"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -166,7 +179,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		ip = r.RemoteAddr
 	}
-	u, sess, token, err := s.login(r.Context(), body.Email, body.Password, body.MFACode, body.RecoveryCode, ip, httpserver.RequestID(r.Context()))
+	u, sess, token, err := s.login(r.Context(), body.Email, body.Password, body.MFACode, body.RecoveryCode, ip, httpserver.RequestID(r.Context()), body.VerifyMFA)
 	if err != nil {
 		switch {
 		case errors.Is(err, errRateLimit):

@@ -46,7 +46,7 @@ Tanggal: 1 Desember 2026. Lingkup: fondasi engineering ADT pada domain Frontdesk
 ## SOP-13.6 — Kebijakan dan charge kamar
 
 1. Buat kebijakan bernama dengan mode `per_hour_ceiling` atau `elapsed_24h_ceiling`. Submit lalu minta reviewer berbeda dari pembuat/submitter. Kebijakan approved immutable; jangan menganggap mode contoh sebagai kebijakan tarif RS yang telah disahkan.
-2. Pilih allocation occupied yang sudah ditutup, kebijakan approved serta tarif owner yang sesuai room/class sumber. Quantity dihitung dari durasi occupied saja dengan ceiling jam atau24jam secara exact; ia bukan kalender tanggal, malam inap atau hold reservasi.
+2. Pastikan cara bayar telah lengkap pada ringkasan episode. Penjamin dan kontrak berasal dari episode. Pilih allocation occupied yang sudah ditutup, kebijakan approved serta tarif owner yang sesuai room/class sumber. Quantity dihitung dari durasi occupied saja dengan ceiling jam atau24jam secara exact; ia bukan kalender tanggal, malam inap atau hold reservasi.
 3. Harga memakai as-of awal occupied, dengan bukti actual exited sebagai fakta segmen selesai. Transfer menghasilkan segmen terpisah dan mempertahankan room/class awal tiap segmen. Perlakuan tariff cutover/cap/split perlu diterima Finance RS.
 4. Capture berjalan melalui Revenue/Finance dalam transaksi pemanggil. Satu closed stay hanya dapat menghasilkan satu binding source kamar; retry tidak menambah charge/intent. Missing mapping atau owner error membatalkan seluruh efek charge baru.
 5. Charge kamar terpisah dari physical exit. Sumber biaya yang belum dapat direkonsiliasi tetap pending untuk review finansial; jangan membuka ulang stay atau menahan pencatatan pasien keluar demi menyembunyikan selisih.

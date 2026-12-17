@@ -10,6 +10,7 @@ import { CashBankRefunds } from "./cash-bank-refunds";
 import { CashBankActivity } from "./cash-bank-activity";
 import { CashBankCutoff } from "./cash-bank-cutoff";
 import { CashBankCoverage } from "./cash-bank-coverage";
+import { PayerRemittance } from "./payer-remittance";
 import { BankStatementLines } from "./bank-statement-lines";
 import { BankReconciliationWorklist } from "./bank-reconciliation-worklist";
 import { Datum, dayLabel, errorMessage, FinanceGate, Money, Pagination, Panel, RevenueNav, shortID, timeLabel } from "./shared";
@@ -28,6 +29,8 @@ function CashBank() {
   const [search, setSearch] = useState(""), [query, setQuery] = useState(""), [status, setStatus] = useState("");
   const [selectedID, setSelectedID] = useState(""), [revision, setRevision] = useState(0), [receiptReset, setReceiptReset] = useState(0), [refundReset, setRefundReset] = useState(0), [activityRevision, setActivityRevision] = useState(0), [cutoffReset, setCutoffReset] = useState(0), [statementReset, setStatementReset] = useState(0);
   const [mode, setMode] = useState<Mode | null>(null), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false), [receiptDirty, setReceiptDirty] = useState(false), [receiptBusy, setReceiptBusy] = useState(false), [refundDirty, setRefundDirty] = useState(false), [refundBusy, setRefundBusy] = useState(false), [cutoffDirty, setCutoffDirty] = useState(false), [cutoffBusy, setCutoffBusy] = useState(false), [statementDirty, setStatementDirty] = useState(false), [statementBusy, setStatementBusy] = useState(false);
+  const [transferDirty, setTransferDirty] = useState(false), [transferBusy, setTransferBusy] = useState(false), [transferReset, setTransferReset] = useState(0);
+  const [transferRevision, setTransferRevision] = useState(0);
   const [error, setError] = useState(""), [message, setMessage] = useState("");
   const [kind, setKind] = useState<"cash" | "bank">("cash"), [coaID, setCoaID] = useState(""), [coaQuery, setCoaQuery] = useState(""), [coaSearch, setCoaSearch] = useState("");
   const inFlight = useRef(false), pending = useRef<{ signature: string; key: string } | null>(null);
@@ -40,23 +43,24 @@ function CashBank() {
   const row = detail.data?.item;
   const selfReview = row && [row.created_by, row.last_edited_by, row.submitted_by].includes(session.user.id);
   useEffect(() => {
-    if (!dirty && !busy && !receiptDirty && !receiptBusy && !refundDirty && !refundBusy && !cutoffDirty && !cutoffBusy && !statementDirty && !statementBusy) return;
+    if (!dirty && !busy && !receiptDirty && !receiptBusy && !refundDirty && !refundBusy && !cutoffDirty && !cutoffBusy && !statementDirty && !statementBusy && !transferDirty && !transferBusy) return;
     const unload = (event: BeforeUnloadEvent) => event.preventDefault();
     const click = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest("a") : null;
       if (!link || link.target === "_blank" || link.hasAttribute("download") || link.href === location.href) return;
-      if (busy || receiptBusy || refundBusy || cutoffBusy || statementBusy || ((dirty || receiptDirty || refundDirty || cutoffDirty || statementDirty) && !window.confirm("Ada isian Cash & Bank yang belum disimpan. Tinggalkan halaman?"))) { event.preventDefault(); event.stopPropagation(); }
+      if (busy || receiptBusy || refundBusy || cutoffBusy || statementBusy || transferBusy || ((dirty || receiptDirty || refundDirty || cutoffDirty || statementDirty || transferDirty) && !window.confirm("Ada isian Cash & Bank yang belum disimpan. Tinggalkan halaman?"))) { event.preventDefault(); event.stopPropagation(); }
     };
     window.addEventListener("beforeunload", unload); document.addEventListener("click", click, true);
     return () => { window.removeEventListener("beforeunload", unload); document.removeEventListener("click", click, true); };
-  }, [dirty, busy, receiptDirty, receiptBusy, refundDirty, refundBusy, cutoffDirty, cutoffBusy, statementDirty, statementBusy]);
+  }, [dirty, busy, receiptDirty, receiptBusy, refundDirty, refundBusy, cutoffDirty, cutoffBusy, statementDirty, statementBusy, transferDirty, transferBusy]);
   function discard() {
-    if (busy || receiptBusy || refundBusy || cutoffBusy || statementBusy || inFlight.current) return false;
-    if ((dirty || receiptDirty || refundDirty || cutoffDirty || statementDirty) && !window.confirm("Ada isian yang belum disimpan. Abaikan perubahan ini?")) return false;
+    if (busy || receiptBusy || refundBusy || cutoffBusy || statementBusy || transferBusy || inFlight.current) return false;
+    if ((dirty || receiptDirty || refundDirty || cutoffDirty || statementDirty || transferDirty) && !window.confirm("Ada isian yang belum disimpan. Abaikan perubahan ini?")) return false;
     if (receiptDirty) { setReceiptDirty(false); setReceiptReset(v => v + 1); }
     if (refundDirty) { setRefundDirty(false); setRefundReset(v => v + 1); }
     if (cutoffDirty) { setCutoffDirty(false); setCutoffReset(v => v + 1); }
+    if (transferDirty) { setTransferDirty(false); setTransferReset(v => v + 1); }
     if (statementDirty) { setStatementDirty(false); setStatementReset(v => v + 1); }
     setDirty(false); setMode(null); setError(""); return true;
   }
@@ -112,7 +116,9 @@ function CashBank() {
     <Panel title="Riwayat"><Text fontSize="sm" color="fg.muted" mb="3">Perubahan dan keputusan tetap tersimpan.</Text>{history.error && <Notice error>{history.error}</Notice>}{history.loading ? <Text role="status">Memuat riwayat…</Text> : history.items.map(item => <Box key={item.id} borderTopWidth="1px" py="3"><Text fontSize="sm">v{item.version} · {actionLabels[item.action] ?? item.action} · {timeLabel(item.created_at)}</Text><Text fontSize="xs" color="fg.muted">Petugas {shortID(item.actor_id)}</Text>{item.reason && <Text fontSize="sm">{item.reason}</Text>}</Box>)}<Pagination offset={history.offset} count={history.items.length} busy={history.loading || busy} change={next => { if (discard()) history.setOffset(next); }} /></Panel></>}
     {row && row.id === selectedID && row.kind === "bank" && <Notice>Penerimaan tunai invoice ditelaah pada master kas. Bukti rekening koran di bawah diperiksa secara manual dan belum merupakan rekonsiliasi keseluruhan.</Notice>}
     {row && row.id === selectedID && row.kind === "bank" && row.status === "active" && <BankReconciliationWorklist key={`reconciliation:${row.id}`} accountID={row.id} revision={activityRevision} />}
-    {row && row.id === selectedID && row.kind === "bank" && row.status === "active" && <Box id="bank-statement-panel"><BankStatementLines key={`statement:${row.id}:${statementReset}`} accountID={row.id} onDirty={setStatementDirty} onBusy={setStatementBusy} onChanged={() => setActivityRevision(v => v + 1)} /></Box>}
+    {row && row.id === selectedID && row.kind === "bank" && row.status === "active" && <Box id="bank-statement-panel"><BankStatementLines key={`statement:${row.id}:${statementReset}`} accountID={row.id} transferRevision={transferRevision} onDirty={setStatementDirty} onBusy={setStatementBusy} onChanged={() => setActivityRevision(v => v + 1)} /></Box>}
+    {row && row.id === selectedID && row.kind === "bank" && row.status === "active" && <Box id="payer-remittance-panel"><PayerRemittance key={row.id + ":" + transferReset} accountID={row.id}
+      onDirty={setTransferDirty} onBusy={setTransferBusy} onChanged={() => { setActivityRevision(v => v + 1); setTransferRevision(v => v + 1); }} /></Box>}
     {row && row.id === selectedID && row.status === "active" && <CashBankCutoff key={`cutoff:${row.id}:${cutoffReset}`} accountID={row.id} accountKind={row.kind} openingDate={row.opening_date} onDirty={setCutoffDirty} onBusy={setCutoffBusy} onChanged={() => setActivityRevision(v => v + 1)} />}
     {row && row.id === selectedID && row.status === "active" && <CashBankActivity key={`activity:${row.id}`} accountID={row.id} accountKind={row.kind} revision={activityRevision} />}
     {row && row.id === selectedID && row.status === "active" && <CashBankCoverage key={`coverage:${row.id}`} accountID={row.id} accountKind={row.kind} revision={activityRevision} />}

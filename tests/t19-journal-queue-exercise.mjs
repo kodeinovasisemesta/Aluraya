@@ -15,7 +15,7 @@ export async function exerciseJournalQueue({call,item,request,expect,sql,maker,c
   const snapshotSql=`SELECT row_to_json(t)::text FROM (SELECT (SELECT count(*) FROM finance.journals) journal_count,(SELECT count(*) FROM finance.journal_history) history_count,(SELECT count(*) FROM finance.posting_intents) intent_count,(SELECT count(*) FROM finance.settlement_intents) settlement_count) t;`;
   const before=await sql(snapshotSql);
   const base=await get(); assert.ok(Number.isFinite(Date.parse(base.checked_at))); assert.equal(base.limit,20); assert.equal(base.offset,0); assert.ok(base.has_more); assert.equal(base.items.length,20);
-  assert.deepEqual(Object.keys(base.counts).sort(),["approved","draft","none","submitted","withdraw_pending"]);
+  assert.deepEqual(Object.keys(base.counts).sort(),["approved","draft","none","posted","reversed","submitted","withdraw_pending"]);
   for(const field of ["none","draft","submitted","approved","withdraw_pending"]) assert.ok(base.counts[field]>0,`missing ${field}`);
   const all=[]; let offset=0, page;
   do { page=await get(`?limit=20&offset=${offset}`); assert.deepEqual(page.counts,base.counts); all.push(...page.items); offset+=20; } while(page.has_more && offset < 200);
@@ -27,7 +27,7 @@ export async function exerciseJournalQueue({call,item,request,expect,sql,maker,c
   assert.equal(expected.get(`settlement:${receiptIntent.id}`).journal.status,"withdraw_pending");
   assert.equal(expected.get(`intent:${ids[0]}`).journal.status,"draft"); assert.equal(expected.get(`intent:${ids[1]}`).journal.status,"submitted");
   assert.equal(expected.get(`intent:${journalFixture.journal_spare_intent_id}`).journal,null); // historical cancelled and withdrawn do not bind the source
-  for(const kind of ["all","intent","settlement"]) for(const status of ["all","none","draft","submitted","approved","withdraw_pending"]) {
+  for(const kind of ["all","intent","settlement"]) for(const status of ["all","none","draft","submitted","approved","withdraw_pending","posted","reversed"]) {
     const filtered=[]; let p=0; do { page=await get(`?kind=${kind}&status=${status}&limit=20&offset=${p}`); assert.deepEqual(page.counts,base.counts); filtered.push(...page.items);p+=20; } while(page.has_more && p<200);
     const wanted=all.filter(x=>(kind==="all"||x.source_kind===kind)&&(status==="all"||(x.journal?.status??"none")===status));
     assert.deepEqual(filtered.map(x=>x.source_kind+":"+x.source_id),wanted.map(x=>x.source_kind+":"+x.source_id),`${kind}/${status}`);

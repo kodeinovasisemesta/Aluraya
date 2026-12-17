@@ -1,5 +1,7 @@
 # Demo radiologi rawat jalan
 
+Panduan ini memakai paket satuan. Untuk menguji satu invoice Rp350.000, ikuti [demo empat layanan](PANDUAN-DEMO-EMPAT-LAYANAN.md) dengan akun petugas dan kode S2 yang tercantum di sana.
+
 Panduan ini melanjutkan [demo rawat jalan](PANDUAN-DEMO-RAWAT-JALAN.md). Gunakan hanya pasien, pemeriksaan, laporan dan pembayaran sintetis. Tidak ada pemeriksaan atau citra pasien nyata dalam latihan ini.
 
 ## Akun dan data
@@ -11,7 +13,7 @@ Panduan ini melanjutkan [demo rawat jalan](PANDUAN-DEMO-RAWAT-JALAN.md). Gunakan
 - Profil: **DEMO Profil Radiologi Simulasi** (`DEMO_RAD_PROFILE`), metode `SIMULASI_MANUAL`.
 - Tarif: **DEMO Tarif Radiologi Simulasi** (`DEMO_RAD_TARIFF`), Rp100.000.
 
-Kredensial berada pada `work/manual-test-credentials.txt`. Akun reviewer memakai Google Authenticator dengan kunci `reviewer_mfa_secret` dari berkas privat tersebut. Gunakan kode berdasarkan waktu; jangan membagikan kunci atau kode pemulihan. Jadwal poli mengikuti panduan rawat jalan.
+Gunakan akun privat sesuai [panduan akun demo](PANDUAN-DEMO-RAWAT-JALAN.md#akun-pengujian). Dalam mode demo lokal, masuk dengan kata sandi untuk latihan ini. Jika verifikasi dua langkah diwajibkan, gunakan autentikator akun terkait. Jangan membagikan kunci atau kode pemulihan.
 
 ## 1. Order dokter
 

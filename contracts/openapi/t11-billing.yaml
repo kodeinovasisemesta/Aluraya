@@ -18275,7 +18275,8 @@
           "method": {
             "enum": [
               "cash",
-              "digital"
+              "digital",
+              "bank_transfer"
             ]
           },
           "amount": {
@@ -18341,6 +18342,12 @@
                 "type": "null"
               }
             ]
+          },
+          "bank_transfer_id": {
+            "type": "string",
+            "format": "uuid",
+            "readOnly": true,
+            "description": "Present on reviewed payer transfers only."
           }
         },
         "required": [
@@ -18383,7 +18390,8 @@
           "method": {
             "enum": [
               "cash",
-              "digital"
+              "digital",
+              "bank_transfer"
             ]
           },
           "snapshot": {
@@ -19041,7 +19049,15 @@
               "credit",
               "refund",
               "deposit_refund",
-              "package_adjustment"
+              "package_adjustment",
+              "bank_receipt",
+              "provider_fee",
+              "inventory_cost",
+              "price_correction",
+              "supplier_invoice",
+              "supplier_payment",
+              "asset_opening",
+              "asset_depreciation"
             ]
           },
           "method": {
@@ -19051,8 +19067,16 @@
             "type": "string"
           },
           "patient_id": {
-            "type": "string",
-            "format": "uuid"
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "description": "Empty for provider fees, inventory costs, supplier documents and fixed asset documents."
           },
           "invoice_id": {
             "oneOf": [
@@ -19078,8 +19102,8 @@
           },
           "amount": {
             "type": "string",
-            "description": "Signed whole IDR delta.",
-            "pattern": "^-?[0-9]+(?:\\.0{1,4})?$",
+            "description": "Exact IDR amount. Provider fees, inventory costs, supplier documents and fixed asset documents may contain up to four decimal places.",
+            "pattern": "^-?[0-9]+(?:\\.[0-9]{1,4})?$",
             "maxLength": 26
           },
           "patient_amount": {
@@ -19098,32 +19122,53 @@
             "const": "IDR"
           },
           "status": {
-            "const": "native_pending"
+            "type": "string",
+            "enum": [
+              "native_pending",
+              "voided"
+            ]
           },
           "total_dr": {
             "type": "string",
-            "description": "Exact whole IDR decimal string in numeric(20,4); no floating point money.",
-            "pattern": "^[0-9]+(?:\\.0{1,4})?$",
+            "description": "Exact IDR amount. Provider fees, inventory costs, supplier documents and fixed asset documents may contain up to four decimal places.",
+            "pattern": "^-?[0-9]+(?:\\.[0-9]{1,4})?$",
             "maxLength": 26
           },
           "total_cr": {
             "type": "string",
-            "description": "Exact whole IDR decimal string in numeric(20,4); no floating point money.",
-            "pattern": "^[0-9]+(?:\\.0{1,4})?$",
+            "description": "Exact IDR amount. Provider fees, inventory costs, supplier documents and fixed asset documents may contain up to four decimal places.",
+            "pattern": "^-?[0-9]+(?:\\.[0-9]{1,4})?$",
             "maxLength": 26
           },
           "cash_mapping_id": {
-            "type": "string",
-            "format": "uuid"
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "description": "Empty for provider fees, inventory costs, supplier documents and fixed asset documents."
           },
           "ar_mapping_id": {
             "type": "string"
           },
           "deposit_mapping_id": {
-            "type": "string",
-            "format": "uuid"
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "description": "Empty for provider fees, inventory costs, supplier documents and fixed asset documents."
           },
           "mapping_snapshot": {
+            "description": "For inventory_cost this contains the approved movement identity, quantity delta, batch, location, valuation version, and both account mappings. A return includes the original issue movement ID. Supplier sources preserve document ID, reference, version, account codes, IDs and dimensions. Price corrections include previous and corrected amounts. Supplier invoice and payment identities remain separate from patient billing. Cash and bank payments include the funding account ID and bank statement ID where applicable. Fixed asset settlements identify the opening document, asset code, installment, accounting date and debit and credit accounts.",
             "type": "object",
             "additionalProperties": true
           },

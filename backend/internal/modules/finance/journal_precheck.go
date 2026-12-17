@@ -105,7 +105,7 @@ func journalAccountsMatch(lines []journalLine, accounts []Account) bool {
 	}
 	for _, l := range lines {
 		a, ok := byID[l.AccountID]
-		if !ok || a.Status != "active" || a.ID != l.AccountID || a.Code != l.AccountCode || a.Name != l.AccountName || a.Category != l.AccountCategory || a.NormalBalance != l.NormalBalance || a.Version != l.AccountVersion {
+		if !ok || a.Status != "active" || accountDimensionIssue(l.Dimension, a.Category, a.NormalBalance) != "" || a.ID != l.AccountID || a.Code != l.AccountCode || a.Name != l.AccountName || a.Category != l.AccountCategory || a.NormalBalance != l.NormalBalance || a.Version != l.AccountVersion {
 			return false
 		}
 	}
@@ -122,15 +122,19 @@ func (s *Service) journalPrecheck(w http.ResponseWriter, r *http.Request) {
 	var out journalPrecheck
 	err := s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 		var j Journal
-		if e := tx.Where("facility_id=? AND id=?", p.FacilityID, id).Take(&j).Error; e != nil {
+		if e := journalWithPosting(tx).Where("facility_id=? AND id=?", p.FacilityID, id).Take(&j).Error; e != nil {
 			return e
 		}
 		out = journalPrecheck{JournalID: j.ID, JournalVersion: j.Version, CheckedAt: s.now(), EligibleForPreparation: true, Checks: make([]journalPrecheckEntry, 0, 5), Limitations: []string{
 			"Pemeriksaan ini hanya snapshot awal; bukan izin posting atau bukti jurnal terposting ke GL/ERP.",
 			"Tidak memverifikasi kebijakan akuntansi, pemilik buku besar, sumber klinis atau bukti transaksi di luar intent Finance.",
-			"Data dapat berubah setelah pemeriksaan; keputusan dan validasi posting harus dilakukan kembali saat posting tersedia.",
+			"Nilai dan kelayakan diperiksa ulang saat petugas membukukan jurnal.",
 		}}
-		out.Checks = append(out.Checks, precheckEntry("journal_status", "Status jurnal", j.Status == "approved", "Jurnal telah ditelaah dan disetujui.", "Jurnal harus berstatus disetujui; draft, penarikan dan jurnal dibatalkan tidak lolos."))
+		var correctionConflict bool
+		if e := tx.Raw("SELECT finance.ledger_correction_conflict(?,?,?,false)", p.FacilityID, j.SourceKind, j.SourceID).Scan(&correctionConflict).Error; e != nil {
+			return e
+		}
+		out.Checks = append(out.Checks, precheckEntry("journal_status", "Status jurnal", j.Status == "approved" && j.LedgerEntryID == nil && !correctionConflict, "Jurnal telah ditelaah dan disetujui.", "Jurnal harus disetujui dan belum dibukukan. Untuk koreksi, pastikan jurnal asal belum dibalik."))
 		src, sourceErr := journalLoadSource(tx, p.FacilityID, j.SourceKind, j.SourceID)
 		if sourceErr != nil && !errors.Is(sourceErr, gorm.ErrRecordNotFound) {
 			var problem *problem

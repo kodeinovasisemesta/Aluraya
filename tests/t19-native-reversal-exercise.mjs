@@ -1,3 +1,4 @@
+import { removeLegacyIdentity } from "./t19-legacy-identity-fixture.mjs";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {spawn} from "node:child_process";
@@ -43,6 +44,8 @@ export async function exerciseNativeReversal({call,item,request,expect,sql,maker
   assert.equal((await sql("SELECT max(version) FROM platform.schema_migrations;")).trim(),"68");
   const persisted=()=>sql(`SELECT jsonb_build_object('entries',coalesce((SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM finance.native_ledger_entries e),'[]'::jsonb),'reversals',coalesce((SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM finance.native_ledger_reversals r),'[]'::jsonb),'requests',coalesce((SELECT jsonb_agg(to_jsonb(q) ORDER BY request_key) FROM finance.native_reversal_requests q),'[]'::jsonb))::text;`);
   const beforeUpgrade=await persisted();
+  // Return the synthetic database to the unmodified pre-85 identity schema.
+  if (!process.argv.includes("--proposal-execution")) await removeLegacyIdentity(sql);
   if(process.argv.includes("--reversal-proposals")) {
     const directory=await mkdtemp(path.join(os.tmpdir(),"aluraya-proposal-migrations-"));
     try {

@@ -246,6 +246,17 @@ type ClaimHandoffInput struct {
 	SentAt            time.Time `json:"sent_at"`
 }
 
+func (in ClaimHandoffInput) validateTransport(profile ClaimProfile, created, now time.Time) error {
+	if profile.ManualTransport != "manual_handoff" || (profile.PayerKind == "bpjs" && profile.EKlaimAdapter != "manual_handoff") {
+		return clConflict("Jalur E-Klaim/manual belum diaktifkan pada profil; VClaim bukan pengganti jalur klaim.")
+	}
+	if !clText(in.ExternalReference, 3, 200) || (in.Channel != "manual_portal" && in.Channel != "manual_file") ||
+		in.SentAt.IsZero() || in.SentAt.After(now) || in.SentAt.Before(created) {
+		return clInvalid("Referensi/kanal dan waktu handoff aktual wajib sah.")
+	}
+	return nil
+}
+
 func (s *ClaimsService) handoff(ctx context.Context, tx *gorm.DB, p identityapi.Principal, id string, in ClaimHandoffInput) (any, error) {
 	v, e := s.packet(ctx, tx, p.FacilityID, id)
 	if e != nil {
@@ -268,11 +279,8 @@ func (s *ClaimsService) handoff(ctx context.Context, tx *gorm.DB, p identityapi.
 	if e != nil {
 		return nil, e
 	}
-	if profile.ManualTransport != "manual_handoff" || profile.PayerKind == "bpjs" && profile.EKlaimAdapter != "manual_handoff" {
-		return nil, clConflict("Jalur E-Klaim/manual belum diaktifkan pada profil; VClaim bukan pengganti jalur klaim.")
-	}
-	if !clText(in.ExternalReference, 3, 200) || (in.Channel != "manual_portal" && in.Channel != "manual_file") || in.SentAt.IsZero() || in.SentAt.After(s.now()) || in.SentAt.Before(v.CreatedAt) {
-		return nil, clInvalid("Referensi/kanal dan waktu handoff aktual wajib sah.")
+	if e = in.validateTransport(profile, v.CreatedAt, s.now()); e != nil {
+		return nil, e
 	}
 	source, missing, e := s.source(ctx, tx, c, b)
 	if e != nil {

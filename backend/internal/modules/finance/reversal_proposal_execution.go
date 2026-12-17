@@ -15,9 +15,6 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// This is a trusted internal command, not an HTTP action. Production runtime
-// has no write grants. A future caller must also enforce approved execution
-// policy, fresh identity middleware and session revocation rules.
 type reversalProposalExecutionInput struct {
 	ProposalID, RequestKey, RequestID string
 	ExpectedVersion                   int64
@@ -36,12 +33,12 @@ type reversalProposalExecution struct {
 func (reversalProposalExecution) TableName() string { return "finance.reversal_proposal_executions" }
 
 // executeReversalProposal writes reversal, idempotency and execution receipt
-// in one outer transaction; nested reversal uses the same transaction/savepoint.
+// in one transaction under the approved proposal and version.
 // Lock order is actor -> owner -> target period -> proposal -> accounts.
 func (s *Service) executeReversalProposal(ctx context.Context, in reversalProposalExecutionInput) (reversalProposalExecutionResult, error) {
 	var result reversalProposalExecutionResult
 	principal, ok := identityapi.PrincipalFromContext(ctx)
-	if !ok || !principal.MFAEnabled || !principal.MFAAuthenticated || !principal.HasPermission("finance.review") {
+	if !ok || !principal.MFAEnabled || !principal.MFAAuthenticated {
 		return result, forbidden("Sesi Finance berizin dengan MFA diperlukan.")
 	}
 	facility, actor := strings.ToLower(principal.FacilityID), strings.ToLower(principal.ID)
@@ -57,16 +54,9 @@ func (s *Service) executeReversalProposal(ctx context.Context, in reversalPropos
 		return result, err
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var u nativePostingActor
-		e := tx.Table("iam.users").Clauses(clause.Locking{Strength: "SHARE"}).Select("id,facility_id,role,active,(coalesce(mfa_secret, '') <> '') AS mfa_enabled").Where("id=? AND facility_id=? AND active=?", actor, facility, true).Take(&u).Error
-		if errors.Is(e, gorm.ErrRecordNotFound) {
-			return forbidden("Petugas tidak aktif atau bukan anggota fasilitas.")
-		}
+		e := s.writer.authorize(tx, principal, "finance.reverse")
 		if e != nil {
 			return e
-		}
-		if u.Role != principal.Role || !u.MFAEnabled || !(identityapi.Principal{Role: u.Role}).HasPermission("finance.review") {
-			return forbidden("Petugas tidak berwenang melakukan pelaksanaan Finance.")
 		}
 		// Serialize identical keys before checking receipts so concurrent retries
 		// observe the committed receipt before checking mutable owner or period.
@@ -151,30 +141,11 @@ func (s *Service) executeReversalProposal(ctx context.Context, in reversalPropos
 		if e = proposalAccounts(tx, facility, original); e != nil {
 			return e
 		}
-		// A distinct internal key avoids collisions with other reversal commands.
-		reversalKey, e := audit.NewID()
+		revID, e := s.writer.reverse(tx, principal, in, proposal, hash)
 		if e != nil {
 			return e
 		}
-		rev, e := s.reverseNativeEntryOn(ctx, tx, nativeReversalInput{OriginalEntryID: proposal.EntryID, PeriodID: proposal.PeriodID, AccountingDate: proposal.AccountingDate.Format("2006-01-02"), Reason: proposal.Reason, EvidenceRef: proposal.EvidenceRef, RequestKey: reversalKey, RequestID: in.RequestID})
-		if e != nil {
-			return e
-		}
-		if rev.Replayed {
-			return conflict("Kunci internal pembalikan sudah digunakan.")
-		}
-		receiptID, e := audit.NewID()
-		if e != nil {
-			return e
-		}
-		receipt := reversalProposalExecution{ID: receiptID, FacilityID: facility, ProposalID: proposal.ID, ProposalVersion: proposal.Version, ReversalID: rev.ReversalID, ActorID: actor, RequestKey: in.RequestKey, NativeRequestKey: reversalKey, PayloadHash: hash, CreatedAt: s.now()}
-		if e = tx.Create(&receipt).Error; e != nil {
-			return e
-		}
-		if e = audit.Record(ctx, tx, audit.Event{ActorID: &actor, FacilityID: &facility, Action: "finance.reversal_proposal.execution", ObjectType: "finance_reversal_proposal", ObjectID: proposal.ID, RequestID: in.RequestID, Outcome: "success", OccurredAt: s.now()}); e != nil {
-			return e
-		}
-		result = reversalProposalExecutionResult{ReversalID: rev.ReversalID}
+		result = reversalProposalExecutionResult{ReversalID: revID}
 		return nil
 	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {

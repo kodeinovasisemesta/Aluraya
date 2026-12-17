@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"aluraya/backend/internal/platform/audit"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -105,6 +106,37 @@ func TestConfigAndOriginValidation(t *testing.T) {
 	t.Setenv("SESSION_TTL", "1000h")
 	if _, err := ConfigFromEnv(); err == nil {
 		t.Fatal("excessive session duration accepted")
+	}
+}
+
+func TestLocalDemoConfig(t *testing.T) {
+	t.Setenv("IDENTITY_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(testConfig().EncryptionKey))
+	t.Setenv("SESSION_TTL", "8h")
+	t.Setenv("REQUIRE_ADMIN_MFA", "true")
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("TRUSTED_ORIGINS", "http://localhost:3100,http://127.0.0.1:3100")
+	t.Setenv("LOCAL_DEMO_PASSWORD_ONLY", "")
+	if cfg, err := ConfigFromEnv(); err != nil || cfg.LocalDemoPasswordOnly {
+		t.Fatal("demo mode should be off by default", err)
+	}
+	t.Setenv("LOCAL_DEMO_PASSWORD_ONLY", "true")
+	if cfg, err := ConfigFromEnv(); err != nil || !cfg.LocalDemoPasswordOnly {
+		t.Fatal("explicit loopback development mode unavailable", err)
+	}
+	for _, tc := range []struct{ env, origins, flag string }{
+		{"", "http://localhost:3100", "true"},
+		{"test", "http://localhost:3100", "true"},
+		{"production", "https://localhost:3100", "true"},
+		{"development", "http://localhost:3100,https://hospital.example", "true"},
+		{"development", "http://localhost.example:3100", "true"},
+		{"development", "http://localhost:3100", "invalid"},
+	} {
+		t.Setenv("APP_ENV", tc.env)
+		t.Setenv("TRUSTED_ORIGINS", tc.origins)
+		t.Setenv("LOCAL_DEMO_PASSWORD_ONLY", tc.flag)
+		if _, err := ConfigFromEnv(); err == nil {
+			t.Errorf("unexpected demo configuration accepted: %+v", tc)
+		}
 	}
 }
 
@@ -227,6 +259,143 @@ func TestIdentityIntegration(t *testing.T) {
 	}
 	object(call("GET", "/api/v1/admin/users", nil, a, ""), 200)
 	object(call("POST", "/api/v1/admin/users", map[string]any{}, a, "wrong-csrf"), 403)
+	t.Run("local demo password sessions stay separate from verified MFA", func(t *testing.T) {
+		const loginPath = "/api/v1/auth/login"
+		const policyPath = "/api/v1/auth/login-policy"
+		const mePath = "/api/v1/auth/me"
+		original := svc.cfg
+		defer func() { svc.cfg = original }()
+		if object(call("GET", policyPath, nil, nil, ""), 200)["local_demo_password_only"] != false {
+			t.Fatal("login policy unexpectedly enables demo mode")
+		}
+		svc.cfg.LocalDemoPasswordOnly = true
+		if object(call("GET", policyPath, nil, nil, ""), 200)["local_demo_password_only"] != true {
+			t.Fatal("login policy does not reflect active demo mode")
+		}
+		// Synthetic users only. Use a cheap test hash for repeated sign-ins.
+		testHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+		if err != nil {
+			t.Fatal(err)
+		}
+		newDemo := func(role string, enrolled bool) User {
+			t.Helper()
+			user := User{ID: id(), Email: role + "-" + id() + "@aluraya.local", Name: "Local demo", Role: role,
+				FacilityID: facility, UnitID: unit, Active: true, PasswordHash: string(testHash), MFALastStep: -1, RecoveryHashes: json.RawMessage(`[]`)}
+			if enrolled {
+				user.MFASecret, err = svc.encrypt(secret)
+				if err != nil {
+					t.Fatal(err)
+				}
+				user.RecoveryHashes, _ = json.Marshal([]string{hash("syntheticrecovery")})
+			}
+			if err := db.Create(&user).Error; err != nil {
+				t.Fatal(err)
+			}
+			createdIDs = append(createdIDs, user.ID)
+			return user
+		}
+		demo := newDemo("admin", true)
+		viewer := newDemo("finance_viewer", false)
+		mux.Handle("GET /demo-finance", svc.Require("finance.read")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			respond(w, 200, map[string]bool{"allowed": true})
+		})))
+		for _, denied := range []map[string]any{
+			{"email": admin.Email, "password": password}, // enrolled account outside the demo domain
+			{"email": demo.Email, "password": "wrong"},
+			{"email": demo.Email, "password": password, "verify_mfa": true},
+			{"email": demo.Email, "password": password, "verify_mfa": true, "mfa_code": "abcdef"},
+			{"email": demo.Email, "password": password, "recovery_code": "invalid"},
+		} {
+			object(call("POST", loginPath, denied, nil, ""), 401)
+		}
+		signIn := func(body map[string]any) (*auth, map[string]any) {
+			t.Helper()
+			w := call("POST", loginPath, body, nil, "")
+			data := object(w, 200)
+			return &auth{cookie: w.Result().Cookies()[0], csrf: data["csrf_token"].(string)}, data
+		}
+		local, data := signIn(map[string]any{"email": " " + strings.ToUpper(demo.Email) + " ", "password": password})
+		me := object(call("GET", mePath, nil, local, ""), 200)
+		for _, body := range []map[string]any{data, me} {
+			if body["local_demo_password_only"] != true || body["mfa_setup_required"] != false || body["user"].(map[string]any)["mfa_enabled"] != true {
+				t.Fatal("password-only session must identify the login mode and preserve enrollment")
+			}
+		}
+		object(call("GET", "/api/v1/admin/users", nil, local, ""), 200)
+		object(call("POST", "/api/v1/admin/users", map[string]any{}, local, "wrong-csrf"), 403)
+		p, err := svc.authenticate(ctx, local.cookie.Value)
+		if err != nil || p.MFAAuthenticated || !p.MFAEnabled {
+			t.Fatal("password-only login cannot attest a second factor", err)
+		}
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			if p.BindVerifiedSession(tx) == nil {
+				t.Error("demo login allowed an MFA-protected transaction")
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var stored User
+		if err := db.First(&stored, "id = ?", demo.ID).Error; err != nil || stored.MFASecret != demo.MFASecret ||
+			stored.MFALastStep != demo.MFALastStep || !bytes.Equal(stored.RecoveryHashes, demo.RecoveryHashes) {
+			t.Fatal("password-only sign-in altered enrolled credentials", err)
+		}
+		reader := login(viewer.Email)
+		object(call("GET", "/demo-finance", nil, reader, ""), 200)
+		object(call("GET", "/api/v1/admin/users", nil, reader, ""), 403)
+		object(call("POST", "/api/v1/auth/mfa/setup", map[string]any{}, reader, ""), 403)
+		object(call("POST", "/api/v1/auth/mfa/confirm", map[string]any{"code": "000000"}, reader, ""), 403)
+		_, setupSession := signIn(map[string]any{"email": viewer.Email, "password": password, "verify_mfa": true})
+		if setupSession["mfa_setup_required"] != true || setupSession["local_demo_password_only"] == true {
+			t.Fatal("explicit request should retain normal enrollment flow")
+		}
+		currentCode, err := totpCode(secret, svc.now().Unix()/30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		verified, full := signIn(map[string]any{"email": demo.Email, "password": password, "verify_mfa": true, "mfa_code": currentCode})
+		if full["local_demo_password_only"] == true || full["mfa_setup_required"] != false {
+			t.Fatal("verified login should yield a normal session")
+		}
+		svc.cfg.LocalDemoPasswordOnly = false
+		object(call("GET", mePath, nil, local, ""), 401)
+		object(call("GET", mePath, nil, reader, ""), 401)
+		object(call("GET", "/api/v1/admin/users", nil, verified, ""), 200)
+		object(call("POST", loginPath, map[string]any{"email": demo.Email, "password": password}, nil, ""), 401)
+	})
+	t.Run("management finance access requires MFA and remains read only", func(t *testing.T) {
+		svc.cfg.RequireAdminMFA = false
+		defer func() { svc.cfg.RequireAdminMFA = true }()
+		manager := User{ID: id(), Email: "manager-" + id() + "@example.test", Name: "Synthetic Manager", Role: "manajemen", FacilityID: facility, UnitID: unit, Active: true, PasswordHash: ph, MFALastStep: -1, RecoveryHashes: json.RawMessage(`[]`)}
+		if err := db.Create(&manager).Error; err != nil {
+			t.Fatal(err)
+		}
+		createdIDs = append(createdIDs, manager.ID)
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			respond(w, http.StatusOK, map[string]bool{"allowed": true})
+		})
+		mux.Handle("GET /finance-access", svc.Require("finance.read")(handler))
+		mux.Handle("POST /finance-access", svc.Require("finance.write")(handler))
+		m := login(manager.Email)
+		me := object(call("GET", "/api/v1/auth/me", nil, m, ""), 200)
+		if me["mfa_setup_required"] != true || me["user"].(map[string]any)["role"] != manager.Role {
+			t.Fatal("management must use its assigned role and enroll before reading Finance")
+		}
+		object(call("GET", "/finance-access", nil, m, ""), 403)
+		// A legacy session issued before the new policy may predate enrollment.
+		if err := db.Model(&session{}).Where("user_id = ?", manager.ID).Update("mfa_authenticated", true).Error; err != nil {
+			t.Fatal(err)
+		}
+		object(call("GET", "/finance-access", nil, m, ""), 403)
+		setup := object(call("POST", "/api/v1/auth/mfa/setup", map[string]any{}, m, ""), 200)
+		code, err := totpCode(setup["secret"].(string), svc.now().Unix()/30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		object(call("POST", "/api/v1/auth/mfa/confirm", map[string]string{"code": code}, m, ""), 200)
+		object(call("GET", "/finance-access", nil, m, ""), 200)
+		object(call("POST", "/finance-access", map[string]any{}, m, ""), 403)
+	})
 	clinicianEmail := "clinician-" + id() + "@example.test"
 	created := object(call("POST", "/api/v1/admin/users", map[string]any{"email": clinicianEmail, "name": "Synthetic Clinician", "password": password, "role": "clinician", "facility_id": facility, "unit_id": unit}, a, ""), 201)
 	clinicianID := created["user"].(map[string]any)["id"].(string)

@@ -42,7 +42,7 @@ func (s *Service) LookupPrescriptionOrder(ctx context.Context, tx *gorm.DB, faci
 	if err != nil {
 		return result, err
 	}
-	result.DiagnosticOrder = emrapi.DiagnosticOrder{ID: order.ID, EncounterID: order.EncounterID, OriginalPatientID: order.OriginalPatientID, CanonicalPatientID: patient.Canonical.ID, Kind: order.Kind, Code: order.Code, Quantity: order.Quantity, Priority: order.Priority, Instructions: order.Instructions, RequestedAt: order.RequestedAt, Status: order.Status, Version: order.Version, EncounterVersion: enc.Version, AdministrativeStatus: enc.AdministrativeStatus, PatientVersion: patient.Resolution.Version, PatientSnapshot: raw, SourceSnapshot: order.SourceSnapshot, Task: emrapi.DiagnosticTask{ID: task.ID, Status: task.Status, Version: task.Version}}
+	result.DiagnosticOrder = emrapi.DiagnosticOrder{BaseTariffEligible: enc.BaseTariffEligible, ID: order.ID, EncounterID: order.EncounterID, OriginalPatientID: order.OriginalPatientID, CanonicalPatientID: patient.Canonical.ID, Kind: order.Kind, Code: order.Code, Quantity: order.Quantity, Priority: order.Priority, Instructions: order.Instructions, RequestedAt: order.RequestedAt, Status: order.Status, Version: order.Version, EncounterVersion: enc.Version, AdministrativeStatus: enc.AdministrativeStatus, PatientVersion: patient.Resolution.Version, PatientSnapshot: raw, SourceSnapshot: order.SourceSnapshot, Task: emrapi.DiagnosticTask{ID: task.ID, Status: task.Status, Version: task.Version}}
 	result.Prescription = rx
 	result.CreatedBy = order.CreatedBy
 	result.InstructionStatus, result.InstructionVersion, result.StoppedAt, err = s.prescriptionInstruction(ctx, tx, facility, order)

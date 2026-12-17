@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { Box, Button, Grid, HStack, Text } from "@chakra-ui/react";
+import type { Journey } from "./journey";
+import { Box, Grid, HStack, Text } from "@chakra-ui/react";
 import { dateLabel, Datum, Panel, Status, timeLabel } from "./shared";
 import { EncounterPublication } from "./encounter-publication";
 
@@ -10,26 +10,13 @@ export type VisitOverview = {
   id: string; name: string; mrn: string; birth_date: string | null;
   unit: string; doctor: string; registered_at: string; administrative: Latest;
   integrations: { vclaim: string; antrean_jkn: string; satusehat: string };
+  journey?: Journey;
   emr?: Latest; clinical?: Latest; care?: Latest; invoice?: Latest;
 };
 
-const labels: Record<string, string> = {
-  open: "Masih dalam pelayanan", completed: "Selesai klinis", empty: "Belum ada", draft: "Draf", final: "Final", finalized: "Final",
-  issued: "Terbit", void: "Dibatalkan", voided: "Dibatalkan",
-};
-
-function LatestRecord({ title, record, href, action }: { title: string; record: Latest; href?: string; action: string }) {
-  return <Box borderTopWidth="1px" pt="3">
-    <Text fontSize="sm" fontWeight="600">{title}</Text>
-    <Text fontSize="sm" mt="1">{labels[record.status] ?? record.status}</Text>
-    {record.updated_at && <Text fontSize="xs" color="fg.muted">{timeLabel(record.updated_at)}</Text>}
-    {href && <Button asChild size="xs" variant="outline" mt="3"><Link href={href}>{action}</Link></Button>}
-  </Box>;
-}
-
 export function VisitOverviewPanel({ visit }: { visit: VisitOverview }) {
   return <Panel title={visit.name}>
-    <Grid templateColumns={{ base: "1fr 1fr", md: "repeat(4,1fr)" }} gap="4">
+    <Grid templateColumns={{ base: "repeat(2,minmax(0,1fr))", md: "repeat(4,minmax(0,1fr))" }} gap="4">
       <Datum label="Nomor rekam medis" value={visit.mrn} />
       <Datum label="Tanggal lahir" value={dateLabel(visit.birth_date)} />
       <Datum label="Poli saat pendaftaran" value={visit.unit} />
@@ -42,12 +29,6 @@ export function VisitOverviewPanel({ visit }: { visit: VisitOverview }) {
         {visit.administrative.updated_at && <Text fontSize="xs" color="fg.muted" mt="1">{timeLabel(visit.administrative.updated_at)}</Text>}
       </Box>
     </Grid>
-    {(visit.care || visit.emr || visit.clinical || visit.invoice) && <Grid templateColumns={{ base: "1fr", md: "repeat(auto-fit, minmax(170px,1fr))" }} gap="4" mt="5">
-      {visit.care && <LatestRecord title="Catatan keperawatan terakhir" record={visit.care} href={`/care/encounters/${visit.id}`} action="Buka asuhan keperawatan" />}
-      {visit.clinical && <LatestRecord title="Status klinis" record={visit.clinical} href={`/emr/encounters/${visit.id}`} action="Tinjau kunjungan" />}
-      {visit.emr && <LatestRecord title="Dokumen RME terakhir" record={visit.emr} href={`/emr/encounters/${visit.id}`} action="Buka RME dokter" />}
-      {visit.invoice && <LatestRecord title="Invoice terakhir diperbarui" record={visit.invoice} href={visit.invoice.id ? `/billing/invoices/${visit.invoice.id}?from=visit` : undefined} action="Buka invoice" />}
-    </Grid>}
   </Panel>;
 }
 

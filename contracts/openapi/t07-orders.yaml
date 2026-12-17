@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Aluraya T07 clinical orders and source contracts",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Pengiriman order menciptakan tugas. DPJP berwenang mencatat tindakan poli aktual menggunakan consent yang sah. Bila tarif tersedia bukti, task dan charge Revenue dapat dicatat dalam satu transaksi; bila belum tersedia biaya diteruskan ke Billing."
   },
   "servers": [
@@ -1525,7 +1525,7 @@
       "get": {
         "operationId": "listOutpatientProcedureTariffs",
         "summary": "Daftar tarif tindakan untuk waktu dan penjamin kunjungan",
-        "description": "DPJP berwenang dengan consent aktif membaca tarif yang berlaku pada waktu kejadian dan sesuai snapshot kontrak dan kelas. Waktu wajib sesudah pengiriman order dan tidak di masa depan. Harga adalah tarif satuan sebelum pembagian penjamin.",
+        "description": "DPJP berwenang dengan consent aktif membaca tarif yang berlaku pada waktu kejadian dan sesuai snapshot kontrak dan kelas. Waktu wajib sesudah pengiriman order dan tidak di masa depan. Harga adalah tarif satuan sebelum pembagian penjamin. Untuk rawat jalan, auto_tariff tersedia bila ada tepat satu tarif yang dapat dihitung dengan kontrak, kelas, waktu dan jumlah tindakan. Porsi pasien dan penjamin dihitung oleh Revenue. Pratinjau tidak membuat biaya.",
         "x-required-permission": "emr.read",
         "parameters": [
           {
@@ -1555,7 +1555,8 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "items"
+                    "items",
+                    "coverage"
                   ],
                   "properties": {
                     "items": {
@@ -1610,6 +1611,90 @@
                           }
                         }
                       }
+                    },
+                    "coverage": {
+                      "type": "object",
+                      "required": [
+                        "pricing_status"
+                      ],
+                      "properties": {
+                        "pricing_status": {
+                          "type": "string",
+                          "enum": [
+                            "self_pay",
+                            "contract_reference",
+                            "pending_contract",
+                            "not_selected"
+                          ]
+                        },
+                        "guarantor_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid"
+                        },
+                        "contract_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid"
+                        },
+                        "service_class_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid"
+                        },
+                        "guarantor_name": {
+                          "type": "string"
+                        },
+                        "contract_name": {
+                          "type": "string"
+                        },
+                        "service_class_name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "auto_tariff": {
+                      "type": "object",
+                      "required": [
+                        "tariff_id",
+                        "unit_price",
+                        "net_amount",
+                        "patient_amount",
+                        "payer_amount",
+                        "token"
+                      ],
+                      "properties": {
+                        "tariff_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "unit_price": {
+                          "type": "string",
+                          "pattern": "^[0-9]+\\.[0-9]{4}$"
+                        },
+                        "net_amount": {
+                          "type": "string",
+                          "pattern": "^[0-9]+\\.[0-9]{4}$"
+                        },
+                        "patient_amount": {
+                          "type": "string",
+                          "pattern": "^[0-9]+\\.[0-9]{4}$"
+                        },
+                        "payer_amount": {
+                          "type": "string",
+                          "pattern": "^[0-9]+\\.[0-9]{4}$"
+                        },
+                        "token": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      }
                     }
                   }
                 }
@@ -1641,7 +1726,7 @@
       "post": {
         "operationId": "recordOutpatientProcedure",
         "summary": "Catat pelaksanaan aktual tindakan poli dan charge",
-        "description": "DPJP, privilege tindakan, consent, identitas dan versi diperiksa saat pelaksanaan. Waktu tindakan sesudah order dikirim dan tidak di masa depan. Tarif bersifat opsional. Tanpa tarif, tindakan tetap tercatat, task selesai dan biaya menunggu Billing. Dengan tarif, bukti dan charge dibuat dalam satu transaksi. Satu order menghasilkan satu bukti.",
+        "description": "DPJP, privilege tindakan, consent, identitas dan versi diperiksa saat pelaksanaan. Waktu tindakan sesudah order dikirim dan tidak di masa depan. Tarif bersifat opsional. Tanpa tarif, tindakan tetap tercatat, task selesai dan biaya menunggu Billing. Dengan tarif, bukti dan charge dibuat dalam satu transaksi. Satu order menghasilkan satu bukti. Untuk menerima tarif otomatis, sertakan auto_tariff_token, tariff_id dan waktu pelaksanaan yang dipakai pada pratinjau. Sistem memeriksa ulang harga serta keunikan tarif sebelum mencatat biaya. Perubahan pratinjau menolak penyimpanan dengan 409. Untuk menunda biaya, kirim tariff_id null tanpa token.",
         "x-required-permission": "emr.order",
         "parameters": [
           {
@@ -1722,6 +1807,24 @@
                     "type": "string",
                     "minLength": 10,
                     "maxLength": 2000
+                  },
+                  "auto_tariff_token": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "Token dari auto_tariff.token untuk konfirmasi tarif otomatis rawat jalan."
+                  }
+                },
+                "dependentSchemas": {
+                  "auto_tariff_token": {
+                    "required": [
+                      "tariff_id"
+                    ],
+                    "properties": {
+                      "tariff_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
                   }
                 }
               }

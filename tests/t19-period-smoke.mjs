@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ensureMappingAccounts } from "./finance-coa-fixture.mjs";
 // T19 Period: real browser-origin Next proxy -> Go -> fresh PostgreSQL database.
 // All users, organization and clinical references are synthetic. No credentials
 // are logged, no existing database is reset/deleted, and no external API is used.
@@ -190,6 +191,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE aluraya_migrator REVOKE EXECUTE ON FUNCTIONS F
   pass("period catalog and history remain facility scoped");
 
   let ar=await item("POST","finance/mappings",maker,{code:"SYN_PERIOD_AR",name:"Synthetic AR mapping",patient_ar_account:"syn_patient",payer_ar_account:"syn_payer",unbilled_revenue_account:"syn_revenue"},201);
+  await ensureMappingAccounts({ item, call, maker, checker }, ar);
   ar=await item("POST",`finance/mappings/${ar.id}/submit`,maker,{version:ar.version});ar=await item("POST",`finance/mappings/${ar.id}/approve`,checker,{version:ar.version});
   const intentID=randomUUID(),sourceID=randomUUID();
   await sql(`INSERT INTO finance.posting_intents(id,facility_id,source_key,source_type,source_id,payload_hash,currency,status,patient_amount,payer_amount,net_amount,total_dr,total_cr,mapping_id,mapping_snapshot,money_snapshot,lines,created_at)

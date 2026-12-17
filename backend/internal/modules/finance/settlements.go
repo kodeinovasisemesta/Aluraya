@@ -151,6 +151,11 @@ func settlementLines(in financeapi.SettlementInput, cash CashMapping, ar Mapping
 		return add(credit, n, false)
 	}
 	switch in.Kind {
+	case "bank_receipt":
+		if in.Method != "bank_transfer" || in.Party != "payer" || !p.IsZero() || in.InvoiceID == "" || in.PaymentID == "" || in.SourceID != in.PaymentID || in.ARMappingID == "" {
+			return nil, total, invalid("Transfer penjamin wajib berasal dari pembayaran invoice yang disetujui.")
+		}
+		e = pair("bank", "payer_ar", amount)
 	case "cash_receipt", "digital_receipt":
 		if moneyDim == "" || !partyValid() || in.InvoiceID == "" || in.PaymentID == "" || in.Kind == "cash_receipt" && in.Method != "cash" || in.Kind == "digital_receipt" && in.Method != "digital" {
 			return nil, total, invalid("Sumber penerimaan, pihak, metode dan invoice wajib cocok.")

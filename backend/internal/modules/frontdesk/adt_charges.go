@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"gorm.io/gorm"
+	"strings"
 	"time"
 )
 
@@ -93,6 +94,18 @@ func (s *ADTService) chargeRoom(ctx context.Context, tx *gorm.DB, p identityapi.
 	if !fdUUID.MatchString(in.TariffID) || in.ContractID != nil && !fdUUID.MatchString(*in.ContractID) || in.GuarantorID != nil && !fdUUID.MatchString(*in.GuarantorID) {
 		return nil, fdInvalid("Tarif/kontrak/penjamin wajib memakai ID owner yang sah.")
 	}
+	coverage, _, e := encounterCoverage(ctx, tx, p.FacilityID, ep.ID)
+	if e != nil {
+		return nil, e
+	}
+	if !coverage.Priced() {
+		return nil, fdConflict("Lengkapi cara bayar episode sebelum membebankan biaya kamar.")
+	}
+	if (in.ContractID != nil && !strings.EqualFold(*in.ContractID, valueOrEmpty(coverage.ContractID))) ||
+		(in.GuarantorID != nil && !strings.EqualFold(*in.GuarantorID, valueOrEmpty(coverage.GuarantorID))) {
+		return nil, fdConflict("Penjamin atau kontrak berbeda dari bukti episode.")
+	}
+	in.ContractID, in.GuarantorID = coverage.ContractID, coverage.GuarantorID
 	policy, e := s.policy(tx, p.FacilityID, in.PolicyID)
 	if e != nil {
 		return nil, e

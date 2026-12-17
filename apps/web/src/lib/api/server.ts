@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { localDemoEnabled } from "@/features/auth/login-policy";
 import type { Session } from "./types";
 
 export function apiBaseURL(): string {
@@ -30,6 +31,15 @@ export async function requireSession(): Promise<Session> {
   const session = await getSession();
   if (!session) redirect("/login");
   return session;
+}
+
+export async function localDemoLogin(): Promise<boolean> {
+  try {
+    const response = await fetch(`${apiBaseURL()}/api/v1/auth/login-policy`, {
+      cache: "no-store", signal: AbortSignal.timeout(3000)
+    });
+    return response.ok && localDemoEnabled(await response.json());
+  } catch { return false; }
 }
 
 export async function serviceHealth(): Promise<boolean> {

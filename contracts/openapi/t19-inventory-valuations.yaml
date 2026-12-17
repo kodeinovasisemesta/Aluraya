@@ -1,0 +1,180 @@
+openapi: 3.1.0
+info:
+  title: Aluraya Finance — Valuasi persediaan
+  version: 1.0.0
+  description: >-
+    Valuasi rata-rata bergerak per fasilitas dan batch, dalam urutan pencatatan Supply.
+    Semua rute memerlukan finance.read. POST juga memerlukan MFA, token CSRF dan izin tindakan.
+    Semua nominal dan jumlah dikirim dalam bentuk string desimal.
+security: [{sessionCookie: []}]
+paths:
+  /api/v1/finance/inventory-valuations:
+    get:
+      operationId: listInventoryValuations
+      summary: Baca antrean dan ringkasan kumulatif fasilitas
+      parameters:
+        - name: status
+          in: query
+          description: open mencakup semua mutasi yang belum disetujui. unposted menampilkan valuasi positif disetujui yang belum dibukukan.
+          schema: {type: string, default: open, enum: [open, all, pending, submitted, returned, blocked, approved, unposted]}
+        - {name: q, in: query, description: Potongan kode barang atau batch, schema: {type: string, maxLength: 64}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+      responses:
+        '200':
+          description: Filter hanya memengaruhi daftar. Ringkasan menggunakan snapshot yang sama dan mencakup seluruh fasilitas.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset, has_more, summary]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Valuation'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  has_more: {type: boolean}
+                  summary:
+                    type: object
+                    required: [batch_count, unvalued_count, inventory_value, net_cogs, unit_expense, posted_inventory_value, inventory_difference, unposted_count, unposted_corrections]
+                    properties:
+                      batch_count: {type: integer}
+                      unvalued_count: {type: integer}
+                      inventory_value: {type: string, description: Nilai bersih dari seluruh valuasi disetujui}
+                      net_cogs: {type: string, description: HPP pengeluaran farmasi dikurangi retur terkait}
+                      unit_expense: {type: string}
+                      posted_inventory_value: {type: string, description: Debit dikurangi kredit pada baris persediaan entri native dari sumber inventory_cost}
+                      inventory_difference: {type: string, description: Nilai disetujui dikurangi nilai yang telah dibukukan}
+                      unposted_count: {type: integer, description: Sumber mutasi fisik yang belum dibukukan}
+                      unposted_corrections: {type: integer, description: Koreksi harga disetujui yang belum dibukukan}
+        '403': {description: Akses Finance ditolak}
+        '422': {description: Periksa filter dan halaman}
+  /api/v1/finance/inventory-valuations/{id}/history:
+    parameters: [{$ref: '#/components/parameters/Movement'}]
+    get:
+      operationId: inventoryValuationHistory
+      summary: Riwayat usulan dan keputusan dari versi terakhir
+      responses:
+        '200':
+          description: Riwayat kosong bila mutasi belum diajukan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Revision'}}
+        '404': {description: Mutasi tidak tersedia di fasilitas ini}
+  /api/v1/finance/inventory-valuations/{id}/submit:
+    parameters: [{$ref: '#/components/parameters/Movement'}, {$ref: '#/components/parameters/CSRF'}]
+    post:
+      operationId: submitInventoryValuation
+      summary: Ajukan nilai mutasi atau perbaiki usulan yang dikembalikan
+      description: >-
+        Memerlukan finance.write. Isi total perolehan positif untuk penerimaan, saldo awal atau penyesuaian positif.
+        Untuk mutasi lainnya kirim nilai yang dihitung server, termasuk nol bila terjadi pembulatan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, request_key, amount, inventory_account, offset_account, evidence_ref]
+              properties:
+                version: {type: integer, minimum: 0, description: Nol untuk pengajuan baru}
+                request_key: {type: string, format: uuid}
+                amount: {type: string, pattern: '^[0-9]{1,16}([.][0-9]{1,4})?$'}
+                inventory_account: {type: string, maxLength: 64, description: Kode akun aset persediaan}
+                offset_account: {type: string, maxLength: 64, description: Kode akun lawan sesuai jenis mutasi}
+                evidence_ref: {type: string, minLength: 10, maxLength: 200}
+      responses:
+        '200': {$ref: '#/components/responses/Result'}
+        '403': {description: Izin atau verifikasi dua langkah belum terpenuhi}
+        '404': {description: Mutasi tidak tersedia di fasilitas ini}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {description: 'Periksa nilai, kode akun dan referensi bukti'}
+  /api/v1/finance/inventory-valuations/{id}/{decision}:
+    parameters: [{$ref: '#/components/parameters/Movement'}, {$ref: '#/components/parameters/CSRF'}]
+    post:
+      operationId: decideInventoryValuation
+      summary: Setujui atau kembalikan valuasi dengan finance.review
+      description: Pemeriksa harus berbeda dari pengaju. Persetujuan nominal positif membuat satu sumber jurnal tanpa pembukuan otomatis.
+      parameters:
+        - {name: decision, in: path, required: true, schema: {type: string, enum: [approve, return]}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, request_key, review_ref]
+              properties:
+                version: {type: integer, minimum: 1}
+                request_key: {type: string, format: uuid}
+                review_ref: {type: string, minLength: 10, maxLength: 200}
+      responses:
+        '200': {$ref: '#/components/responses/Result'}
+        '403': {description: 'Izin, MFA atau independensi pemeriksa belum terpenuhi'}
+        '404': {description: Mutasi tidak tersedia di fasilitas ini}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {description: Referensi pemeriksaan atau alasan pengembalian tidak valid}
+components:
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: aluraya_session}
+  parameters:
+    Movement: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    CSRF: {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+  responses:
+    Result:
+      description: Pengulangan oleh pelaku yang sama dengan kunci dan isi sama mengembalikan keadaan terbaru tanpa membuat sumber kedua
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item, replayed]
+            properties:
+              item: {$ref: '#/components/schemas/Valuation'}
+              replayed: {type: boolean}
+    Conflict:
+      description: Periksa versi, urutan mutasi, biaya otomatis, akun aktif atau pemakaian ulang kunci permintaan
+  schemas:
+    Revision:
+      type: object
+      required: [version, status]
+      properties:
+        version: {type: integer}
+        status: {type: string, enum: [pending, blocked, submitted, approved, returned]}
+        amount: {type: string}
+        inventory_account: {type: string}
+        offset_account: {type: string}
+        evidence_ref: {type: string}
+        review_ref: {type: string}
+        submitted_at: {type: string, format: date-time}
+        reviewed_at: {type: string, format: date-time}
+    Valuation:
+      allOf:
+        - {$ref: '#/components/schemas/Revision'}
+        - type: object
+          required: [movement_id, item_code, item_name, base_unit, batch_code, location_code, kind, source_domain, delta, occurred_at, offset_dimension, inventory_locked, mine]
+          properties:
+            movement_id: {type: string, format: uuid}
+            item_code: {type: string}
+            item_name: {type: string}
+            base_unit: {type: string}
+            batch_code: {type: string}
+            location_code: {type: string}
+            kind: {type: string, enum: [opening, receipt, issue, return, adjustment, destruction]}
+            source_domain: {type: string}
+            delta: {type: string, description: Jumlah mutasi bertanda dalam satuan dasar}
+            occurred_at: {type: string, format: date-time}
+            offset_dimension: {type: string, enum: [inventory_opening, purchase_clearing, cogs, unit_expense, stock_variance, stock_loss, '']}
+            inventory_locked: {type: boolean}
+            quantity_after: {type: string}
+            value_after: {type: string}
+            effective_amount: {type: string, description: Nilai penerimaan setelah koreksi yang disetujui}
+            mine: {type: boolean}
+            issue_movement_id: {type: string, format: uuid}
+            settlement_id: {type: string, format: uuid}
+            journal_status: {type: string}
+            blocked_reason: {type: string}

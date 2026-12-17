@@ -15,6 +15,25 @@ import (
 	"time"
 )
 
+// ListRoomTariffs exposes only the code and name available for the selected
+// stay. CaptureOccupiedRoom validates the selected tariff again on posting.
+func (s *Service) ListRoomTariffs(ctx context.Context, tx *gorm.DB, facility, code string, at time.Time, contractID *string, classID string) ([]json.RawMessage, error) {
+	if err := requireChargeTx(tx); err != nil {
+		return nil, err
+	}
+	var rows []struct{ Snapshot json.RawMessage }
+	err := applicable(tx.WithContext(ctx).Table("revenue.tariffs"), today(at)).
+		Where("facility_id=? AND service_kind='room' AND lower(service_code)=lower(?)", facility, code).
+		Where("(contract_id IS NULL OR contract_id=?) AND (service_class_id IS NULL OR service_class_id=?)", contractID, classID).
+		Select("jsonb_build_object('id',id,'code',code,'name',name) AS snapshot").
+		Order("(contract_id IS NOT NULL) DESC, (service_class_id IS NOT NULL) DESC, code,id").Limit(100).Find(&rows).Error
+	items := make([]json.RawMessage, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, row.Snapshot)
+	}
+	return items, err
+}
+
 type roomReceipt struct {
 	FacilityID     string
 	StayID         string

@@ -133,6 +133,9 @@ func (s *BillingService) createRefund(ctx context.Context, tx *gorm.DB, p identi
 			return nil, e
 		}
 	}
+	if payment.Method == "bank_transfer" {
+		return nil, bConflict("Penerimaan transfer penjamin tidak dapat dikembalikan melalui kasir atau gateway.")
+	}
 	if in.Method != "cash" && in.Method != "digital" {
 		return nil, bInvalid("Metode refund harus cash/digital.")
 	}

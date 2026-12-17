@@ -21,6 +21,7 @@ type ADTPorts struct {
 	ResolveBed         func(context.Context, *gorm.DB, string, string) (frontdeskapi.ADTBedReference, error)
 	ResolveClass       func(context.Context, *gorm.DB, string, string) (frontdeskapi.ADTClassReference, error)
 	ListReferences     func(context.Context, *gorm.DB, string, string, int, int) ([]json.RawMessage, error)
+	ListRoomTariffs    func(context.Context, *gorm.DB, string, string, time.Time, *string, string) ([]json.RawMessage, error)
 	CaptureRoom        func(context.Context, *gorm.DB, string, string, frontdeskapi.ADTRoomChargeInput, string) (json.RawMessage, error)
 	MPIResolver        mpiapi.Resolver
 	MPIReferences      mpiapi.ReferenceRecorder

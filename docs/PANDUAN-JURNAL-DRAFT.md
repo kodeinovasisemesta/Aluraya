@@ -28,8 +28,8 @@ Penarikan ini berlaku sebelum posting dan tidak mengubah transaksi sumber atau m
 
 ## Periksa kondisi jurnal sebelum pembukuan
 
-Buka rincian jurnal dan pilih **Periksa kondisi saat ini** pada bagian **Pemeriksaan awal jurnal**. Hasil memperlihatkan waktu serta versi jurnal yang diperiksa, status jurnal, kesesuaian sumber dengan snapshot, periode, akun dan keseimbangan debit/kredit. Tinjau bagian yang gagal dan ulangi pemeriksaan setelah penanganan sesuai kewenangan. Pemeriksaan dapat dijalankan pada jurnal mana pun, tetapi hanya jurnal berstatus disetujui yang lolos pemeriksaan status.
+Buka rincian jurnal dan pilih **Periksa kondisi saat ini** pada bagian **Pemeriksaan awal jurnal**. Hasil memperlihatkan waktu serta versi jurnal yang diperiksa, status jurnal, kesesuaian sumber dengan snapshot, periode, akun dan keseimbangan debit/kredit. Tinjau bagian yang gagal dan ulangi pemeriksaan setelah penanganan sesuai kewenangan. Pemeriksaan dapat dijalankan pada jurnal mana pun, tetapi jurnal harus disetujui dan belum dibukukan untuk lolos pemeriksaan status.
 
-Hasil menunjukkan kondisi pada saat diperiksa dan dapat berubah. Semua pemeriksaan yang lulus tidak menetapkan kelayakan akuntansi atau izin posting; pemilik GL dan kebijakan Finance harus ditetapkan, dan validasi harus diulang dalam transaksi posting yang akan dikembangkan.
+Hasil menunjukkan kondisi pada saat diperiksa dan dapat berubah. Semua pemeriksaan yang lulus tidak menetapkan kelayakan akuntansi atau izin posting; pemilik GL dan kebijakan Finance harus ditetapkan, dan sistem mengulangi validasi saat pembukuan.
 
-Intent sumber tetap `native_pending`, dan jurnal belum menjadi posting GL, saldo buku besar atau bukti pengiriman ERP. Pemilik GL, kebijakan tanggal dan akun, posting, reversal serta tutup buku mengikuti tahap pengembangan dan penerimaan Finance selanjutnya.
+Rekaman sumber tetap berstatus `native_pending` sesudah pembukuan. Periksa **Rekonsiliasi jurnal** dan ID entri terkait. Lanjutkan ke [panduan buku besar](PANDUAN-BUKU-BESAR-NATIVE.md).

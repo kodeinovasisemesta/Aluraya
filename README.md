@@ -2,6 +2,8 @@
 
 Fondasi SIMRS modular dengan Next.js + Chakra UI, Go + GORM, dan PostgreSQL. Implementasi development mencakup platform/master T01–T03, MPI T04, Revenue/Finance T05, rawat jalan T06, RME T07, stok T08, penunjang manual T09, dispensing T10, billing/klaim T11, kendali dan verifikasi rehearsal pilot T12, episode IGD/inap dan ADT/bed T13 serta asuhan keperawatan, handover, eMAR dan clinical pathway T14. Pilot operasional RS tetap memerlukan penerimaan scope, UAT, data, petugas serta integrasi yang dibutuhkan. Buku besar lengkap mengikuti T19. Pencocokan IHS, registrasi, pemeriksaan dokter, diagnosis final dan penutupan Encounter tersedia untuk uji sandbox SATUSEHAT. Verifikasi dengan fasilitas, vendor pembayaran dan BPJS/grouper masih terbuka.
 
+Untuk pengujian Finance hingga migrasi 99, lihat [audit integrasi akuntansi](docs/AUDIT-INTEGRASI-AKUNTANSI-ALURAYA.md), [panduan valuasi persediaan serta HPP farmasi](docs/PANDUAN-VALUASI-PERSEDIAAN.md) dan [panduan utang pemasok](docs/PANDUAN-UTANG-PEMASOK.md).
+
 ## Jalankan dengan Docker
 
 Prasyarat: Docker/Compose aktif, Node.js 24 untuk membuat konfigurasi lokal. Development memakai port web **3100**, API **8080**, database **5440** dan ClamAV **3310**, semuanya dipublikasikan pada loopback.
@@ -15,6 +17,29 @@ make status
 `make env` membuat `.env` dari contoh jika belum ada dan menghasilkan kunci enkripsi identitas acak. Nilai database contoh hanya untuk development. File `.env`, file privat, backup dan data kerja tidak masuk Git. Jangan menjalankan `docker compose config` lalu membagikan hasilnya karena environment teresolusi dapat mengandung secret.
 
 Buka [Aluraya development](http://localhost:3100). ClamAV memerlukan waktu untuk menyiapkan signature pada boot pertama; API tetap berjalan, tetapi berkas tidak dirilis bila scan tidak tersedia.
+
+### Masuk dengan akun demo lokal
+
+Mode ini opsional dan secara bawaan tidak aktif. Untuk menguji login tanpa kode pada akun berakhiran `@aluraya.local`, gunakan `LOCAL_DEMO_PASSWORD_ONLY=true` di `.env` lokal, dengan `APP_ENV=development` dan seluruh `TRUSTED_ORIGINS` mengarah ke loopback. Pertahankan `REQUIRE_ADMIN_MFA=true`. Jalankan `make up` setelah perubahan, lalu buka [login lokal](http://localhost:3100/login). Gunakan hanya dengan data dan akun sintetis.
+
+Mode demo tetap memeriksa kata sandi, status akun dan hak akses. Kunci autentikator dan kode pemulihan tetap tersimpan. Sesi ini tidak membuktikan MFA untuk pengajuan valuasi, dokumen pemasok, transfer penjamin atau pembukuan. Jika perlu melakukan tindakan tersebut, gunakan **Keamanan akun** untuk keluar dan masuk kembali dengan verifikasi, atau buka [login dengan verifikasi](http://localhost:3100/login?verify=1) saat sudah keluar. Untuk mematikan mode demo, ubah flag menjadi `false` dan buat ulang API. Sesi demo tidak berlaku selama mode tersebut dimatikan.
+
+### Demo harian dan perjalanan pasien
+
+Pada fasilitas demo rawat jalan lokal yang sudah memiliki data dasar, jalankan `make demo-outpatient` untuk menyiapkan akun dan prasyarat keuangan sintetis. Di [Loket hari ini](http://localhost:3100/frontdesk), masuk sebagai admin demo dan pilih **Siapkan Demo Hari Ini**. Ikuti [panduan per akun sampai pembukuan](docs/PANDUAN-DEMO-RAWAT-JALAN.md). Ringkasan kunjungan menampilkan **Perjalanan pasien** sesuai hak petugas.
+
+Untuk menguji alur satu konsultasi tunai dengan akun dan database sementara, gunakan `make test-journey`. Uji mencakup persiapan berulang, pendaftaran, antrean, asesmen, RME, tagihan, pembayaran, kas, pemisahan tugas dan pembukuan dua jurnal.
+
+**Sprint 2 · [Demo empat layanan](docs/PANDUAN-DEMO-EMPAT-LAYANAN.md).** Pada fasilitas demo yang sama, `make demo-outpatient-full` mencakup persiapan dasar dan menambahkan tarif serta stok simulasi terpisah. Buka **Siapkan Demo Hari Ini → Latihan empat layanan · Rp350.000**. Ikuti tugas tiap peran di [Ringkasan](http://localhost:3100/workspace) atau dari lonceng notifikasi. Target latihan adalah satu kunjungan, empat sumber biaya, satu invoice lunas, satu mutasi kas masuk dan lima jurnal dibukukan.
+
+Jalankan `make test-journey-full` untuk menguji alur tersebut secara terpisah dengan PostgreSQL lokal. Untuk menyertakan uji tampilan, gunakan Node.js 24, Chromium dan variabel `PLAYWRIGHT_MODULE_URL` berisi URL berkas modul Playwright lokal (`file:///…/playwright/index.mjs`). Jalankan `npm run web:build` lalu `node --env-file=.env tests/outpatient-journey.mjs --complete --ui`.
+
+### Sprint 3 · Pembukuan dan integrasi
+
+Setelah migrasi 100–101, jalankan `make demo-finance` pada fasilitas demo lokal untuk menyiapkan empat akun aset dan periode latihan bulan sebelumnya. Buka [Akuntansi](http://localhost:3100/revenue/accounting?tab=book-closing). Panduan tersedia untuk [tutup buku dan pembukaan kembali](docs/PANDUAN-PERIODE-AKUNTANSI.md), [aset tetap dan penyusutan](docs/PANDUAN-ASET-TETAP.md), serta [arus kas dan umur utang pemasok](docs/PANDUAN-ARUS-KAS-DAN-UTANG.md). Perintah persiapan tidak menutup periode atau membukukan transaksi.
+
+- `make test-finance-cycle` menjalankan skenario empat layanan, dua jurnal aset nonkas, pemeriksaan saldo, penutupan dan pembukaan kembali di basis data sementara. Untuk uji tampilan, gunakan prasyarat di atas dan `node --env-file=.env tests/outpatient-journey.mjs --finance --ui`.
+- `make test-integrations-offline` memeriksa jalur BPJS manual, SATUSEHAT dan pembayaran tanpa menghubungi mitra. Lihat [batas pengujian dan opsi konfigurasi](docs/PANDUAN-UJI-INTEGRASI-EKSTERNAL.md).
 
 ### Buat administrator pertama
 

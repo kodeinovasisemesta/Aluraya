@@ -53,8 +53,9 @@ const tabs: TabItem<Tab>[] = [
   { value: "tasks", label: "Tugas & hasil kritis", icon: BellRing },
 ];
 
-function Workspace({ encounterID }: { encounterID: string }) {
-  const [result, setResult] = useState<ContextResult | null>(null), [timeline, setTimeline] = useState<TimelineResult>({ documents: [], consents: [], safety_reviews: [] }), [tab, setTab] = useState<Tab>("timeline"), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(true), [error, setError] = useState(""), [message, setMessage] = useState(""), [documentID, setDocumentID] = useState<string | null>(null), [expanded, setExpanded] = useState<string | null>(null),
+type EncounterEntry = { encounterID: string; initialTab: "timeline" | "diagnostics" };
+function Workspace({ encounterID, initialTab }: EncounterEntry) {
+  const [result, setResult] = useState<ContextResult | null>(null), [timeline, setTimeline] = useState<TimelineResult>({ documents: [], consents: [], safety_reviews: [] }), [tab, setTab] = useState<Tab>(initialTab), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(true), [error, setError] = useState(""), [message, setMessage] = useState(""), [documentID, setDocumentID] = useState<string | null>(null), [expanded, setExpanded] = useState<string | null>(null),
     [newOrderKind, setNewOrderKind] = useState<OrderKind | undefined>(),
     [createSOAP, setCreateSOAP] = useState(false);
   const request = useRef(0), contextVersion = useRef("");
@@ -117,4 +118,6 @@ function Workspace({ encounterID }: { encounterID: string }) {
 }
 
 export function EmrWorklist() { return <EmrGate><Worklist /></EmrGate>; }
-export function EmrWorkspace({ encounterID }: { encounterID: string }) { return <EmrGate><Workspace key={encounterID} encounterID={encounterID} /></EmrGate>; }
+export function EmrWorkspace(props: EncounterEntry) {
+  return <EmrGate><Workspace key={props.encounterID + props.initialTab} {...props} /></EmrGate>;
+}

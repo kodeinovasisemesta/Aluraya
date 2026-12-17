@@ -103,7 +103,13 @@ func TestADTPostgresIntegration(t *testing.T) {
 		must(db.Exec("INSERT INTO mpi.patients(id,facility_id,mrn,name,sex,identity_status,identity_kind,verification_source,created_by,updated_by)VALUES(?,?,?,'Synthetic Temporary ADT Patient','unknown','temporary','unknown','unknown',?,?)", p, fac, p, actor, actor).Error)
 	}
 	mpiSvc := mpi.New(db)
-	core := New(db, Ports{MPIResolver: mpiSvc, MPIReferences: mpiSvc, MPIIdentitySnapshots: mpiSvc, MPIReferenceGroups: mpiSvc, ResolveUnit: func(_ context.Context, tx *gorm.DB, f, u string) (UnitRef, error) {
+	payer, contract := id(), id()
+	core := New(db, Ports{ResolveCoverage: func(ctx context.Context, tx *gorm.DB, f, g, c, classID string, at time.Time) (json.RawMessage, error) {
+		if f != fac || g != payer || c != contract {
+			return nil, errors.New("wrong coverage")
+		}
+		return aJSON(map[string]any{"pricing_status": "contract_reference", "guarantor_id": payer, "contract_id": contract}), nil
+	}, MPIResolver: mpiSvc, MPIReferences: mpiSvc, MPIIdentitySnapshots: mpiSvc, MPIReferenceGroups: mpiSvc, ResolveUnit: func(_ context.Context, tx *gorm.DB, f, u string) (UnitRef, error) {
 		if !aTx(tx) || f != fac || u != unit && u != ward {
 			return UnitRef{}, errors.New("invalid unit")
 		}
@@ -141,6 +147,9 @@ func TestADTPostgresIntegration(t *testing.T) {
 	}, CaptureRoom: func(ctx context.Context, tx *gorm.DB, f, a string, in frontdeskapi.ADTRoomChargeInput, req string) (json.RawMessage, error) {
 		if !aTx(tx) || f != fac || a != actor || in.Quantity == "" || !in.ExitedAt.After(in.OccupiedAt) || !in.OccurredAt.Equal(in.OccupiedAt) {
 			return nil, errors.New("invalid room proof")
+		}
+		if valueOrEmpty(in.ContractID) != contract || valueOrEmpty(in.GuarantorID) != payer || in.ServiceClassID != class {
+			return nil, errors.New("room coverage missing")
 		}
 		captures.Add(1)
 		if _, e := outbox.Enqueue(ctx, tx, outbox.Input{FacilityID: fac, Kind: "frontdesk.adt.synthetic_capture.v1", SourceKey: in.StayID, Payload: aJSON(map[string]any{"quantity": in.Quantity})}); e != nil {
@@ -523,6 +532,20 @@ func TestADTPostgresIntegration(t *testing.T) {
 		must(json.Unmarshal(raw, &result))
 		policy = result.Item
 		charge := ADTChargeInput{ADTAction: action(target.Version), ADTContext: contextFor(epA.ID), PolicyID: policy.ID, TariffID: id()}
+		if e = db.Transaction(func(tx *gorm.DB) error { _, e := svc.chargeRoom(ctx, tx, admin, target.ID, charge, "test"); return e }); e == nil || captures.Load() != 0 {
+			t.Fatal("room billed before payer confirmation")
+		}
+		must(db.Transaction(func(tx *gorm.DB) error {
+			_, err := episodes.completeCoverage(ctx, tx, admin, epA.ID, episodeCoverageInput{EpisodeAction: EpisodeAction{Version: charge.EpisodeVersion, Reason: "Synthetic payer confirmation", EvidenceRef: "SYN_PROOF"}, Coverage: CoverageSelection{Mode: "payer", GuarantorID: payer, ContractID: contract}}, "test")
+			return err
+		}))
+		charge.ADTContext = contextFor(epA.ID)
+		wrongID := id()
+		charge.ContractID = &wrongID
+		if e = db.Transaction(func(tx *gorm.DB) error { _, e := svc.chargeRoom(ctx, tx, admin, target.ID, charge, "test"); return e }); e == nil || captures.Load() != 0 {
+			t.Fatal("room billed against a different contract")
+		}
+		charge.ContractID = nil
 		captureFailure.Store(true)
 		if _, _, e = run(admin, "room-charge", charge.ADTAction, charge, svc.guard(ctx, admin, charge.ADTContext), func(tx *gorm.DB) (any, error) { return svc.chargeRoom(ctx, tx, admin, target.ID, charge, "test") }); e == nil {
 			t.Fatal("Revenue failure ignored")

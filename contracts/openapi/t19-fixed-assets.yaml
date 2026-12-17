@@ -1,0 +1,193 @@
+openapi: 3.1.0
+info:
+  title: Aluraya Finance — Aset tetap dan penyusutan
+  version: 1.0.0
+  description: >-
+    Semua operasi memerlukan finance.read pada fasilitas sesi. Perubahan memerlukan izin tindakan,
+    MFA terverifikasi serta token CSRF. Tanggal mengikuti waktu Jakarta. Angka dalam string desimal IDR.
+    Jurnal diproses terpisah dari persetujuan dokumen dan harus bertanggal sama dengan dokumen.
+security: [{sessionCookie: []}]
+paths:
+  /api/v1/finance/fixed-assets:
+    get:
+      operationId: listFixedAssets
+      summary: Daftar aset, jadwal penyusutan dan ringkasan dari jurnal dibukukan
+      parameters:
+        - in: query
+          name: filter
+          schema: {type: string, enum: [all, register, depreciation, due, submitted, returned, unposted]}
+          description: register memuat saldo awal selain yang dikembalikan. due memuat aset dengan penyusutan jatuh tempo dan siap diajukan.
+        - {in: query, name: q, description: Cari kode atau nama aset, schema: {type: string, maxLength: 120}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+      responses:
+        '200':
+          description: Ringkasan seluruh fasilitas mengikuti buku besar tanpa filter daftar
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, has_more, limit, offset, summary]
+                properties:
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  has_more: {type: boolean}
+                  items: {type: array, items: {$ref: '#/components/schemas/Document'}}
+                  summary:
+                    type: object
+                    required: [count, cost, depreciated, book_value, due]
+                    properties:
+                      count: {type: integer}
+                      cost: {type: string}
+                      depreciated: {type: string}
+                      book_value: {type: string}
+                      due: {type: integer}
+        '401': {description: Sesi diperlukan}
+        '403': {description: Akses ditolak}
+        '422': {description: Parameter tidak valid}
+    post:
+      operationId: submitFixedAssetDocument
+      summary: Ajukan saldo awal atau penyusutan berikutnya dengan finance.write
+      parameters:
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/Opening'}
+                - {$ref: '#/components/schemas/Depreciation'}
+      responses:
+        '200': {$ref: '#/components/responses/Result'}
+        '401': {description: Sesi diperlukan}
+        '403': {description: Akses atau MFA tidak memenuhi syarat}
+        '409': {description: Periksa periode terbuka, kode unik, akun, pemilik buku besar dan jadwal terbaru}
+        '422': {description: Isi permintaan tidak valid}
+  /api/v1/finance/fixed-assets/{id}/approve:
+    post:
+      operationId: approveFixedAssetDocument
+      summary: Setujui dengan finance.review dan terbitkan satu sumber jurnal internal
+      parameters:
+        - {$ref: '#/components/parameters/CSRF'}
+        - {$ref: '#/components/parameters/DocumentID'}
+      requestBody: {$ref: '#/components/requestBodies/Review'}
+      responses:
+        '200': {$ref: '#/components/responses/Result'}
+        '401': {description: Sesi diperlukan}
+        '403': {description: Diperlukan pemeriksa berbeda dengan MFA}
+        '404': {description: Dokumen tidak ditemukan pada fasilitas}
+        '409': {description: Versi, akun, kunci permintaan atau periode tidak sesuai}
+        '422': {description: Isian tidak valid}
+  /api/v1/finance/fixed-assets/{id}/return:
+    post:
+      operationId: returnFixedAssetDocument
+      summary: Kembalikan dokumen dengan finance.review tanpa menerbitkan sumber jurnal
+      parameters:
+        - {$ref: '#/components/parameters/CSRF'}
+        - {$ref: '#/components/parameters/DocumentID'}
+      requestBody: {$ref: '#/components/requestBodies/Review'}
+      responses:
+        '200': {$ref: '#/components/responses/Result'}
+        '401': {description: Sesi diperlukan}
+        '403': {description: Diperlukan pemeriksa berbeda dengan MFA}
+        '404': {description: Dokumen tidak ditemukan pada fasilitas}
+        '409': {description: Versi atau kunci permintaan tidak sesuai}
+        '422': {description: Isian tidak valid}
+components:
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: aluraya_session}
+  parameters:
+    CSRF: {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+    DocumentID: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+  requestBodies:
+    Review:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [request_key, version, review_ref]
+            properties:
+              request_key: {type: string, format: uuid}
+              version: {type: integer, minimum: 1}
+              review_ref: {$ref: '#/components/schemas/Reference'}
+  responses:
+    Result:
+      description: Dokumen terbaru dan penanda pengulangan permintaan
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item, replayed]
+            properties:
+              item: {$ref: '#/components/schemas/Document'}
+              replayed: {type: boolean}
+  schemas:
+    Code: {type: string, pattern: '^[A-Za-z0-9_.-]{1,64}$'}
+    Reference: {type: string, minLength: 10, maxLength: 200}
+    Amount: {type: string, pattern: '^[0-9]{1,16}(\.[0-9]{1,4})?$'}
+    Opening:
+      type: object
+      additionalProperties: false
+      required: [kind, request_key, accounting_date, code, name, cost, residual, life_months, asset_account, opening_account, expense_account, accumulated_account, evidence_ref]
+      properties:
+        kind: {const: asset_opening}
+        request_key: {type: string, format: uuid}
+        accounting_date: {type: string, format: date}
+        code: {$ref: '#/components/schemas/Code'}
+        name: {type: string, minLength: 2, maxLength: 150}
+        cost: {$ref: '#/components/schemas/Amount'}
+        residual: {$ref: '#/components/schemas/Amount'}
+        life_months: {type: integer, minimum: 1, maximum: 600}
+        asset_account: {$ref: '#/components/schemas/Code'}
+        opening_account: {$ref: '#/components/schemas/Code'}
+        expense_account: {$ref: '#/components/schemas/Code'}
+        accumulated_account: {$ref: '#/components/schemas/Code'}
+        evidence_ref: {$ref: '#/components/schemas/Reference'}
+    Depreciation:
+      type: object
+      additionalProperties: false
+      required: [kind, request_key, accounting_date, asset_id, amount, evidence_ref]
+      properties:
+        kind: {const: asset_depreciation}
+        request_key: {type: string, format: uuid}
+        accounting_date: {type: string, format: date, description: Salin next_due}
+        asset_id: {type: string, format: uuid, description: ID dokumen saldo awal}
+        amount: {$ref: '#/components/schemas/Amount', description: Salin next_amount}
+        evidence_ref: {$ref: '#/components/schemas/Reference'}
+    Document:
+      type: object
+      required: [id, kind, code, name, version, status, amount, accounting_date, cost, residual, life_months, installment, mine, due, posted_count, evidence_ref, created_at, asset_account, opening_account, expense_account, accumulated_account]
+      properties:
+        id: {type: string, format: uuid}
+        asset_id: {type: string, format: uuid}
+        code: {$ref: '#/components/schemas/Code'}
+        name: {type: string}
+        kind: {type: string, enum: [asset_opening, asset_depreciation]}
+        version: {type: integer}
+        status: {type: string, enum: [submitted, approved, returned]}
+        amount: {$ref: '#/components/schemas/Amount'}
+        accounting_date: {type: string, format: date}
+        cost: {$ref: '#/components/schemas/Amount'}
+        residual: {$ref: '#/components/schemas/Amount'}
+        life_months: {type: integer}
+        installment: {type: integer}
+        asset_account: {$ref: '#/components/schemas/Code'}
+        opening_account: {$ref: '#/components/schemas/Code'}
+        expense_account: {$ref: '#/components/schemas/Code'}
+        accumulated_account: {$ref: '#/components/schemas/Code'}
+        mine: {type: boolean}
+        due: {type: boolean}
+        evidence_ref: {$ref: '#/components/schemas/Reference'}
+        review_ref: {$ref: '#/components/schemas/Reference'}
+        created_at: {type: string, format: date-time}
+        reviewed_at: {type: string, format: date-time}
+        settlement_id: {type: string, format: uuid}
+        journal_status: {type: string}
+        posted_count: {type: integer}
+        posted_amount: {$ref: '#/components/schemas/Amount'}
+        book_value: {$ref: '#/components/schemas/Amount'}
+        next_due: {type: string, format: date}
+        next_amount: {$ref: '#/components/schemas/Amount'}

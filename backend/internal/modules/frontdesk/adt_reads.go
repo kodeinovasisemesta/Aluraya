@@ -243,6 +243,42 @@ func (s *ADTService) detailHTTP(w http.ResponseWriter, r *http.Request, kind str
 		adtFailure(w, e)
 	}
 }
+func (s *ADTService) roomTariffsHTTP(w http.ResponseWriter, r *http.Request) {
+	p, ok := fdPrincipal(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if !fdUUID.MatchString(id) || s.ports.ListRoomTariffs == nil {
+		adtFailure(w, fdInvalid("Referensi penempatan atau tarif kamar belum tersedia."))
+		return
+	}
+	var items []json.RawMessage
+	err := s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+		var stay ADTAllocation
+		if e := tx.Where("facility_id=? AND id=?", p.FacilityID, id).Take(&stay).Error; e != nil {
+			return e
+		}
+		if stay.Status != "closed" || stay.OccupiedAt == nil || stay.ExitedAt == nil || stay.ChargeID != nil {
+			return fdConflict("Pilih segmen kamar yang sudah ditutup dan belum dibebankan.")
+		}
+		coverage, _, e := encounterCoverage(r.Context(), tx, p.FacilityID, stay.EpisodeID)
+		if e != nil {
+			return e
+		}
+		if !coverage.Priced() {
+			return fdConflict("Lengkapi cara bayar episode sebelum memilih tarif kamar.")
+		}
+		items, e = s.ports.ListRoomTariffs(r.Context(), tx, p.FacilityID, stay.RoomCode, *stay.OccupiedAt, coverage.ContractID, stay.ServiceClassID)
+		return e
+	})
+	if err != nil {
+		adtFailure(w, err)
+		return
+	}
+	fdRespond(w, 200, map[string]any{"items": items})
+}
+
 func (s *ADTService) referencesHTTP(w http.ResponseWriter, r *http.Request) {
 	p, ok := fdPrincipal(w, r)
 	if !ok {

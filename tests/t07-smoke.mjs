@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ensureMappingAccounts } from "./finance-coa-fixture.mjs";
 // T07: real browser-origin Next proxy -> Go -> fresh PostgreSQL database.
 // All users, organization and clinical references are synthetic. No credentials
 // are logged, no existing database is reset/deleted, and no external API is used.
@@ -337,6 +338,7 @@ try {
   futureTariff = await item("POST", "revenue/tariffs/"+futureTariff.id+"/submit", maker, {version:futureTariff.version});
   futureTariff = await item("POST", "revenue/tariffs/"+futureTariff.id+"/approve", checker, {version:futureTariff.version});
   let ar = await item("POST","finance/mappings",maker,{code:"SYN_T07_AR",name:"Synthetic procedure AR",patient_ar_account:"SYN_PATIENT_AR",payer_ar_account:"SYN_PAYER_AR",unbilled_revenue_account:"SYN_UNBILLED"},201);
+  await ensureMappingAccounts({ item, call, maker, checker }, ar);
   ar = await item("POST","finance/mappings/"+ar.id+"/submit",maker,{version:ar.version});
   await item("POST","finance/mappings/"+ar.id+"/approve",checker,{version:ar.version});
   const procTask = tasks.find(task => task.order_id === procedureOrder.id);
@@ -390,6 +392,7 @@ try {
   // Exercise the entire outpatient procedure-to-cash handoff on this same
   // synthetic encounter, including the finance prerequisite used by the UI.
   let cashMapping = await item("POST","finance/cash-mappings",maker,{code:"SYN_T07_CASH",name:"Synthetic outpatient cash accounts",cash_account:"SYN_CASH",bank_account:"SYN_BANK",deposit_liability_account:"SYN_DEPOSIT",discount_account:"SYN_DISCOUNT"},201);
+  await ensureMappingAccounts({ item, call, maker, checker }, cashMapping);
   cashMapping = await item("POST","finance/cash-mappings/"+cashMapping.id+"/submit",maker,{version:cashMapping.version});
   await item("POST","finance/cash-mappings/"+cashMapping.id+"/approve",checker,{version:cashMapping.version});
   const cashierShift = await item("POST","revenue/billing/shifts",maker,{idempotency_key:randomUUID(),opening_cash:"0",reason:"Synthetic outpatient cashier shift",evidence_ref:"SYN-T07-SHIFT"},201);

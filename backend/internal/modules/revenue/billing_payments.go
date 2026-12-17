@@ -294,7 +294,15 @@ func (s *BillingService) confirmPayment(ctx context.Context, tx *gorm.DB, p iden
 	if v.Status == "failed" {
 		return bConflict("Pembayaran terminal gagal tidak dapat diubah menjadi lunas.")
 	}
-	if at.IsZero() || at.After(s.now().Add(5*time.Minute)) || at.Before(v.CreatedAt.Add(-5*time.Minute)) {
+	confirmedAt := at
+	if v.Method == "bank_transfer" {
+		// A reviewed statement may predate entry. Keep its actual value date
+		// for Finance while recording the time of approval in Billing.
+		confirmedAt = s.now()
+		if v.BankTransferID == nil || v.Kind != "invoice" || v.Party != "payer" || v.InvoiceID == nil || at.IsZero() || !v.ReceivedAt.Equal(at) || at.After(confirmedAt) {
+			return bInvalid("Referensi atau waktu transfer penjamin tidak sah.")
+		}
+	} else if at.IsZero() || at.After(s.now().Add(5*time.Minute)) || at.Before(v.CreatedAt.Add(-5*time.Minute)) {
 		return bInvalid("Waktu bukti provider/penerimaan tidak sah.")
 	}
 	if v.Method == "digital" && (!textOK(external, 3, 200) || !textOK(evidence, 3, 500)) {
@@ -324,8 +332,11 @@ func (s *BillingService) confirmPayment(ctx context.Context, tx *gorm.DB, p iden
 		payer = v.Amount
 	}
 	kind := "cash_receipt"
-	if v.Method == "digital" {
+	switch v.Method {
+	case "digital":
 		kind = "digital_receipt"
+	case "bank_transfer":
+		kind = "bank_receipt"
 	}
 	if v.Kind == "deposit" {
 		kind = "deposit_receipt"
@@ -342,7 +353,7 @@ func (s *BillingService) confirmPayment(ctx context.Context, tx *gorm.DB, p iden
 	v.ExternalID = external
 	v.ProviderEvidence = evidence
 	v.FinanceSnapshot = finance
-	v.ConfirmedAt = &at
+	v.ConfirmedAt = &confirmedAt
 	v.Version++
 	v.UpdatedAt = s.now()
 	if e = tx.Save(v).Error; e != nil {

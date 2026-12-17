@@ -44,5 +44,15 @@ func (s *Service) LookupEncounter(ctx context.Context, tx *gorm.DB, facilityID, 
 	if err := json.Unmarshal(schedule.DoctorSnapshot, &doctor); err != nil {
 		return ref, err
 	}
-	return frontdeskapi.EncounterReference{ID: item.ID, EncounterKind: item.EncounterKind, FacilityID: item.FacilityID, BookingID: item.BookingID, OriginalPatientID: item.OriginalPatientID, CanonicalPatientID: item.CanonicalPatientID, UnitID: schedule.UnitID, DoctorStaffID: schedule.DoctorStaffID, DoctorUserID: doctor.UserID, ActionCode: schedule.ActionCode, AdministrativeStatus: item.AdministrativeStatus, Version: item.Version, RegisteredAt: item.RegisteredAt}, nil
+	return frontdeskapi.EncounterReference{BaseTariffEligible: allowBaseTariff(item), ID: item.ID, EncounterKind: item.EncounterKind, FacilityID: item.FacilityID, BookingID: item.BookingID, OriginalPatientID: item.OriginalPatientID, CanonicalPatientID: item.CanonicalPatientID, UnitID: schedule.UnitID, DoctorStaffID: schedule.DoctorStaffID, DoctorUserID: doctor.UserID, ActionCode: schedule.ActionCode, AdministrativeStatus: item.AdministrativeStatus, Version: item.Version, RegisteredAt: item.RegisteredAt}, nil
+}
+
+// A missing or ambiguous coverage snapshot must not cause a default charge.
+// Existing clinical references remain readable regardless of the pricing hint.
+func allowBaseTariff(v Encounter) bool {
+	if v.EncounterKind != "outpatient" || v.AdministrativeStatus == "cancelled" {
+		return false
+	}
+	ref, err := coverageReference(v.CoverageSnapshot)
+	return err == nil && ref.PricingStatus == "self_pay" && ref.ContractID == nil && ref.GuarantorID == nil && ref.ServiceClassID == nil
 }

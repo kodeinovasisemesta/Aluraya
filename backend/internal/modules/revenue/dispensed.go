@@ -106,7 +106,7 @@ func (s *Service) ListDispensingTariffs(ctx context.Context, tx *gorm.DB, facili
 		return nil, revInvalid("Referensi tarif/pagination tidak sah.")
 	}
 	var rows []struct{ Snapshot json.RawMessage }
-	err := applicable(tx.WithContext(ctx).Table("revenue.tariffs"), today(at)).Where("facility_id=? AND service_kind='drug'", facility).Select("jsonb_build_object('id',id,'code',code,'name',name,'version',version,'status',status,'service_kind',service_kind,'service_code',service_code,'price',price::text,'contract_id',contract_id,'service_class_id',service_class_id) AS snapshot").Order("code,id").Limit(limit).Offset(offset).Find(&rows).Error
+	err := applicable(tx.WithContext(ctx).Table("revenue.tariffs"), today(at)).Where("facility_id=? AND service_kind='drug'", facility).Select("jsonb_build_object('id',id,'code',code,'name',name,'version',version,'status',status,'service_kind',service_kind,'service_code',service_code,'price',price::text,'contract_id',contract_id,'service_class_id',service_class_id,'priced_on',?::date) AS snapshot", today(at)).Order("code,id").Limit(limit).Offset(offset).Find(&rows).Error
 	items := []json.RawMessage{}
 	for _, v := range rows {
 		items = append(items, v.Snapshot)

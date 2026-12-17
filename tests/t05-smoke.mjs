@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ensureMappingAccounts } from "./finance-coa-fixture.mjs";
 // T05: real browser-origin Next proxy -> Go -> fresh PostgreSQL database.
 // All users, organization and clinical references are synthetic. No credentials
 // are logged, no existing database is reset/deleted, and no external API is used.
@@ -145,6 +146,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE aluraya_migrator REVOKE EXECUTE ON FUNCTIONS F
   pass("approved clinical references, service class and minimum billing identity fixture");
 
   let mapping = await item("POST", "finance/mappings", maker, { code: "SYN_REVENUE", name: "Synthetic Pending Mapping", patient_ar_account: "SYN_AR_PATIENT", payer_ar_account: "SYN_AR_PAYER", unbilled_revenue_account: "SYN_UNBILLED" }, 201);
+  await ensureMappingAccounts({ item, call, maker, checker }, mapping);
   mapping = await item("POST", `finance/mappings/${mapping.id}/submit`, maker, { version: mapping.version }); await call("POST", `finance/mappings/${mapping.id}/approve`, maker, { version: mapping.version }, 403);
   mapping = await item("POST", `finance/mappings/${mapping.id}/approve`, checker, { version: mapping.version }); assert.equal(mapping.status, "active");
   await call("PATCH", `finance/mappings/${mapping.id}`, maker, { version: mapping.version, patient_ar_account: "FORBIDDEN" }, 409);
@@ -180,6 +182,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE aluraya_migrator REVOKE EXECUTE ON FUNCTIONS F
 
   let newMapping = await item("POST", `finance/mappings/${mapping.id}/revisions`, maker, { version: mapping.version }, 201);
   newMapping = await item("PATCH", `finance/mappings/${newMapping.id}`, maker, { version: newMapping.version, patient_ar_account: "SYN_NEW_AR_PATIENT", payer_ar_account: "SYN_NEW_AR_PAYER", unbilled_revenue_account: "SYN_NEW_UNBILLED" });
+  await ensureMappingAccounts({ item, call, maker, checker }, newMapping);
   newMapping = await item("POST", `finance/mappings/${newMapping.id}/submit`, maker, { version: newMapping.version }); newMapping = await item("POST", `finance/mappings/${newMapping.id}/approve`, checker, { version: newMapping.version });
   const reverseBody = { idempotency_key: randomUUID(), reason: "Synthetic full reversal with original account mapping" };
   const reversal = await item("POST", `revenue/charges/${charge.id}/reverse`, maker, reverseBody, 201); assert.equal(reversal.net_amount, "-231.0000"); assert.equal(reversal.patient_amount, "-131.0000"); assert.equal(reversal.payer_amount, "-100.0000"); assert.equal(reversal.reversal_of_id, charge.id);

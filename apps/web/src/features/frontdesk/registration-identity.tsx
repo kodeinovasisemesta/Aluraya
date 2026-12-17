@@ -9,12 +9,12 @@ import { MpiGate, Panel, PatientIdentity } from "@/features/mpi/shared";
 import type { Patient, SearchInput } from "@/features/mpi/types";
 
 type Mode = "mrn" | "nik" | "demographics";
-type Selection = { onSelect: (patient: Patient) => void; onCancel?: () => void; allowCreate?: boolean };
+type Selection = { demoMRN?: string; onSelect: (patient: Patient) => void; onCancel?: () => void; allowCreate?: boolean };
 
-function IdentityLookup({ onSelect, onCancel, allowCreate = true }: Selection) {
+function IdentityLookup({ onSelect, onCancel, allowCreate = true, demoMRN }: Selection) {
   const session = useSession();
   const [mode, setMode] = useState<Mode>("mrn");
-  const [lookup, setLookup] = useState("");
+  const [lookup, setLookup] = useState(demoMRN ?? "");
   const [name, setName] = useState("");
   const [dob, setDob] = useState("");
   const [newPatient, setNewPatient] = useState<Partial<Patient> | null>(null);
@@ -57,7 +57,7 @@ function IdentityLookup({ onSelect, onCancel, allowCreate = true }: Selection) {
       <Grid templateColumns={{ base: "1fr", md: mode === "demographics" ? "1fr 1.25fr 1fr" : "1fr 2fr" }} gap="4" alignItems="end">
         <Field.Root>
           <Field.Label>Cari berdasarkan</Field.Label>
-          <NativeSelect.Root>
+          <NativeSelect.Root disabled={!!demoMRN}>
             <NativeSelect.Field name="lookup_mode" value={mode} onChange={event => {
               setMode(event.target.value as Mode);
               setLookup("");
@@ -81,7 +81,7 @@ function IdentityLookup({ onSelect, onCancel, allowCreate = true }: Selection) {
           </Field.Root>
         </> : <Field.Root required>
           <Field.Label>{mode === "nik" ? "NIK" : "Nomor RM"}</Field.Label>
-          <Input name="identity_lookup" value={lookup} onChange={event => setLookup(event.target.value)}
+          <Input readOnly={!!demoMRN} name="identity_lookup" value={lookup} onChange={event => setLookup(event.target.value)}
             required autoComplete="off" inputMode={mode === "nik" ? "numeric" : "text"}
             minLength={mode === "nik" ? 16 : 2} maxLength={mode === "nik" ? 16 : 80}
             pattern={mode === "nik" ? "[0-9]{16}" : undefined}
@@ -100,7 +100,7 @@ function IdentityLookup({ onSelect, onCancel, allowCreate = true }: Selection) {
       {!items.length ? <Notice>Tidak ada pasien yang cocok. Periksa kembali pengenal atau cari melalui nama dan tanggal lahir.</Notice> :
         <VStack align="stretch" gap="3">
           {items.map(patient => <PatientIdentity key={patient.id} patient={patient} action={
-            <Button type="button" size="sm" colorPalette="brand" disabled={busy} onClick={() => onSelect(patient)}>Pilih pasien</Button>
+            <Button type="button" size="sm" colorPalette="brand" disabled={busy || (!!demoMRN && patient.mrn !== demoMRN)} onClick={() => onSelect(patient)}>Pilih pasien</Button>
           } />)}
         </VStack>}
       {(offset > 0 || hasMore) && <HStack mt="4" flexWrap="wrap">

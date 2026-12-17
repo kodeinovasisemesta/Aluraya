@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Text } from "@chakra-ui/react";
 import { Notice } from "@/components/platform/shell";
 import { Confirmation, Datum, Details, Evidence, Feedback, FormButtons, fv, Panel, Select, TextField, useDetail, useMutation } from "@/features/billing/shared";
@@ -20,7 +20,7 @@ type Note = { id: string; version: number; status: string; sha256?: string };
  */
 export function NurseTriageForm({ detail, context, done, cancel }: { detail: EpisodeDetail; context: CareContext; done: () => void; cancel: () => void }) {
   const [protocolID, setProtocolID] = useState(""), [level, setLevel] = useState(""), [error, setError] = useState(""), [note, setNote] = useState<Note | null>(null);
-  const [checklist, setChecklist] = useState<TriageChecklistResult | null>(null), update = useCallback((value: TriageChecklistResult) => setChecklist(value), []);
+  const [checklist, setChecklist] = useState<TriageChecklistResult | null>(null);
   const command = useMutation(() => {}, true);
   const templates = useDetail<{ items: Reference[] }>(`${careBase}/references/template?limit=100&offset=0`);
   const protocols = triageProtocols(templates.data?.items ?? []), protocol = protocols.find(row => row.id === protocolID), chosen = protocol?.levels.find(row => row.code === level);
@@ -52,7 +52,7 @@ export function NurseTriageForm({ detail, context, done, cancel }: { detail: Epi
       <Select name="protocol_document_id" label="Protokol triase efektif" value={protocolID} onChange={value => { setProtocolID(value); setLevel(""); }} options={protocols.map(row => ({ value: row.id, label: row.title }))} />
       <Select name="level_code" label="Tingkat menurut protokol RS" value={level} onChange={setLevel} disabled={!protocol} options={protocol?.levels.map(row => ({ value: row.code, label: row.label })) ?? []} />
       {!templates.loading && !protocols.length && <Notice>Belum ada protokol triase terbit yang dapat dibaca. Hubungi komite medik/superadmin.</Notice>}
-      <TriageChecklist onChange={update} arrivedAt={detail.item.registered_at} targetMinutes={chosen?.max_wait_minutes ?? null} levelLabel={chosen?.label} />
+      <TriageChecklist onChange={setChecklist} arrivedAt={detail.item.registered_at} targetMinutes={chosen?.max_wait_minutes ?? null} levelLabel={chosen?.label} />
       <Evidence />
       <Confirmation>Saya perawat/bidan yang bertugas di IGD, telah mencocokkan identitas pasien dan menilai sesuai protokol RS. Catatan final tidak dapat diubah, hanya ditambah addendum.</Confirmation>
       <FormButtons busy={command.busy} label={note ? "Lanjutkan penyimpanan triase" : "Simpan & tautkan triase"} cancel={cancel} disabled={!protocolID || !level} />

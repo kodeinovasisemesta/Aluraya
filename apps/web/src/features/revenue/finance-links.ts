@@ -9,3 +9,14 @@ export function settlementInvoiceHref(invoiceID: string | null | undefined, perm
   return permissions.includes("billing.read") && uuid.test(invoiceID ?? "")
     ? `/billing/invoices/${invoiceID}` : null;
 }
+
+export function settlementReceiptHref(receiptID: string | null | undefined, permissions: readonly string[]): string | null {
+  return permissions.includes("billing.read") && uuid.test(receiptID ?? "")
+    ? `/api/backend/revenue/billing/receipts/${receiptID}` : null;
+}
+
+export function settlementSourceHref(settlementID: string | null | undefined, permissions: readonly string[], journalID?: string | null): string | null {
+  if (!permissions.includes("finance.read") || !uuid.test(settlementID ?? "")) return null;
+  const source = `/revenue/accounting?source_kind=settlement&source_id=${settlementID}`;
+  return journalID && uuid.test(journalID) ? source + "&journal_id=" + journalID : source;
+}

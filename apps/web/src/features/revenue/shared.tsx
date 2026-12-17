@@ -5,17 +5,20 @@ import { usePathname } from "next/navigation";
 import { Box, Button, Field, HStack, Input, NativeSelect, Text } from "@chakra-ui/react";
 import { Notice, useSession } from "@/components/platform/shell";
 import { formatIDR, decimalPattern } from "./decimal";
-import { isFinanceRole } from "@/lib/role-navigation";
+
+export function DemoVerificationNotice() {
+  return <Notice>Sesi demo ini memakai kata sandi saja. Untuk tindakan yang memerlukan verifikasi dua langkah, masuk kembali melalui <Link href="/security" style={{ textDecoration: "underline" }}>Keamanan akun</Link>.</Notice>;
+}
 
 export function RevenueGate({ children, permission = "revenue.read" }: { children: React.ReactNode; permission?: string }) {
   const session = useSession();
-  return session.user.role === "admin" && session.permissions.includes(permission) ? children : <Notice>Akses Revenue / Finance belum diberikan untuk akun ini.</Notice>;
+  return !session.mfa_setup_required && session.permissions.includes(permission) ? children : <Notice>Akses Revenue / Finance belum diberikan untuk akun ini.</Notice>;
 }
 
 export function FinanceGate({ children }: { children: React.ReactNode }) {
   const session = useSession();
   if (session.mfa_setup_required) return <Notice>Aktifkan autentikasi dua langkah di Keamanan akun sebelum membuka Finance.</Notice>;
-  return (session.user.role === "admin" || isFinanceRole(session.user.role)) && session.permissions.includes("finance.read") ? children : <Notice>Akses Finance belum diberikan untuk akun ini.</Notice>;
+  return session.permissions.includes("finance.read") ? children : <Notice>Akses Finance belum diberikan untuk akun ini.</Notice>;
 }
 
 export function RevenueNav() {

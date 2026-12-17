@@ -5358,7 +5358,14 @@
       },
       "OwnerReference": {
         "type": "object",
-        "description": "Minimum owner snapshot, no clinical authorization inferred. Kind doctor is current staff reference; clinical release independently validates credential/assignment/privilege."
+        "description": "Minimum owner snapshot, no clinical authorization inferred. Kind doctor is current staff reference; clinical release independently validates credential/assignment/privilege.",
+        "properties": {
+          "priced_on": {
+            "type": "string",
+            "format": "date",
+            "description": "For current tariff references only. Date in Asia/Jakarta used to check eligibility. Other service dates require manual review."
+          }
+        }
       },
       "WorklistOrder": {
         "type": "object",
@@ -5424,6 +5431,10 @@
               "version"
             ],
             "additionalProperties": false
+          },
+          "base_tariff_eligible": {
+            "type": "boolean",
+            "description": "Optional suggestion hint for outpatient self-pay with no guarantor, contract or class. Missing means do not preselect. Revenue validates the chosen rate on submission."
           }
         },
         "required": [

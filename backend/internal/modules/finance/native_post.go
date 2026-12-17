@@ -14,10 +14,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// nativePostingInput is an internal trusted command, not an HTTP request. Any
-// future caller must authenticate the principal, enforce the approved posting
-// permission and MFA, and must not construct the principal from client input.
-// This stage registers no route and grants the runtime no posting privileges.
+// Identity and request metadata are supplied by the server.
 type nativePostingInput struct {
 	JournalID, RequestKey, RequestID string
 	ExpectedVersion                  int64
@@ -54,16 +51,10 @@ type nativePostingEntry struct {
 
 func (nativePostingEntry) TableName() string { return "finance.native_ledger_entries" }
 
-type nativePostingActor struct {
-	ID, FacilityID, Role string
-	Active, MFAEnabled   bool
-}
-
 // postNativeJournal owns its READ COMMITTED transaction, so failures cannot be
 // committed as a binding without an entry, request key and audit. Domain lock
 // order is owner → period → journal → accounts sorted by code; the active actor
 // row is share-locked first so revocation cannot race a successful command.
-// This is a development foundation, not authorization to activate posting.
 func (s *Service) postNativeJournal(ctx context.Context, in nativePostingInput) (nativePostingResult, error) {
 	var result nativePostingResult
 	principal, ok := identityapi.PrincipalFromContext(ctx)
@@ -78,7 +69,7 @@ func (s *Service) postNativeJournal(ctx context.Context, in nativePostingInput) 
 	if !finUUID.MatchString(facilityID) || !finUUID.MatchString(actorID) || !finUUID.MatchString(in.JournalID) || !finUUID.MatchString(in.RequestKey) || in.ExpectedVersion < 1 || !journalText(in.RequestID, 1, 128) {
 		return result, invalid("Perintah posting internal tidak valid.")
 	}
-	if !principal.MFAEnabled || !principal.MFAAuthenticated || !principal.HasPermission("finance.review") {
+	if !principal.MFAEnabled || !principal.MFAAuthenticated {
 		return result, forbidden("Sesi Finance berizin dengan MFA diperlukan.")
 	}
 	hash, err := digest(struct {
@@ -89,16 +80,9 @@ func (s *Service) postNativeJournal(ctx context.Context, in nativePostingInput) 
 		return result, err
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var actor nativePostingActor
-		err := tx.Table("iam.users").Clauses(clause.Locking{Strength: "SHARE"}).Select("id,facility_id,role,active,(coalesce(mfa_secret, '') <> '') AS mfa_enabled").Where("id=? AND facility_id=? AND active=?", actorID, facilityID, true).Take(&actor).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return forbidden("Petugas tidak aktif atau bukan anggota fasilitas.")
-		}
+		err := s.writer.authorize(tx, principal, "finance.post")
 		if err != nil {
 			return err
-		}
-		if actor.Role != principal.Role || !actor.MFAEnabled || !(identityapi.Principal{Role: actor.Role}).HasPermission("finance.review") {
-			return forbidden("Petugas tidak berwenang melakukan pencatatan Finance.")
 		}
 		var owner GLOwner
 		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("facility_id=?", facilityID).Take(&owner).Error
@@ -109,7 +93,7 @@ func (s *Service) postNativeJournal(ctx context.Context, in nativePostingInput) 
 			return err
 		}
 		var prior nativePostRequest
-		err = tx.Where("facility_id=? AND actor_id=? AND request_key=?", facilityID, actorID, in.RequestKey).Take(&prior).Error
+		err = s.writer.priorPost(tx, facilityID, actorID, in.RequestKey, &prior)
 		if err == nil {
 			if prior.PayloadHash != hash || prior.JournalID != in.JournalID {
 				return conflict("Kunci posting telah digunakan untuk isi lain.")
@@ -157,20 +141,7 @@ func (s *Service) postNativeJournal(ctx context.Context, in nativePostingInput) 
 		if err != nil {
 			return err
 		}
-		now := s.now()
-		binding := nativePostingBinding{ID: bindingID, FacilityID: facilityID, OwnerID: owner.ID, OwnerVersion: owner.Version, Mode: "native", BindingKind: "native_posting", SourceKind: journal.SourceKind, SourceID: journal.SourceID, CreatedAt: now}
-		if err = tx.Create(&binding).Error; err != nil {
-			return err
-		}
-		entry := nativePostingEntry{ID: entryID, FacilityID: facilityID, JournalID: journal.ID, BindingID: bindingID, OwnerID: owner.ID, OwnerVersion: owner.Version, SourceKind: journal.SourceKind, SourceID: journal.SourceID, PeriodID: journal.PeriodID, AccountingDate: journal.AccountingDate, Currency: journal.Currency, TotalDR: journal.TotalDR, TotalCR: journal.TotalCR, Lines: journal.Lines, CreatedAt: now}
-		if err = tx.Create(&entry).Error; err != nil {
-			return err
-		}
-		request := nativePostRequest{FacilityID: facilityID, ActorID: actorID, RequestKey: in.RequestKey, PayloadHash: hash, JournalID: journal.ID, EntryID: entryID, CreatedAt: now}
-		if err = tx.Create(&request).Error; err != nil {
-			return err
-		}
-		if err = audit.Record(ctx, tx, audit.Event{ActorID: &actorID, FacilityID: &facilityID, Action: "finance.native_ledger.post", ObjectType: "finance_native_ledger", ObjectID: entryID, RequestID: in.RequestID, Outcome: "success", OccurredAt: now}); err != nil {
+		if err = s.writer.post(tx, principal, in, journal, owner, hash, entryID, bindingID); err != nil {
 			return err
 		}
 		result = nativePostingResult{EntryID: entryID, BindingID: bindingID}

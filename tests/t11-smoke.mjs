@@ -1,7 +1,9 @@
 #!/usr/bin/env node
+import { ensureMappingAccounts } from "./finance-coa-fixture.mjs";
 // T11: real browser-origin Next proxy -> Go -> fresh PostgreSQL database.
 // All users, organization and clinical references are synthetic. No credentials
 // are logged, no existing database is reset/deleted, and no external API is used.
+import { installLegacyIdentity, removeLegacyIdentity } from "./t19-legacy-identity-fixture.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
@@ -234,6 +236,13 @@ try {
     for(const file of await readdir(env.MIGRATIONS_DIR)) if(/^0*\d+_.*\.up\.sql$/.test(file) && Number(file.split("_")[0])<=maxLegacyVersion) await copyFile(path.join(env.MIGRATIONS_DIR,file),path.join(legacyMigrationDir,file));
   }
   await command("go",["run","./cmd/migrate"],{commandEnv:{...env,MIGRATIONS_DIR:legacyMigrationDir??env.MIGRATIONS_DIR,DATABASE_URL:dbURL(process.env.MIGRATOR_DATABASE_URL)},cwd:path.join(root,"backend")});
+  if (legacyMigrationDir) await installLegacyIdentity(sql);
+  // The v52 schema has no posting evidence yet. Expose the empty, read-only
+  // projection needed by the current journal detail query during the upgrade.
+  if (withdrawalReview) await sql(`
+    CREATE VIEW finance.native_ledger_entries AS SELECT NULL::uuid AS id, NULL::uuid AS facility_id, NULL::uuid AS period_id, NULL::uuid AS journal_id WHERE false;
+    CREATE VIEW finance.native_ledger_reversals AS SELECT NULL::uuid AS id, NULL::uuid AS facility_id, NULL::uuid AS period_id, NULL::uuid AS original_entry_id WHERE false;
+    GRANT SELECT ON finance.native_ledger_entries,finance.native_ledger_reversals TO aluraya_runtime;`);
   // The current Go model includes these empty columns. Provide a temporary shim
   // while it creates an ordinary 52-compatible approved journal via real APIs;
   // the shim is removed before applying migration 53 through the migrator.
@@ -242,12 +251,13 @@ try {
   if(nativeLedgerReview || cashBindingReview || bankDigitalReview) nativeLedgerFilesDir=env.FILE_STORAGE_DIR;
   const bootstrapEnv={...env,BOOTSTRAP_EMAIL:email("maker"),BOOTSTRAP_NAME:"Synthetic EMR Maker",BOOTSTRAP_FACILITY_ID:facility,BOOTSTRAP_UNIT_ID:unitID};delete bootstrapEnv.BOOTSTRAP_PASSWORD;delete bootstrapEnv.BOOTSTRAP_PASSWORD_FILE;
   await command("go",["run","./cmd/bootstrap"],{commandEnv:bootstrapEnv,cwd:path.join(root,"backend"),input:password+"\n"});
+  if (legacyMigrationDir && !withdrawalReview && !nativeReversalReview) await removeLegacyIdentity(sql);
   if(cashCoverageReview){
     assert.equal((await sql("SELECT max(version) FROM platform.schema_migrations;")).trim(),"77");
-    const before=await sql("SELECT count(*)::text||':'||md5(COALESCE(string_agg(to_jsonb(x)::text,'' ORDER BY id),'')) FROM iam.users x;");
+    const before=await sql("SELECT count(*)::text||':'||md5(COALESCE(string_agg((to_jsonb(x)-'permissions')::text,'' ORDER BY id),'')) FROM iam.users x;");
     await command("go",["run","./cmd/migrate"],{commandEnv:{...env,MIGRATIONS_DIR:env.MIGRATIONS_DIR,DATABASE_URL:dbURL(process.env.MIGRATOR_DATABASE_URL)},cwd:path.join(root,"backend")});
-    assert.equal((await sql("SELECT max(version) FROM platform.schema_migrations;")).trim(),"79");
-    assert.equal(await sql("SELECT count(*)::text||':'||md5(COALESCE(string_agg(to_jsonb(x)::text,'' ORDER BY id),'')) FROM iam.users x;"),before);
+    assert.equal((await sql("SELECT count(*) FROM platform.schema_migrations WHERE version=79;")).trim(),"1");
+    assert.equal(await sql("SELECT count(*)::text||':'||md5(COALESCE(string_agg((to_jsonb(x)-'permissions')::text,'' ORDER BY id),'')) FROM iam.users x;"),before);
     pass("migration 77 to 79 preserves synthetic users before cash integration");
   }
   if(nativeLedgerReview){
@@ -262,7 +272,14 @@ try {
     assert.equal((await sql("SELECT count(*) FROM finance.native_ledger_entries;")).trim(),"0","upgrade does not create ledger entries");
     if(nativeReversalReview){assert.equal((await sql("SELECT count(*) FROM finance.native_ledger_reversals;")).trim(),"0");assert.equal((await sql("SELECT count(*) FROM finance.native_reversal_requests;")).trim(),"0");pass("migration 67 to 68 preserves existing decision and creates no reversals");}else if(nativePostingReview){assert.equal((await sql("SELECT count(*) FROM finance.native_post_requests;")).trim(),"0");pass("migration 66 to 67 preserves existing decision and creates no posting requests");}else pass("migration 65 to 66 preserves existing decision and creates no ledger entries");
   }
-  const api=launch("go",["run","./cmd/api"],path.join(root,"backend"));await ready(apiOrigin+"/health/ready",api);
+  const api=launch("go",["run","./cmd/api"],path.join(root,"backend"));
+  // The two deliberately pinned upgrade scenarios must report not-ready
+  // before the upgrade and pass full readiness after the real migration.
+  const stagedUpgrade=withdrawalReview || nativeReversalReview;
+  if (stagedUpgrade) {
+    await ready(apiOrigin+"/health/live",api);
+    assert.equal((await fetch(apiOrigin+"/health/ready")).status,503);
+  } else await ready(apiOrigin+"/health/ready",api);
   const web=launch("npm",["run","dev","--workspace","@aluraya/web","--","--hostname","127.0.0.1","--port",String(webPort)],root);await ready(origin+"/health",web);
   expect(await request("GET","frontdesk/bookings"),401,"anonymous bookings");
   const maker=await login(email("maker"));await call("GET","frontdesk/bookings",maker,undefined,403);const makerSecret=await enroll(maker);
@@ -393,6 +410,7 @@ try {
   await call("GET",c+"cases",clinician,undefined,403);
   expect(await request("POST",b+"invoices",{session:maker,csrf:"bad",body:{}}),403,"billing CSRF");
   let ar=await item("POST","finance/mappings",maker,{code:"SYN_BILL_AR",name:"Synthetic Billing Accounts",patient_ar_account:"SYN_PATIENT_AR",payer_ar_account:"SYN_PAYER_AR",unbilled_revenue_account:"SYN_UNBILLED"},201);
+  await ensureMappingAccounts({ item, call, maker, checker }, ar);
   ar=await item("POST","finance/mappings/"+ar.id+"/submit",maker,{version:ar.version});ar=await item("POST","finance/mappings/"+ar.id+"/approve",checker,{version:ar.version});
   async function fulfilled(d,quantity,batch,tariffID,coverage={},orderedQuantity=quantity){
     const order=await rx(d,orderedQuantity),accepted=await item("POST",prefix+"cases",maker,{...rxContext,idempotency_key:key(),order_id:order.id,policy_id:policy.id},201);
@@ -520,6 +538,7 @@ try {
   assert.equal((await invoiceRead(invoiceA.id)).balance.patient_paid,"0.0000");assert.equal((await call("GET",b+"payments",maker)).items.length,0);
   pass("invoice snapshots preserve source amounts; duplicate/wrong-patient billing and legacy reversal are blocked, missing cash mapping rolls back receipt");
   let cash=await item("POST","finance/cash-mappings",maker,{code:"SYN_BILL_CASH",name:"Synthetic Cash and Deposit Accounts",cash_account:"SYN_CASH",bank_account:"SYN_BANK",deposit_liability_account:"SYN_DEPOSIT",discount_account:"SYN_DISCOUNT"},201);
+  await ensureMappingAccounts({ item, call, maker, checker }, cash);
   cash=await item("POST","finance/cash-mappings/"+cash.id+"/submit",maker,{version:cash.version});
   await call("POST","finance/cash-mappings/"+cash.id+"/approve",maker,{version:cash.version},403);
   cash=await item("POST","finance/cash-mappings/"+cash.id+"/approve",checker,{version:cash.version});
@@ -538,9 +557,19 @@ try {
   const paid=await Promise.all(Array.from({length:3},()=>request("POST",b+"payments",{session:maker,body:paymentInput})));
   assert.equal(paid.filter(v=>v.response.status===201).length,1);assert.ok(paid.every(v=>[200,201].includes(v.response.status)));
   const cashPayment=paid[0].value.item;assert.ok(paid.every(v=>v.value.item.id===cashPayment.id));assert.equal((await invoiceRead(invoiceA.id)).balance.patient_due,"31.0000");
+  const beforeDeposit=await call("GET","finance/receivable-aging",maker);
+  await call("GET","finance/receivable-aging",clinician,undefined,403);
+  await call("GET","finance/receivable-aging?as_of=2000-01-01",maker,undefined,422);
   const deposit=await call("POST",b+"payments",maker,financial({kind:"deposit",party:"patient",method:"cash",amount:"50",shift_id:shift.id,received_at:new Date().toISOString(),external_reference:"SYN_DEPOSIT"}),201);
   await call("POST",b+"deposit-applications",maker,financial({invoice_id:invoiceA.id,deposit_payment_id:deposit.item.id,amount:"31"}),201);
   assert.equal((await invoiceRead(invoiceA.id)).balance.patient_due,"0.0000");
+  const afterDeposit=await call("GET","finance/receivable-aging",maker);
+  const whole = value => BigInt(value.replace(/\.0+$/, ""));
+  assert.equal(whole(beforeDeposit.total.patient_due)-whole(afterDeposit.total.patient_due),31n);
+  assert.equal(whole(beforeDeposit.total.payer_due),whole(afterDeposit.total.payer_due));
+  assert.equal(afterDeposit.buckets.length,5);
+  assert.deepEqual(Object.keys(afterDeposit.total).sort(),["bucket","invoices","patient_due","payer_due","total_due"]);
+  pass("aging reduces only patient receivables for an applied deposit and discloses no invoice or patient identity");
   const depRows=(await call("GET",b+"deposits?patient_id="+patient.id,maker)).items;assert.equal(depRows.find(v=>v.payment_id===deposit.item.id).available_amount,"19.0000");
   const printed=await call("GET",b+"receipts/"+paid[0].value.receipt.id,maker);assert.match(printed,/<html/);
   const native=(await call("GET","finance/settlements?invoice_id="+invoiceA.id,maker)).items;assert.ok(native.length>=2&&native.every(v=>v.status==="native_pending"&&v.total_dr===v.total_cr));
@@ -588,6 +617,8 @@ try {
       spareChargeID: dxChargeID, raceChargeID: sourcePack.charge_id, patientID: patient.id, uiReview: uiReview || withdrawalReview || nativeLedgerReview });
     if (withdrawalReview) {
       const { exerciseUpgrade } = await import("./t19-journal-upgrade-exercise.mjs");
+      await removeLegacyIdentity(sql);
+      await sql("DROP VIEW finance.native_ledger_entries,finance.native_ledger_reversals;");
       await exerciseUpgrade({sql, journalID:journalFixture.journal_approved_id, pass,
         migrate: () => command("go",["run","./cmd/migrate"],{commandEnv:{...env,DATABASE_URL:dbURL(process.env.MIGRATOR_DATABASE_URL)},cwd:path.join(root,"backend")})});
       const { exerciseWithdrawal } = await import("./t19-journal-withdraw-exercise.mjs");
@@ -752,7 +783,7 @@ try {
   if(cashBindingReview){const {exerciseCashBindingRefund}=await import("./t19-cash-receipt-binding-exercise.mjs");await exerciseCashBindingRefund({call,maker,receiptIntent,pass});}
   if(cashRefundBindingReview){const {exerciseCashRefundBinding}=await import("./t19-cash-refund-binding-exercise.mjs");await exerciseCashRefundBinding({call,item,request,expect,sql,maker,checker,clinician,facility,unitID,email,login,enroll,password,origin,cashPayment,cashRefundResult,appliedDepositRefund,key,pass,root,delay,makerSecret,checkerSecret,ui:process.argv.includes("--cash-refund-binding-ui"),cutoffReview:cashCutoffReview});}
   if(cashCoverageReview){
-    assert.equal((await sql("SELECT max(version) FROM platform.schema_migrations;")).trim(),"79");
+    assert.equal((await sql("SELECT count(*) FROM platform.schema_migrations WHERE version=79;")).trim(),"1");
     const {exerciseCashCoverage}=await import("./t19-cash-coverage-exercise.mjs");await exerciseCashCoverage({call,item,request,expect,sql,maker,checker,clinician,facility,unitID,email,login,enroll,password,origin,cashPayment,cashRefundResult,appliedDepositRefund,receiptIntent,deposit,key,pass,root,delay,makerSecret,checkerSecret,ui:process.argv.includes("--cash-coverage-ui")});}
   assert.equal((await invoiceRead(invoiceA.id)).balance.patient_refundable,"0.0000");
   assert.equal((await call("GET",b+"deposits?patient_id="+patient.id,maker)).items.find(v=>v.payment_id===deposit.item.id).available_amount,"19.0000");
@@ -919,6 +950,7 @@ try {
     const {exerciseNativeLedger} = await import("./t19-native-ledger-exercise.mjs");
     await exerciseNativeLedger({call,item,request,expect,sql,maker,checker,clinician,facility,chargeIntent,receiptIntent,journalFixture,date,key,pass,email,login,enroll,origin,password,makerSecret,root,access,writeFile,unlink,delay,nativeLedgerUI,setFixtureCreated:(created)=>{nativeLedgerFixtureCreated=created;}});
   }
+  if (stagedUpgrade) assert.equal((await fetch(apiOrigin+"/health/ready")).status,200);
   console.log(JSON.stringify({status:"passed",phase:withdrawalReview?"t19_withdraw":journalReview?"t19_journal":coordinatorReview?"baseline_integration":"t11",database:databaseName,checks:results.length,synthetic_data_only:true,payment_adapter:"signed_local_protocol",claims_transport:"manual_handoff",external_vendor_delivery:false,posting_status:"native_pending"},null,2));
   if(uiReview||coordinatorReview){
     const uiA=await fulfilled(drugA,"1.0000",late,tariffA.id),uiInvoice=await invoice([uiA.charge_id]);

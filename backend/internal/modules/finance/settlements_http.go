@@ -21,9 +21,9 @@ func (s *Service) RegisterSettlementRoutes(mux *http.ServeMux, a identityapi.Acc
 	add("GET", "cash-mappings/{id}/coa-review", "finance.read", s.reviewMappingCOA("cash"))
 	add("POST", "cash-mappings", "finance.write", s.createCashMapping)
 	add("PATCH", "cash-mappings/{id}", "finance.write", s.patchCashMapping)
-	for _, action := range []string{"submit", "approve", "revisions"} {
+	for _, action := range []string{"submit", "approve", "return", "revisions"} {
 		permission := "finance.write"
-		if action == "approve" {
+		if action == "approve" || action == "return" {
 			permission = "finance.review"
 		}
 		add("POST", "cash-mappings/{id}/"+action, permission, s.cashMappingAction(action))
@@ -43,17 +43,8 @@ type cashMappingInput struct {
 }
 
 func validCashMapping(v CashMapping) bool {
-	if !accountCode.MatchString(v.Code) || !text(v.Name, 2, 200) || v.EffectiveAt.IsZero() {
-		return false
-	}
-	seen := map[string]bool{}
-	for _, a := range []string{v.CashAccount, v.BankAccount, v.DepositLiabilityAccount, v.DiscountAccount} {
-		if !accountCode.MatchString(a) || seen[a] {
-			return false
-		}
-		seen[a] = true
-	}
-	return true
+	return accountCode.MatchString(v.Code) && text(v.Name, 2, 200) && !v.EffectiveAt.IsZero() &&
+		distinctAccountCodes(v.CashAccount, v.BankAccount, v.DepositLiabilityAccount, v.DiscountAccount)
 }
 func cashMappingEvent(r *http.Request, tx *gorm.DB, p identityapi.Principal, action, id string) error {
 	return audit.Record(r.Context(), tx, audit.Event{ActorID: &p.ID, FacilityID: &p.FacilityID, Action: action, ObjectType: "finance_cash_mapping", ObjectID: id, RequestID: httpserver.RequestID(r.Context()), Outcome: "success"})
@@ -215,7 +206,7 @@ func (s *Service) cashMappingAction(action string) http.HandlerFunc {
 			if e := identityapi.ValidateUser(r.Context(), tx, p.FacilityID, p.ID); e != nil {
 				return e
 			}
-			if e := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", "finance-cash-map:"+p.FacilityID).Error; e != nil {
+			if e := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", "finance-mapping:"+p.FacilityID).Error; e != nil {
 				return e
 			}
 			if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("facility_id=? AND id=?", p.FacilityID, id).Take(&v).Error; e != nil {
@@ -229,17 +220,27 @@ func (s *Service) cashMappingAction(action string) http.HandlerFunc {
 				if v.Status != "draft" {
 					return conflict("Mapping harus draft.")
 				}
+				if err := requireMappingCOA(tx, p.FacilityID, cashCOAEntries(v)); err != nil {
+					return err
+				}
 				v.Status = "submitted"
 				v.SubmittedBy = &p.ID
-			case "approve":
+			case "approve", "return":
 				if v.Status != "submitted" {
 					return conflict("Mapping belum diajukan.")
 				}
 				if v.CreatedBy == p.ID || v.LastEditedBy == p.ID || v.SubmittedBy == nil || *v.SubmittedBy == p.ID {
 					return forbidden("Reviewer kas harus berbeda dari pembuat/editor/pengaju.")
 				}
+				if action == "return" {
+					v.Status, v.SubmittedBy = "draft", nil
+					break
+				}
 				if v.EffectiveAt.After(s.now()) {
 					return invalid("Mapping kas belum berlaku.")
+				}
+				if err := requireMappingCOA(tx, p.FacilityID, cashCOAEntries(v)); err != nil {
+					return err
 				}
 				var ar Mapping
 				if e := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("facility_id=? AND status='active'", p.FacilityID).Take(&ar).Error; e != nil {

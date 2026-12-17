@@ -18,12 +18,13 @@ import (
 )
 
 type Service struct {
-	db  *gorm.DB
-	now func() time.Time
+	writer ledgerWriter
+	db     *gorm.DB
+	now    func() time.Time
 }
 
 func New(db *gorm.DB) *Service {
-	return &Service{db: db, now: func() time.Time { return time.Now().UTC() }}
+	return &Service{writer: approvedLedgerWriter{}, db: db, now: func() time.Time { return time.Now().UTC() }}
 }
 
 type Mapping struct {

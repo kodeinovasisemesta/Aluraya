@@ -9,6 +9,8 @@ Tanggal: 1 Desember 2026. Lingkup: engineering episode administratif yang terhub
 3. Episode IGD membuat encounter kanonis dengan ID yang sama. Tidak ada booking, kuota atau jadwal fiktif. Snapshot awal pasien/unit/dokter dipertahankan; versi konteks saat ini dipakai sebelum mutasi berikutnya.
 4. Akses RME tetap memerlukan dokter yang ditugaskan saat ini. Akun administrasi tanpa hubungan dokter tidak dapat menulis triase atau outcome klinis.
 
+Uji pula [cara bayar, konfirmasi tertunda dan kelas saat transfer](../SOP-ALUR-PELAYANAN-ALURAYA.md#cara-bayar-igd-dan-rawat-inap--15-desember-2026). Episode lama tanpa pilihan penjamin dapat dilengkapi dengan bukti. Biaya tindakan dan kamar menunggu konfirmasi itu.
+
 ## Triase dari sumber RME final
 
 1. Dokter berwenang memakai template/protokol triase published yang disahkan RS. Catat assessment serta kategori sesuai protokol tersebut pada RME; sistem tidak menghitung atau menentukan prioritas klinis secara otomatis.

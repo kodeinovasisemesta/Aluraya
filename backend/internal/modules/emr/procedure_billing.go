@@ -2,11 +2,13 @@ package emr
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 	"time"
 
+	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
 	identityapi "aluraya/backend/internal/modules/identity/api"
 	"aluraya/backend/internal/platform/httpserver"
 	"gorm.io/gorm"
@@ -30,7 +32,7 @@ func (s *Service) pendingProcedure(ctx context.Context, tx *gorm.DB, p identitya
 	if !emrUUID.MatchString(id) {
 		return row, emrInvalid("Bukti tindakan tidak sah.")
 	}
-	err := tx.WithContext(ctx).Select("id,encounter_id,original_patient_id,code,quantity,occurred_at").Where("facility_id=? AND id=?", p.FacilityID, id).Take(&row).Error
+	err := tx.WithContext(ctx).Select("id,encounter_id,original_patient_id,code,quantity,occurred_at,coverage_snapshot").Where("facility_id=? AND id=?", p.FacilityID, id).Take(&row).Error
 	return row, err
 }
 func (s *Service) registerPendingProcedureBilling(mux *http.ServeMux, access identityapi.Access, ports ProcedurePorts) {
@@ -73,7 +75,8 @@ func (s *Service) registerPendingProcedureBilling(mux *http.ServeMux, access ide
 		if !ok {
 			return
 		}
-		var items any
+		var items []json.RawMessage
+		var coverage frontdeskapi.ProcedureCoverage
 		err := s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 			row, e := s.pendingProcedure(r.Context(), tx, p, r.PathValue("id"))
 			if e != nil {
@@ -85,16 +88,9 @@ func (s *Service) registerPendingProcedureBilling(mux *http.ServeMux, access ide
 			} else if !errors.Is(e, gorm.ErrRecordNotFound) {
 				return e
 			}
-			coverage, e := procedureCoverage(r.Context(), tx, p, ports, row.EncounterID)
+			items, coverage, e = listProcedureTariffs(r.Context(), tx, p, ports, row)
 			if e != nil {
 				return e
-			}
-			if ports.Tariffs == nil {
-				return emrInvalid("Referensi tarif belum tersedia.")
-			}
-			items, e = ports.Tariffs(r.Context(), tx, p.FacilityID, row.Code, row.OccurredAt, coverage.ContractID, coverage.ServiceClassID)
-			if e != nil {
-				return procedurePricingError(e)
 			}
 			return s.event(r.Context(), tx, p, "emr.procedure.billing_tariffs_read", "emr_procedure", row.ID, httpserver.RequestID(r.Context()))
 		})
@@ -102,9 +98,9 @@ func (s *Service) registerPendingProcedureBilling(mux *http.ServeMux, access ide
 			emrFailure(w, err)
 			return
 		}
-		emrRespond(w, 200, map[string]any{"items": items})
+		emrRespond(w, 200, map[string]any{"items": items, "coverage": coverage})
 	})))
-	mux.Handle("POST /api/v1/revenue/billing/procedures/{id}/charge", access.Require("billing.write")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("POST /api/v1/revenue/billing/procedures/{id}/charge", access.Require("billing.procedure.charge")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := emrPrincipal(w, r)
 		if !ok {
 			return
@@ -133,7 +129,7 @@ func (s *Service) registerPendingProcedureBilling(mux *http.ServeMux, access ide
 			if patient.Canonical.Version != in.PatientVersion || (!strings.EqualFold(in.PatientID, patient.Canonical.ID) && !strings.EqualFold(in.PatientID, patient.Original.ID)) {
 				return nil, emrConflict("Identitas pasien berubah atau berbeda. Muat ulang dan cocokkan kembali.")
 			}
-			return s.captureOutpatientProcedure(r.Context(), tx, p, ports, row, in.TariffID, httpserver.RequestID(r.Context()))
+			return s.captureOutpatientProcedure(r.Context(), tx, p, ports, row, in.TariffID, httpserver.RequestID(r.Context()), nil)
 		})
 	})))
 }

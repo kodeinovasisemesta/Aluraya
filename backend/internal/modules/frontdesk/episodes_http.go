@@ -18,6 +18,8 @@ func (s *EpisodeService) RegisterRoutes(mux *http.ServeMux, auth identityapi.Acc
 	add("POST", "", "episodes.write", s.createHTTP)
 	add("GET", "/{id}", "episodes.read", s.detailHTTP)
 	add("GET", "/{id}/context", "episodes.read", s.detailHTTP)
+	add("GET", "/references", "episodes.write", s.referencesHTTP)
+	add("POST", "/{id}/coverage", "episodes.write", s.coverageHTTP)
 	add("POST", "/{id}/triage", "episodes.clinical", s.triageHTTP)
 	add("POST", "/{id}/outcome", "episodes.clinical", s.outcomeHTTP)
 	add("POST", "/{id}/physical-exit", "episodes.write", s.exitHTTP)
@@ -117,7 +119,11 @@ func (s *EpisodeService) detailHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			canOpenEmergencyParent = count > 0
 		}
-		result = map[string]any{"linked_inpatient": child, "can_open_emergency_parent": canOpenEmergencyParent, "item": v, "patient": patient, "encounter": episodeClinicalReference(v), "history": history, "clinical_references": refs}
+		coverage, _, e := encounterCoverage(r.Context(), tx, p.FacilityID, v.ID)
+		if e != nil {
+			return e
+		}
+		result = map[string]any{"coverage": coverage, "linked_inpatient": child, "can_open_emergency_parent": canOpenEmergencyParent, "item": v, "patient": patient, "encounter": episodeClinicalReference(v), "history": history, "clinical_references": refs}
 		return nil
 	})
 	if e != nil {

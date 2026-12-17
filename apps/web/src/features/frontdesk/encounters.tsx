@@ -10,6 +10,7 @@ import { SnapshotIdentity } from "./identity";
 import { Confirmation, Datum, errorMessage, formValue, FrontdeskGate, FrontdeskNav, Pagination, Panel, ReasonField, SelectField, shortID, Status, TextField, timeLabel, useIdempotency } from "./shared";
 import type { Encounter, ListResult, QueueTicket, Verification } from "./types";
 
+import { PatientJourney } from "./patient-journey";
 import { EncounterQueue } from "./encounter-queue";
 import { useDeskRead } from "./desk-read";
 import { VisitOverviewPanel, PartnerStatus, type VisitOverview } from "./visit-overview";
@@ -51,6 +52,7 @@ function EncounterDetailWorkspace({ encounterID }: { encounterID: string }) {
     {summary.loading && <Text role="status" fontSize="sm">Memuat ringkasan kunjungan…</Text>}
     {summary.data && <>
       <VisitOverviewPanel visit={summary.data} />
+      <PatientJourney visit={summary.data} queue={desk && row ? queue : undefined} />
       {error && <Notice error>{error}</Notice>}{message && <Notice>{message}</Notice>}
       {desk && details.error && <Notice error>{details.error}</Notice>}
       {desk && row && <>

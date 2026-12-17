@@ -3,8 +3,11 @@ package finance
 import (
 	financeapi "aluraya/backend/internal/modules/finance/api"
 	"aluraya/backend/internal/platform/audit"
+	"aluraya/backend/internal/testutil"
 	"context"
 	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -48,8 +51,17 @@ func TestFinanceIntentIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	testutil.Chart{Patient: "AR_PATIENT", Payer: "AR_PAYER", Revenue: "UNBILLED"}.Activate(t, db, fac, maker, checker)
 	mapping := Mapping{ID: id(), FacilityID: fac, Code: "SYN", Name: "Synthetic Account Mapping", PatientARAccount: "AR_PATIENT", PayerARAccount: "AR_PAYER", UnbilledRevenueAccount: "UNBILLED", EffectiveAt: now, Revision: 1, Version: 3, Status: "active", CreatedBy: maker, LastEditedBy: maker, SubmittedBy: &maker, ReviewedBy: &checker, ReviewedAt: &now, CreatedAt: now, UpdatedAt: now}
 	mapping.LineageID = mapping.ID
+	for _, code := range []string{"MISSING", "ar_patient", "UNBILLED"} {
+		bad := mapping
+		bad.PatientARAccount = code
+		var pg *pgconn.PgError
+		if err := db.Create(&bad).Error; !errors.As(err, &pg) || pg.ConstraintName != "finance_mapping_coa" {
+			t.Fatalf("unexpected activation result with %q: %v", code, err)
+		}
+	}
 	if e = db.Create(&mapping).Error; e != nil {
 		t.Fatal(e)
 	}
@@ -74,6 +86,49 @@ func TestFinanceIntentIntegration(t *testing.T) {
 	if lines[0].DR != "7.0000" || lines[1].DR != "3.0000" || lines[2].CR != "10.0000" || stored.Status != "native_pending" {
 		t.Fatal("wrong pending account allocations")
 	}
+	t.Run("legacy mapping with incompatible account categories", func(t *testing.T) {
+		legacy := stored
+		legacy.ID, legacy.SourceID = id(), id()
+		legacy.SourceKey = "legacy:" + legacy.ID
+		legacyMapping := mapping
+		legacyMapping.PatientARAccount, legacyMapping.UnbilledRevenueAccount = mapping.UnbilledRevenueAccount, mapping.PatientARAccount
+		legacy.MappingSnapshot, _ = json.Marshal(legacyMapping)
+		legacyLines := append([]Line(nil), lines...)
+		legacyLines[0].AccountCode, legacyLines[2].AccountCode = legacyMapping.PatientARAccount, legacyMapping.UnbilledRevenueAccount
+		legacy.Lines, _ = json.Marshal(legacyLines)
+		var pg *pgconn.PgError
+		if err := db.Create(&legacy).Error; !errors.As(err, &pg) || pg.ConstraintName != "finance_mapping_coa" {
+			t.Fatalf("legacy charge should fail the database account policy: %v", err)
+		}
+		if _, err := journalSnapshotLines(db, fac, journalSource{Lines: legacy.Lines, TotalDR: "10", TotalCR: "10"}); err == nil {
+			t.Fatal("legacy source produced a journal with incompatible accounts")
+		}
+		var valid bool
+		if err := db.Raw("SELECT finance.coa_matches_dimension('cash','asset','credit')").Scan(&valid).Error; err != nil || valid {
+			t.Fatalf("wrong normal balance: valid=%v err=%v", valid, err)
+		}
+	})
+	t.Run("retirement checks active mapping and pending historical allocations", func(t *testing.T) {
+		for _, scenario := range []struct{ code, constraint string }{
+			{"AR_PATIENT", "finance_coa_active_reference"},
+			{"AR_PATIENT", "finance_coa_historical_ar"},
+			{"AR_PAYER", "finance_coa_historical_ar"},
+			{"UNBILLED", "finance_coa_unposted_reference"},
+		} {
+			err := db.Transaction(func(tx *gorm.DB) error {
+				if scenario.constraint != "finance_coa_active_reference" {
+					if err := tx.Exec("UPDATE finance.mappings SET status='retired',version=version+1 WHERE id=?", mapping.ID).Error; err != nil {
+						return err
+					}
+				}
+				return tx.Exec(`UPDATE finance.accounts SET status='retired', version=version+1, retired_by=?, retired_at=now(), retire_reason='Synthetic retirement request' WHERE facility_id=? AND code=?`, checker, fac, scenario.code).Error
+			})
+			var pg *pgconn.PgError
+			if !errors.As(err, &pg) || pg.ConstraintName != scenario.constraint {
+				t.Fatalf("expected %s: %v", scenario.constraint, err)
+			}
+		}
+	})
 	// Casing is semantically identical for UUIDs and must replay one intent.
 	replay := input
 	replay.FacilityID = strings.ToUpper(fac)

@@ -38,10 +38,15 @@ func TestJournalBalanceMatchesSource(t *testing.T) {
 	}
 }
 func TestJournalAccountsMatch(t *testing.T) {
-	line := journalLine{AccountID: "account", AccountCode: "100", AccountName: "Kas", AccountCategory: "asset", NormalBalance: "debit", AccountVersion: 2}
+	line := journalLine{Dimension: "cash", AccountID: "account", AccountCode: "100", AccountName: "Kas", AccountCategory: "asset", NormalBalance: "debit", AccountVersion: 2}
 	account := Account{ID: "account", Code: "100", Name: "Kas", Category: "asset", NormalBalance: "debit", Version: 2, Status: "active"}
 	if !journalAccountsMatch([]journalLine{line}, []Account{account}) {
 		t.Fatal("matching account should pass")
+	}
+	legacy := line
+	legacy.Dimension = "deposit_liability"
+	if journalAccountsMatch([]journalLine{legacy}, []Account{account}) {
+		t.Fatal("incompatible legacy account accepted")
 	}
 	for _, change := range []func(*Account){func(a *Account) { a.Status = "retired" }, func(a *Account) { a.Version++ }, func(a *Account) { a.Name = "Bank" }, func(a *Account) { a.NormalBalance = "credit" }} {
 		a := account

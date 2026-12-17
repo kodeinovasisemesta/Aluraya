@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
-  title: Cash & Bank - cakupan settlement tunai dan digital
+  title: Cash & Bank - cakupan settlement tunai, digital dan transfer
   version: 0.1.0
   description: >-
-    Pemeriksaan baca saja atas settlement metode tunai untuk kas atau digital untuk bank pada fasilitas yang memiliki kode COA sesuai snapshot. Kode yang sama tidak menentukan kas fisik atau rekening; data dengan snapshot lain atau hilang berada di luar cakupan. Cutoff bank disetujui membandingkan waktu kejadian sumber provider, bukan waktu dana masuk rekening koran. Bukan saldo, bukti kelengkapan seluruh transaksi, posting, atau rekonsiliasi bank.
+    Pemeriksaan sumber tunai, digital, transfer penjamin dan pembayaran pemasok sesuai jenis master dan akun COA di fasilitas. Pembayaran pemasok menggunakan ID akun kas atau bank pada dokumen yang disetujui. Beberapa kas atau bank dapat berbagi akun COA. Waktu acuan mengikuti kejadian sumber. Saldo tertaut hanya menghitung transaksi yang dibukukan dengan kaitan aktif sejak cutoff.
 paths:
   /api/v1/finance/cash-bank-accounts/{id}/coverage:
     get:
@@ -25,7 +25,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [cutoff, summary, items, checked_at, coa_status, limit, offset, has_more]
+                required: [cutoff, position, summary, items, checked_at, coa_status, limit, offset, has_more]
                 properties:
                   cutoff:
                     nullable: true
@@ -40,6 +40,24 @@ paths:
                   limit: {type: integer}
                   offset: {type: integer}
                   has_more: {type: boolean}
+                  position:
+                    type: object
+                    nullable: true
+                    description: Kosong hingga cutoff berlaku, COA aktif dan semua sumber dalam cakupan sesuai. Saldo tertaut menambahkan penerimaan dan mengurangi refund, biaya serta pembayaran pemasok yang sudah diperhitungkan.
+                    properties:
+                      opening: {type: string}
+                      receipts: {type: string}
+                      refunds: {type: string}
+                      linked_balance: {type: string}
+                      approved_fees: {type: string, description: Seluruh biaya grup disetujui}
+                      approved_supplier_payments: {type: string, description: Total pembayaran pemasok disetujui yang tertaut ke kas atau bank ini sejak cutoff}
+                      applied_supplier_payments: {type: string, description: Bagian dari pembayaran pemasok disetujui sejak cutoff yang sudah dibukukan dan belum dibalik}
+                      applied_fees: {type: string, description: Biaya yang dibukukan bersama seluruh penerimaan terkait sejak cutoff dan belum dibalik}
+                      posted: {type: integer}
+                      waiting: {type: integer}
+                      reversed: {type: integer}
+                      before_cutoff: {type: integer}
+                      unlinked: {type: integer}
                   summary:
                     type: object
                     required: [total, unlinked, linked_this, linked_other, unsupported, source_inconsistent]

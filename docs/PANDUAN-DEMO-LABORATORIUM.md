@@ -1,5 +1,7 @@
 # Demo laboratorium rawat jalan
 
+Panduan ini memakai paket satuan. Untuk menguji satu invoice Rp350.000, ikuti [demo empat layanan](PANDUAN-DEMO-EMPAT-LAYANAN.md) dengan akun petugas dan kode S2 yang tercantum di sana.
+
 Panduan ini melanjutkan [demo rawat jalan](PANDUAN-DEMO-RAWAT-JALAN.md). Gunakan hanya data sintetis: hasil, bukti, spesimen dan pembayaran di sini merupakan simulasi, bukan pelayanan atau transaksi nyata.
 
 ## Pelaku dan data
@@ -12,7 +14,7 @@ Panduan ini melanjutkan [demo rawat jalan](PANDUAN-DEMO-RAWAT-JALAN.md). Gunakan
 - Tarif: **DEMO Tarif Laboratorium Simulasi** (`DEMO_LAB_TARIFF`), Rp50.000.
 - Metadata hasil simulasi: metode `SIMULASI_MANUAL`, satuan `UNIT_SIMULASI`, rentang `SIMULASI_BUKAN_RENTANG_KLINIS`.
 
-Kredensial tersimpan pada `work/manual-test-credentials.txt`. Akun reviewer memakai Google Authenticator dengan kunci `reviewer_mfa_secret` dalam berkas privat tersebut. Gunakan kode berdasarkan waktu, dan jangan membagikan kunci atau kode pemulihan. Jadwal poli dan shift perawat mengikuti panduan demo rawat jalan.
+Gunakan akun privat sesuai [panduan akun demo](PANDUAN-DEMO-RAWAT-JALAN.md#akun-pengujian). Dalam mode demo lokal, masuk dengan kata sandi untuk latihan ini. Jika verifikasi dua langkah diwajibkan, gunakan autentikator akun terkait. Jangan membagikan kunci atau kode pemulihan.
 
 ## 1. Order oleh dokter
 

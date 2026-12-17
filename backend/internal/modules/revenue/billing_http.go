@@ -18,6 +18,7 @@ import (
 
 func (s *BillingService) RegisterRoutes(mux *http.ServeMux, a identityapi.Access) {
 	const prefix = "/api/v1/revenue/billing/"
+	mux.Handle("GET /api/v1/finance/receivable-aging", a.Require("finance.read")(http.HandlerFunc(s.receivableAgingHTTP)))
 	for _, kind := range []string{"capabilities", "references", "worklist", "invoices", "package-groups", "shifts", "payments", "deposits", "adjustments", "refunds", "reconciliation"} {
 		mux.Handle("GET "+prefix+kind, a.Require("billing.read")(s.listHTTP(kind)))
 	}

@@ -6,10 +6,12 @@ import (
 	"aluraya/backend/internal/modules/frontdesk"
 	identityapi "aluraya/backend/internal/modules/identity/api"
 	"aluraya/backend/internal/modules/mpi"
+	peopleapi "aluraya/backend/internal/modules/people/api"
 	revenueapi "aluraya/backend/internal/modules/revenue/api"
 	"aluraya/backend/internal/platform/audit"
 	amount "aluraya/backend/internal/platform/decimal"
 	"aluraya/backend/internal/platform/outbox"
+	"aluraya/backend/internal/testutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -124,6 +126,7 @@ func TestBillingPostgresIntegration(t *testing.T) {
 	must(db.Create(&booking).Error)
 	encounter := frontdesk.Encounter{ID: encounterID, FacilityID: facility, BookingID: booking.ID, ScheduleID: schedule.ID, OriginalPatientID: patientID, CanonicalPatientID: patientID, UnitID: unit, DoctorStaffID: staff, ServiceDate: today(now), PatientSnapshot: bRaw(map[string]any{}), ScheduleSnapshot: bRaw(map[string]any{}), CoverageSnapshot: bRaw(map[string]any{}), Referral: frontdesk.Referral{Kind: "self"}, AdministrativeStatus: "registered", ClinicalStatus: "not_documented", FinancialStatus: "not_invoiced", Version: 1, RegisteredBy: maker, UpdatedBy: maker, RegisteredAt: now, UpdatedAt: now}
 	must(db.Create(&encounter).Error)
+	testutil.Chart{Patient: "SYN_PAT_AR", Payer: "SYN_PAYER_AR", Revenue: "SYN_UNBILLED", Cash: "SYN_CASH", Bank: "SYN_BANK", Deposit: "SYN_DEPOSIT", Discount: "SYN_DISCOUNT"}.Activate(t, db, facility, maker, checker)
 	mapping := id()
 	must(db.Exec(`INSERT INTO finance.mappings(id,facility_id,lineage_id,code,name,patient_ar_account,payer_ar_account,unbilled_revenue_account,effective_at,revision,version,status,created_by,last_edited_by,submitted_by,reviewed_by,reviewed_at,created_at,updated_at)VALUES(?,?,?,'SYN_BILL_AR','Synthetic Billing AR','SYN_PAT_AR','SYN_PAYER_AR','SYN_UNBILLED',?,1,3,'active',?,?,?,?,?,?,?)`, mapping, facility, mapping, now.Add(-time.Hour), maker, maker, maker, checker, now, now, now).Error)
 	cashMapping := id()
@@ -218,7 +221,7 @@ func TestBillingPostgresIntegration(t *testing.T) {
 			t.Fatalf("expected billing HTTP%d, got %v", want, e)
 		}
 	}
-	newCharge := func(patientValue, payerValue, code, quantity string) Charge {
+	newCharge := func(patientValue, payerValue, code, quantity string, existingPayer ...string) Charge {
 		t.Helper()
 		net, e := bSum(amount.MustParse(patientValue), amount.MustParse(payerValue))
 		must(e)
@@ -233,7 +236,11 @@ func TestBillingPostgresIntegration(t *testing.T) {
 		if amount.MustParse(payerValue).Sign() > 0 {
 			payerID := id()
 			g := Guarantor{ID: payerID, FacilityID: facility, Code: "SYN_" + payerID, Name: "Synthetic Payer", Kind: "insurance", Active: true, Version: 1, CreatedBy: maker, UpdatedBy: maker, CreatedAt: now, UpdatedAt: now}
-			must(db.Create(&g).Error)
+			if len(existingPayer) > 0 {
+				payerID = existingPayer[0]
+			} else {
+				must(db.Create(&g).Error)
+			}
 			price.GuarantorID = &payerID
 		}
 		q := Quote{ID: id(), FacilityID: facility, Snapshot: price, CreatedBy: maker, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
@@ -321,7 +328,18 @@ func TestBillingPostgresIntegration(t *testing.T) {
 		if !reflect.DeepEqual(before, state()) {
 			t.Fatal("wrong-patient invoice left effects")
 		}
+		visitRefs := []revenueapi.VisitChargeRef{{SourceDomain: c.SourceDomain, SourceKey: c.SourceKey, ChargeID: c.ID}}
+		unbilled, intents, err := svc.VisitBilling(ctx, db, facility, encounterID, visitRefs)
+		must(err)
+		if unbilled.ChargeCount != 1 || unbilled.UnbilledCount != 1 || len(intents) != 1 || intents[0] != c.FinanceIntentID {
+			t.Fatal("unbilled charge missing from patient journey")
+		}
 		i := newInvoice(c)
+		drafts, err := receivableAging(db, facility, today(now))
+		must(err)
+		if drafts.Total.Invoices != 0 || drafts.Total.TotalDue != "0" {
+			t.Fatal("draft counted as a receivable")
+		}
 		_, _, e = run(p, "invoice.create", in, in.IdempotencyKey, func(tx *gorm.DB) (any, error) { return svc.createInvoice(ctx, tx, p, in, "test") })
 		statusError(e, 409)
 		if e = db.Transaction(func(tx *gorm.DB) error {
@@ -355,6 +373,41 @@ func TestBillingPostgresIntegration(t *testing.T) {
 		balance := view(i)["balance"].(BillingBalance)
 		if balance.PatientPaid.String() != "30.0000" || balance.PatientDue.String() != "70.0000" {
 			t.Fatal("partial payment/AR mismatch")
+		}
+		before = state()
+		visit, intents, err := svc.VisitBilling(ctx, db, facility, encounterID, visitRefs)
+		must(err)
+		if visit.ChargeCount != 1 || visit.UnbilledCount != 0 || len(visit.Invoices) != 1 || visit.Invoices[0].PaymentStatus != "partial" ||
+			visit.Invoices[0].PatientDue != "70.0000" || len(visit.Invoices[0].Receipts) != 1 || visit.Invoices[0].Receipts[0].Amount != "30.0000" {
+			t.Fatalf("unexpected visit after retries: %+v", visit)
+		}
+		journeyFinance, err := financeSvc.VisitFinance(ctx, db, facility, intents, []string{i})
+		must(err)
+		if len(journeyFinance.Sources) != 2 || journeyFinance.CashTotal != 1 || journeyFinance.CashLinked != 0 {
+			t.Fatalf("unexpected visit cash or journal projection: %+v", journeyFinance)
+		}
+		for _, source := range journeyFinance.Sources {
+			if source.Status != "none" || source.EntryID != "" {
+				t.Fatal("payment is not a ledger posting")
+			}
+		}
+		foreignFinance, err := financeSvc.VisitFinance(ctx, db, foreign, intents, []string{i})
+		must(err)
+		if len(foreignFinance.Sources) != 0 || !reflect.DeepEqual(before, state()) {
+			t.Fatal("journey leaked foreign data or wrote a transaction")
+		}
+		for _, example := range []struct{ days, bucket int }{{-1, 0}, {0, 0}, {1, 1}, {30, 1}, {31, 2}, {60, 2}, {61, 3}, {90, 3}, {91, 4}} {
+			report, err := receivableAging(db, facility, today(now.AddDate(0, 0, example.days)))
+			must(err)
+			if len(report.Buckets) != 5 || report.Total.Invoices != 1 || report.Total.TotalDue != "70.0000" ||
+				report.Buckets[example.bucket].PatientDue != "70.0000" || report.Buckets[example.bucket].Invoices != 1 {
+				t.Fatalf("unexpected age for %+v: %+v", example, report)
+			}
+		}
+		outside, err := receivableAging(db, foreign, today(now))
+		must(err)
+		if outside.Total.Invoices != 0 || outside.Total.TotalDue != "0" {
+			t.Fatal("aging disclosed another facility's receivables")
 		}
 		overspend := pay(i, "80")
 		_, e = newPayment(overspend)
@@ -442,6 +495,20 @@ func TestBillingPostgresIntegration(t *testing.T) {
 		balance := view(i)["balance"].(BillingBalance)
 		if !balance.PatientDue.IsZero() || !balance.PatientPaid.IsZero() || balance.PatientCredit.String() != "80.0000" {
 			t.Fatal("credited applied deposit refund changed AR incorrectly")
+		}
+		visit, _, err := svc.VisitBilling(ctx, db, facility, encounterID, nil)
+		must(err)
+		found := false
+		for _, inv := range visit.Invoices {
+			if inv.ID == i {
+				found = true
+				if inv.PatientDue != "0.0000" || inv.PaymentStatus != "settled" || len(inv.Receipts) != 0 {
+					t.Fatal("deposit/credit/refund counted as new cash or changed the visit balance")
+				}
+			}
+		}
+		if !found || len(visit.Invoices) < 2 {
+			t.Fatal("visit must include all invoices")
 		}
 		var available amount.Decimal
 		must(db.Transaction(func(tx *gorm.DB) error {
@@ -860,6 +927,67 @@ func TestBillingPostgresIntegration(t *testing.T) {
 			}
 		}
 	})
+	t.Run("episode_scoped_references_exclude_contract_terms_and_room_prices", func(t *testing.T) {
+		payer, contract, class := id(), id(), id()
+		must(db.Exec(`INSERT INTO revenue.guarantors(id,facility_id,code,name,kind,created_by,updated_by) VALUES(?,?,'SYN_EPI','Synthetic payer','insurance',?,?)`, payer, facility, maker, maker).Error)
+		must(db.Exec(`INSERT INTO revenue.contracts(id,facility_id,lineage_id,revision,code,name,currency,guarantor_id,coverage_percent,discount_percent,effective_from,status,created_by,updated_by,submitted_by,reviewed_by,reviewed_at)
+			VALUES(?,?,?,1,'SYN_EPI','Synthetic contract','IDR',?,80,0,'2024-01-01','active',?,?,?,?,now())`, contract, facility, contract, payer, maker, maker, maker, checker).Error)
+		must(db.Exec(`INSERT INTO revenue.tariffs(id,facility_id,lineage_id,revision,code,name,currency,service_kind,service_code,service_class_id,contract_id,price,service_snapshot,effective_from,status,created_by,updated_by,submitted_by,reviewed_by,reviewed_at)
+			VALUES(?,?,?,1,'SYN_EPI','Synthetic room','IDR','room','SYN_ROOM',?,?,100,'{}','2024-01-01','active',?,?,?,?,now())`, id(), facility, id(), class, contract, maker, maker, maker, checker).Error)
+		must(db.Transaction(func(tx *gorm.DB) error {
+			doctors, err := peopleapi.ListEpisodeDoctors(ctx, tx, facility, 100, 0)
+			if err != nil {
+				return err
+			}
+			if len(doctors) != 1 || !strings.Contains(string(doctors[0]), staff) || strings.Contains(string(doctors[0]), "user_id") {
+				t.Fatal("wrong doctor selection")
+			}
+			rows, err := revenueSvc.ListEpisodePayers(ctx, tx, facility, "contract", 100, 0)
+			if err != nil {
+				return err
+			}
+			if len(rows) != 1 || !strings.Contains(string(rows[0]), contract) || strings.Contains(string(rows[0]), "coverage_percent") {
+				t.Fatal("wrong contract selection")
+			}
+			rows, err = revenueSvc.ListEpisodePayers(ctx, tx, facility, "guarantor", 100, 0)
+			if err != nil {
+				return err
+			}
+			if len(rows) < 1 {
+				t.Fatal("missing payer choices")
+			}
+			if _, err = revenueSvc.ResolveCoverageReference(ctx, tx, facility, payer, contract, "", now); err != nil {
+				return err
+			}
+			rows, err = revenueSvc.ListRoomTariffs(ctx, tx, facility, "SYN_ROOM", now, &contract, class)
+			if err != nil {
+				return err
+			}
+			if len(rows) != 1 || strings.Contains(string(rows[0]), "price") {
+				t.Fatal("room tariff scope")
+			}
+			rows, err = revenueSvc.ListRoomTariffs(ctx, tx, facility, "SYN_ROOM", now, nil, class)
+			if len(rows) != 0 {
+				t.Fatal("contracted room listed for self-pay")
+			}
+			return err
+		}))
+	})
+	t.Run("payer_remittance_preview", func(t *testing.T) {
+		firstID := newInvoice(newCharge("20", "80", "SYN_BILL_PREVIEW_A", "1"))
+		issue(firstID)
+		first := view(firstID)["item"].(BillingInvoice)
+		secondID := newInvoice(newCharge("0", "60", "SYN_BILL_PREVIEW_B", "1", *first.GuarantorID))
+		issue(secondID)
+		second := view(secondID)["item"].(BillingInvoice)
+		pending := pay(firstID, "10")
+		pending.Party, pending.Method, pending.ShiftID = "payer", "digital", nil
+		_, err := newPayment(pending)
+		must(err)
+		testPayerRemittance(t, db, svc, financeSvc, maker, checker, first, second, view(secondID)["content_hash"].(string), func() {
+			approveAdjustment(adjustment(secondID, "credit", "0", "5", nil))
+		})
+	})
 	t.Run("payer AR and stable claim content separate money versions from credit content", func(t *testing.T) {
 		i := newInvoice(newCharge("60", "40", "SYN_BILL_PAYER", "1"))
 		issue(i)
@@ -891,6 +1019,7 @@ func TestBillingPostgresIntegration(t *testing.T) {
 		invoice := newInvoice(newCharge("30", "0", "SYN_BILL_FIXED_MAP", "1"))
 		issue(invoice)
 		must(db.Exec("UPDATE finance.mappings SET status='retired',version=version+1 WHERE id=?", mapping).Error)
+		testutil.Chart{Patient: "SYN_NEW_PAT_AR", Payer: "SYN_NEW_PAYER_AR", Revenue: "SYN_NEW_UNBILLED"}.Activate(t, db, facility, maker, checker)
 		newMap := id()
 		clock := time.Now().UTC()
 		must(db.Exec(`INSERT INTO finance.mappings(id,facility_id,lineage_id,code,name,patient_ar_account,payer_ar_account,unbilled_revenue_account,effective_at,revision,version,status,created_by,last_edited_by,submitted_by,reviewed_by,reviewed_at,created_at,updated_at)VALUES(?,?,?,'SYN_BILL_NEW_AR','Synthetic Replaced AR','SYN_NEW_PAT_AR','SYN_NEW_PAYER_AR','SYN_NEW_UNBILLED',?,1,3,'active',?,?,?,?,?,?,?)`, newMap, facility, newMap, now.Add(-time.Hour), maker, maker, maker, checker, clock, clock, clock).Error)
@@ -942,6 +1071,31 @@ func TestBillingPostgresIntegration(t *testing.T) {
 		if closeEvents != 1 {
 			t.Fatal("independent shift close did not commit one valid outbox event")
 		}
+		t.Run("aging agrees with invoice balances after allocations, credits and refunds", func(t *testing.T) {
+			var invoices []BillingInvoice
+			must(db.Where("facility_id=? AND status='issued'", facility).Find(&invoices).Error)
+			var patient, payer amount.Decimal
+			var open int64
+			for _, invoice := range invoices {
+				b, err := svc.balance(ctx, db, invoice)
+				must(err)
+				if b.PatientDue.IsZero() && b.PayerDue.IsZero() {
+					continue
+				}
+				open++
+				patient, err = patient.Add(b.PatientDue)
+				must(err)
+				payer, err = payer.Add(b.PayerDue)
+				must(err)
+			}
+			report, err := receivableAging(db, facility, today(now))
+			must(err)
+			total, err := patient.Add(payer)
+			must(err)
+			if report.Total.Invoices != open || report.Total.TotalDue != total.String() || report.Total.PatientDue != patient.String() || report.Total.PayerDue != payer.String() {
+				t.Fatalf("aging mismatch: %v patient=%s payer=%s open=%d", report.Total, patient, payer, open)
+			}
+		})
 		for _, marker := range []string{patient.Name, evidence} {
 			var n int64
 			must(db.Table("audit.events").Where("facility_id=? AND details::text LIKE ?", facility, "%"+marker+"%").Count(&n).Error)

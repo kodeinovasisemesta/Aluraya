@@ -17,7 +17,15 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+const statementWithTransfer = `bank_statement_lines.*,
+ (SELECT t.status FROM finance.payer_remittances t WHERE t.facility_id=bank_statement_lines.facility_id
+ AND t.statement_id=bank_statement_lines.id AND t.status<>'rejected') AS transfer_status,
+ (SELECT d.status FROM finance.supplier_documents d WHERE d.facility_id=bank_statement_lines.facility_id
+ AND d.statement_id=bank_statement_lines.id AND d.kind='supplier_payment' AND d.status<>'returned') AS supplier_status`
+
 type BankStatementLine struct {
+	SupplierStatus   string     `json:"supplier_status,omitempty" gorm:"->;-:migration"`
+	TransferStatus   string     `json:"transfer_status,omitempty" gorm:"->;-:migration"`
 	ID               string     `json:"id"`
 	FacilityID       string     `json:"facility_id"`
 	AccountID        string     `json:"account_id"`
@@ -193,7 +201,7 @@ func (s *Service) listBankStatementLines(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	rows := []BankStatementLine{}
-	if e = s.db.WithContext(r.Context()).Where("account_id=? AND facility_id=?", id, p.FacilityID).Order("created_at DESC,id DESC").Limit(limit).Offset(offset).Find(&rows).Error; e != nil {
+	if e = s.db.WithContext(r.Context()).Select(statementWithTransfer).Where("account_id=? AND facility_id=?", id, p.FacilityID).Order("created_at DESC,id DESC").Limit(limit).Offset(offset).Find(&rows).Error; e != nil {
 		failure(w, e)
 		return
 	}
@@ -214,7 +222,7 @@ func (s *Service) getBankStatementLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var v BankStatementLine
-	if e := s.db.WithContext(r.Context()).Where("id=? AND account_id=? AND facility_id=?", id, account, p.FacilityID).Take(&v).Error; e != nil {
+	if e := s.db.WithContext(r.Context()).Select(statementWithTransfer).Where("id=? AND account_id=? AND facility_id=?", id, account, p.FacilityID).Take(&v).Error; e != nil {
 		failure(w, e)
 		return
 	}
@@ -477,7 +485,7 @@ func (s *Service) bankStatementAction(action string) http.HandlerFunc {
 		if e != nil {
 			var state interface{ SQLState() string }
 			if action == "void" && errors.As(e, &state) && state.SQLState() == "23503" {
-				e = conflict("Bukti masih digunakan grup aktif; batalkan atau cabut grup terlebih dahulu.")
+				e = conflict("Bukti masih digunakan. Periksa grup aktif, transfer penjamin atau pembayaran pemasok yang terkait.")
 			}
 			failure(w, e)
 			return

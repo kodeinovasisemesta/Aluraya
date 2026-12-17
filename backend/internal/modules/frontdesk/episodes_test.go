@@ -51,7 +51,7 @@ func TestEpisodesPostgresIntegration(t *testing.T) {
 	for _, user := range []struct{ id, role, facility string }{{clerk, "admin", fac}, {doctorUser, "clinician", fac}, {secondDoctorUser, "clinician", fac}, {foreignActor, "admin", foreignFac}} {
 		must(db.Exec("INSERT INTO iam.users(id,email,name,password_hash,role,facility_id,unit_id) VALUES(?,?,'Synthetic Episode Actor','unused',?,?,?)", user.id, user.id+"@example.test", user.role, user.facility, unit).Error)
 	}
-	patients := []string{id(), id(), id(), id(), id(), id(), id()}
+	patients := []string{id(), id(), id(), id(), id(), id(), id(), id()}
 	for _, patient := range patients {
 		must(db.Exec("INSERT INTO mpi.patients(id,facility_id,mrn,name,sex,identity_status,identity_kind,verification_source,created_by,updated_by) VALUES(?,?,?,'Synthetic Unknown Episode Patient','unknown','temporary','unknown','unknown',?,?)", patient, fac, patient, clerk, clerk).Error)
 	}
@@ -73,10 +73,10 @@ func TestEpisodesPostgresIntegration(t *testing.T) {
 		return DoctorRef{ID: d, UserID: actor, Name: "Synthetic Episode Doctor", UnitID: u, ActionCode: a, Version: 1}, nil
 	}})
 	s := NewEpisodes(db, EpisodePorts{Frontdesk: base, ResolveClass: func(ctx context.Context, tx *gorm.DB, f, c string) (json.RawMessage, error) {
-		if f != fac || c != class {
+		if f != fac || c != class && c != ward {
 			return nil, errors.New("class mismatch")
 		}
-		return json.RawMessage(`{"code":"SYN_CLASS"}`), nil
+		return epJSON(map[string]any{"code": "SYN_CLASS", "name": "class-" + c}), nil
 	}, HasActivePlacement: func(context.Context, *gorm.DB, string, string) (bool, error) { return false, nil }})
 	s.now = func() time.Time { return now }
 	proofFailure := false
@@ -274,6 +274,7 @@ func TestEpisodesPostgresIntegration(t *testing.T) {
 		transfer := place
 		transfer.ExpectedVersion = v.Version
 		transfer.UnitID = ward
+		transfer.ServiceClassID = ward
 		transfer.DoctorStaffID = secondDoctorStaff
 		transfer.EffectiveAt = now.Add(-20 * time.Minute)
 		must(db.Transaction(func(tx *gorm.DB) error {
@@ -288,6 +289,23 @@ func TestEpisodesPostgresIntegration(t *testing.T) {
 			ref, e := base.LookupEncounter(ctx, tx, fac, v.ID)
 			if e != nil {
 				return e
+			}
+			for _, test := range []struct {
+				at   time.Time
+				want string
+			}{
+				{place.EffectiveAt.Add(-time.Microsecond), ""},
+				{place.EffectiveAt, class},
+				{transfer.EffectiveAt.Add(-time.Microsecond), class},
+				{transfer.EffectiveAt, ward},
+			} {
+				coverage, err := base.LookupProcedureCoverage(ctx, tx, fac, v.ID, test.at)
+				if err != nil {
+					return err
+				}
+				if valueOrEmpty(coverage.ServiceClassID) != test.want || (test.want != "" && coverage.ServiceClassName != "class-"+test.want) || coverage.Priced() {
+					t.Fatalf("wrong unconfirmed coverage at %s: %+v", test.at, coverage)
+				}
 			}
 			if ref.UnitID != ward || ref.DoctorUserID != secondDoctorUser || ref.Version != 3 {
 				t.Fatal("clinical context did not follow location/doctor")
@@ -412,6 +430,91 @@ func TestEpisodesPostgresIntegration(t *testing.T) {
 		}))
 		if get(child.ID).Status != "active" {
 			t.Fatal("ER exit closed child inpatient admission")
+		}
+	})
+	t.Run("pending_payer_completed_once_and_revalidated_at_admission", func(t *testing.T) {
+		payer, contract, patient := id(), id(), patients[7]
+		prior := base.ports.ResolveCoverage
+		defer func() { base.ports.ResolveCoverage = prior }()
+		er := input(patient, "emergency")
+		er.Coverage = &CoverageSelection{Mode: "payer", GuarantorID: payer, ServiceClassID: class}
+		admission := input(patient, "inpatient")
+		admission.RegisteredAt = now.Add(-30 * time.Minute)
+		base.ports.ResolveCoverage = func(ctx context.Context, tx *gorm.DB, f, g, c, k string, at time.Time) (json.RawMessage, error) {
+			if !epTx(tx) || f != fac || g != payer || (c != "" && c != contract) || (c != "" && k != "") {
+				return nil, gorm.ErrRecordNotFound
+			}
+			ref := map[string]any{"guarantor_id": g, "pricing_status": "pending_contract", "guarantor": map[string]string{"name": "SYN payer"}}
+			if c != "" {
+				ref["contract_id"] = c
+				ref["pricing_status"] = "contract_reference"
+			}
+			if k != "" {
+				ref["service_class_id"] = k
+			}
+			if !at.Equal(er.RegisteredAt) && !at.Equal(admission.RegisteredAt) {
+				return nil, errors.New("wrong coverage date")
+			}
+			return epJSON(ref), nil
+		}
+		origin, _, err := create(admin, er)
+		must(err)
+		if valueOrEmpty(origin.ServiceClassID) != class {
+			t.Fatal("registration class missing")
+		}
+		confirm := episodeCoverageInput{EpisodeAction: action(patient, origin.Version), Coverage: CoverageSelection{Mode: "payer", GuarantorID: payer, ContractID: contract}}
+		apply := func(in episodeCoverageInput) (bool, error) {
+			_, replay, err := s.operation(ctx, admin, "episode."+origin.ID+".coverage", in.EpisodeAction, in, false, nil, func(tx *gorm.DB) (any, error) {
+				return s.completeCoverage(ctx, tx, admin, origin.ID, in, "test")
+			})
+			return replay, err
+		}
+		tampered := confirm
+		tampered.Coverage.GuarantorID = id()
+		if _, err = apply(tampered); err == nil {
+			t.Fatal("changed payer accepted")
+		}
+		_, err = apply(confirm)
+		must(err)
+		if replay, err := apply(confirm); err != nil || !replay {
+			t.Fatalf("confirmation replay lost: %v", err)
+		}
+		origin = get(origin.ID)
+		confirm.EpisodeAction = action(patient, origin.Version)
+		if _, err = apply(confirm); err == nil {
+			t.Fatal("confirmation overwritten")
+		}
+		var encounter Encounter
+		must(db.Where("id=?", origin.ID).Take(&encounter).Error)
+		initial, err := coverageReference(encounter.CoverageSnapshot)
+		must(err)
+		if initial.Priced() || initial.PricingStatus != "pending_contract" {
+			t.Fatal("original coverage rewritten")
+		}
+		admission.ParentEncounterID = &origin.ID
+		admission.ParentVersion = &origin.Version
+		child, _, err := create(admin, admission)
+		must(err)
+		must(db.Transaction(func(tx *gorm.DB) error {
+			for _, ep := range []Episode{origin, child} {
+				ref, err := base.LookupProcedureCoverage(ctx, tx, fac, ep.ID, now)
+				if err != nil {
+					return err
+				}
+				if !ref.Priced() || valueOrEmpty(ref.GuarantorID) != payer || valueOrEmpty(ref.ContractID) != contract || ref.GuarantorName != "SYN payer" || valueOrEmpty(ref.ServiceClassID) != valueOrEmpty(ep.ServiceClassID) {
+					t.Fatalf("wrong coverage: %+v", ref)
+				}
+			}
+			if _, err := base.LookupProcedureCoverage(ctx, tx, foreignFac, origin.ID, now); !errors.Is(err, gorm.ErrRecordNotFound) {
+				t.Fatalf("wrong facility scope: %v", err)
+			}
+			return nil
+		}))
+		if child.ServiceClassID != nil {
+			t.Fatal("admission must not inherit IGD location")
+		}
+		if err := db.Exec("DELETE FROM frontdesk.episode_coverage_confirmations WHERE episode_id=?", origin.ID).Error; err == nil {
+			t.Fatal("runtime removed payer confirmation")
 		}
 	})
 	t.Run("caller_rollback_and_current_actor_replay_do_not_leave_partial_history_or_events", func(t *testing.T) {

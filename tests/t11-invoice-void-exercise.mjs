@@ -9,7 +9,7 @@ export async function exerciseInvoiceVoid({call,item,request,expect,sql,maker,ch
     await call("POST","admin/users",maker,{email:address,name:"Synthetic "+name,password,role:"billing_invoice_officer",facility_id:facility,unit_id:unitID},201);
     const session=await login(address), me=await call("GET","auth/me",session);
     assert.equal(me.mfa_setup_required,true);
-    assert.deepEqual(me.permissions,["billing.read","billing.invoice.write","billing.invoice_void.write"]);
+    assert.deepEqual(me.permissions,["billing.read","billing.invoice.write","billing.invoice_void.write","billing.procedure.charge"]);
     expect(await request("GET",b+"invoices",{session}),403,"officer MFA");
     const setup=await call("POST","auth/mfa/setup",session,{}), confirmation=await call("POST","auth/mfa/confirm",session,{code:totp(setup.secret)});
     assert.equal(confirmation.recovery_codes.length,8);

@@ -21,7 +21,7 @@ function NativeReversal({ originalID, onPropose }: { originalID: string; onPropo
   const malformed = !!result.data && (result.data.item === undefined || (!!reversal && (!Array.isArray(reversal.lines) || typeof reversal.id !== "string" || typeof reversal.original_entry_id !== "string" || typeof reversal.accounting_date !== "string" || typeof reversal.total_dr !== "string" || typeof reversal.total_cr !== "string")));
   const mismatch = !!reversal && reversal.original_entry_id !== originalID;
   return <Panel title="Pembalikan terkait">
-    <Notice>Bagian ini menampilkan catatan yang tersimpan. Pembuatan pembalikan belum tersedia untuk pengguna; tampilan ini bukan saldo atau laporan buku besar resmi.</Notice>
+    <Notice>Bagian ini menampilkan catatan yang tersimpan. Pembalikan memerlukan usulan yang disetujui dan petugas pembukuan terpisah.</Notice>
     <Button size="sm" variant="outline" mt="4" disabled={result.loading} onClick={() => setRevision(value => value + 1)}>Perbarui pembalikan</Button>
     {result.loading && <Text role="status" fontSize="sm" mt="4">Memuat pembalikan…</Text>}
     {result.error && <Notice error>{result.error}</Notice>}
@@ -43,7 +43,7 @@ export function NativeLedger({ initialID, onSource, onJournal, onPropose }: { in
   const mismatch = !!detail.data?.item && !row;
   return <>
     <Panel title="Buku besar native">
-      <Notice>Fondasi ini hanya menampilkan catatan ledger yang tersimpan. Pembuatan posting dan aktivasi operasional belum tersedia; persetujuan jurnal draft tidak berarti terposting.</Notice>
+      <Notice>Fondasi ini hanya menampilkan catatan ledger yang tersimpan. Jurnal yang disetujui baru muncul di sini setelah dibukukan oleh petugas pembukuan.</Notice>
       <HStack mt="4" mb="4" gap="3" flexWrap="wrap"><Button size="sm" variant="outline" loading={list.loading} onClick={() => { setSelectedID(""); list.reload(); }}>Muat ulang</Button></HStack>
       {list.error && <Notice error>{list.error}</Notice>}
       {list.loading ? <Text role="status" fontSize="sm" py="4">Memuat catatan buku besar…</Text> : !list.error && !list.items.length ? <Text fontSize="sm" py="4">Belum ada catatan ledger pada halaman ini.</Text> : <Box overflowX="auto"><Table.Root size="sm"><Table.Header><Table.Row><Table.ColumnHeader>Tanggal / sumber</Table.ColumnHeader><Table.ColumnHeader>Debit / kredit</Table.ColumnHeader><Table.ColumnHeader>Aksi</Table.ColumnHeader></Table.Row></Table.Header><Table.Body>{list.items.map(item => <Table.Row key={item.id}><Table.Cell>{dayLabel(item.accounting_date)}<Text fontSize="xs" color="fg.muted">{item.source_kind === "intent" ? "Charge / pembalikan" : "Penerimaan / koreksi"} · {shortID(item.source_id)}</Text></Table.Cell><Table.Cell><Money value={item.total_dr} /> / <Money value={item.total_cr} /></Table.Cell><Table.Cell><Button size="xs" variant="outline" onClick={() => setSelectedID(item.id)}>Lihat catatan</Button></Table.Cell></Table.Row>)}</Table.Body></Table.Root></Box>}

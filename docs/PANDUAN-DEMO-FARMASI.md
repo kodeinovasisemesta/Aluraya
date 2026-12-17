@@ -1,5 +1,7 @@
 # Demo resep dan farmasi rawat jalan
 
+Panduan ini memakai paket satuan. Untuk menguji satu invoice Rp350.000, ikuti [demo empat layanan](PANDUAN-DEMO-EMPAT-LAYANAN.md) dengan akun petugas dan kode S2 yang tercantum di sana.
+
 Panduan ini melanjutkan [demo rawat jalan](PANDUAN-DEMO-RAWAT-JALAN.md). Semua pasien, obat, resep, telaah, stok dan penyerahan di sini bersifat simulasi. Obat contoh bukan obat nyata dan contoh isian bukan petunjuk pengobatan.
 
 ## Akun dan data demo
@@ -11,7 +13,7 @@ Panduan ini melanjutkan [demo rawat jalan](PANDUAN-DEMO-RAWAT-JALAN.md). Semua p
 - Kebijakan: `DEMO_PHARM_POLICY`; batch `DEMO_PHARM_BATCH`; lokasi **DEMO Rak Farmasi Simulasi**. Stok awal demo 100 unit; latihan yang telah diverifikasi menggunakan 1 unit.
 - Tarif: `DEMO_PHARM_PRICE`, Rp15.000 per unit.
 
-Kredensial berada pada `work/manual-test-credentials.txt`. Akun verifikator memakai Google Authenticator dengan kunci `apoteker_verifikasi_mfa_secret` dari berkas privat tersebut. Tambahkan sebagai kode berdasarkan waktu dan jangan membagikan kunci atau kode pemulihan. Jadwal poli mengikuti panduan rawat jalan.
+Gunakan akun privat sesuai [panduan akun demo](PANDUAN-DEMO-RAWAT-JALAN.md#akun-pengujian). Dalam mode demo lokal, masuk dengan kata sandi untuk latihan ini. Jika verifikasi dua langkah diwajibkan, gunakan autentikator akun terkait. Jangan membagikan kunci atau kode pemulihan.
 
 ## 1. Dokter mencatat resep simulasi
 

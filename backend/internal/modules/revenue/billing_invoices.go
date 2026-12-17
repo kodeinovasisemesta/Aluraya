@@ -531,6 +531,16 @@ func (s *BillingService) issueInvoice(ctx context.Context, tx *gorm.DB, p identi
 	}
 	return map[string]any{"item": v, "balance": bal}, e
 }
+func billingContentSnapshot(v BillingInvoice, lines []BillingInvoiceLine, adjustments []BillingAdjustment) map[string]any {
+	effectiveCredits := []BillingAdjustment{}
+	for _, a := range adjustments {
+		if a.Status == "approved" {
+			effectiveCredits = append(effectiveCredits, a)
+		}
+	}
+	return map[string]any{"invoice_id": v.ID, "number": v.Number, "encounter_id": v.EncounterID, "original_patient_id": v.OriginalPatientID, "currency": v.Currency, "guarantor_id": v.GuarantorID, "status": v.Status, "patient_amount": v.PatientAmount, "payer_amount": v.PayerAmount, "net_amount": v.NetAmount, "lines": lines, "credits": effectiveCredits}
+}
+
 func (s *BillingService) invoiceRead(ctx context.Context, tx *gorm.DB, facility, id string) (map[string]any, error) {
 	v, e := s.invoice(ctx, tx, facility, id)
 	if e != nil {
@@ -572,13 +582,7 @@ func (s *BillingService) invoiceRead(ctx context.Context, tx *gorm.DB, facility,
 			return nil, e
 		}
 	}
-	effectiveCredits := []BillingAdjustment{}
-	for _, a := range adjustments {
-		if a.Status == "approved" {
-			effectiveCredits = append(effectiveCredits, a)
-		}
-	}
-	content := map[string]any{"invoice_id": v.ID, "number": v.Number, "encounter_id": v.EncounterID, "original_patient_id": v.OriginalPatientID, "currency": v.Currency, "guarantor_id": v.GuarantorID, "status": v.Status, "patient_amount": v.PatientAmount, "payer_amount": v.PayerAmount, "net_amount": v.NetAmount, "lines": lines, "credits": effectiveCredits}
+	content := billingContentSnapshot(v, lines, adjustments)
 	payerReceipts := []map[string]any{}
 	for _, a := range allocations {
 		if a.Party != "payer" {

@@ -6,6 +6,7 @@ import (
 	"aluraya/backend/internal/platform/httpserver"
 	"encoding/json"
 	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"io"
@@ -24,6 +25,33 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, a identityapi.Access) {
 	add := func(m, path, perm string, h http.HandlerFunc) {
 		mux.Handle(m+" /api/v1/finance/"+path, a.Require(perm)(h))
 	}
+	add("GET", "cash-flow", "finance.read", s.cashFlow)
+	add("GET", "supplier-aging", "finance.read", s.supplierAging)
+	add("GET", "fixed-assets", "finance.read", s.listFixedAssets)
+	add("POST", "fixed-assets", "finance.write", s.assetAction("submit"))
+	add("POST", "fixed-assets/{id}/approve", "finance.review", s.assetAction("approve"))
+	add("POST", "fixed-assets/{id}/return", "finance.review", s.assetAction("return"))
+	add("GET", "periods/{id}/book-check", "finance.read", s.bookCheck)
+	for _, op := range []string{"close", "reopen"} {
+		add("POST", "periods/{id}/"+op+"-request", "finance.write", s.bookDecision(op, "request"))
+		add("POST", "periods/{id}/"+op+"-approve", "finance.review", s.bookDecision(op, "approve"))
+		add("POST", "periods/{id}/"+op+"-return", "finance.review", s.bookDecision(op, "return"))
+	}
+	add("GET", "supplier-documents", "finance.read", s.listSupplierDocuments("list"))
+	add("GET", "supplier-documents/receipts", "finance.read", s.listSupplierDocuments("receipts"))
+	add("GET", "supplier-documents/funds", "finance.read", s.listSupplierDocuments("funds"))
+	add("POST", "supplier-documents", "finance.write", s.supplierAction("submit"))
+	add("POST", "supplier-documents/{id}/approve", "finance.review", s.supplierAction("approve"))
+	add("POST", "supplier-documents/{id}/return", "finance.review", s.supplierAction("return"))
+	add("GET", "inventory-valuations", "finance.read", s.listInventoryValuations)
+	add("GET", "inventory-valuations/{id}/history", "finance.read", s.inventoryValuationHistory)
+	add("POST", "inventory-valuations/{id}/submit", "finance.write", s.inventoryValuationAction("submit"))
+	add("POST", "inventory-valuations/{id}/approve", "finance.review", s.inventoryValuationAction("approve"))
+	add("POST", "inventory-valuations/{id}/return", "finance.review", s.inventoryValuationAction("return"))
+	add("GET", "floor-stock", "finance.read", s.listFloorStock)
+	add("POST", "floor-stock/{id}/submit", "finance.write", s.floorStockAction("submit"))
+	add("POST", "floor-stock/{id}/approve", "finance.review", s.floorStockAction("approve"))
+	add("POST", "floor-stock/{id}/return", "finance.review", s.floorStockAction("return"))
 	add("GET", "cash-bank-accounts/{id}/reconciliation-worklist", "finance.read", s.bankReconciliationWorklist)
 	add("GET", "cash-bank-accounts/{id}/statement-lines/{line_id}/groups", "finance.read", s.listBankStatementGroups)
 	add("GET", "cash-bank-accounts/{id}/statement-lines/{line_id}/groups/{group_id}", "finance.read", s.getBankStatementGroup)
@@ -114,6 +142,9 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, a identityapi.Access) {
 	add("GET", "native-ledger/{id}", "finance.read", s.getNativeLedger)
 	add("GET", "native-ledger/{id}/reconciliation", "finance.read", s.reconcileNativeLedger)
 	add("GET", "native-ledger/{id}/reversal", "finance.read", s.getNativeReversal)
+	add("POST", "journals/{id}/post", "finance.post", s.bookJournal)
+	add("POST", "reversal-proposals/{id}/execute", "finance.reverse", s.bookReversal)
+	add("GET", "trial-balance", "finance.read", s.trialBalance)
 	add("GET", "journals", "finance.read", s.listJournals)
 	add("GET", "journals/{id}", "finance.read", s.getJournal)
 	add("GET", "journals/{id}/history", "finance.read", s.listJournalHistory)
@@ -136,9 +167,9 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, a identityapi.Access) {
 	add("POST", "accounts/{id}/approve", "finance.review", s.accountAction("approve"))
 	add("POST", "accounts/{id}/return", "finance.review", s.accountAction("return"))
 	add("POST", "accounts/{id}/retire", "finance.account.retire", s.accountAction("retire"))
-	for _, act := range []string{"submit", "approve", "revisions"} {
+	for _, act := range []string{"submit", "approve", "return", "revisions"} {
 		perm := "finance.write"
-		if act == "approve" {
+		if act == "approve" || act == "return" {
 			perm = "finance.review"
 		}
 		add("POST", "mappings/{id}/"+act, perm, s.mappingAction(act))
@@ -159,7 +190,10 @@ func failure(w http.ResponseWriter, e error) {
 		status, msg = 404, "Data tidak ditemukan pada fasilitas ini."
 	} else {
 		var state interface{ SQLState() string }
-		if errors.As(e, &state) && state.SQLState() == "23P01" {
+		var pg *pgconn.PgError
+		if errors.As(e, &pg) && coaConstraintMessage(pg.ConstraintName) != "" {
+			status, msg = 409, coaConstraintMessage(pg.ConstraintName)
+		} else if errors.As(e, &state) && state.SQLState() == "23P01" {
 			status, msg = 409, "Periode terbuka bertumpang tindih dengan periode lain."
 		} else if errors.As(e, &state) && (state.SQLState() == "23505" || state.SQLState() == "23514" || state.SQLState() == "23503") {
 			status, msg = 409, "Versi, kode atau referensi Finance berubah."
@@ -199,7 +233,8 @@ func page(r *http.Request) (int, int, error) {
 	return limit, offset, nil
 }
 func validMapping(v Mapping) bool {
-	return accountCode.MatchString(v.Code) && text(v.Name, 2, 200) && accountCode.MatchString(v.PatientARAccount) && accountCode.MatchString(v.PayerARAccount) && accountCode.MatchString(v.UnbilledRevenueAccount) && v.PatientARAccount != v.PayerARAccount && v.PatientARAccount != v.UnbilledRevenueAccount && v.PayerARAccount != v.UnbilledRevenueAccount && !v.EffectiveAt.IsZero()
+	return accountCode.MatchString(v.Code) && text(v.Name, 2, 200) && !v.EffectiveAt.IsZero() &&
+		distinctAccountCodes(v.PatientARAccount, v.PayerARAccount, v.UnbilledRevenueAccount)
 }
 func (s *Service) mappingAudit(r *http.Request, tx *gorm.DB, p identityapi.Principal, action, id string) error {
 	return audit.Record(r.Context(), tx, audit.Event{ActorID: &p.ID, FacilityID: &p.FacilityID, Action: action, ObjectType: "finance_mapping", ObjectID: id, RequestID: httpserver.RequestID(r.Context()), Outcome: "success"})
@@ -372,17 +407,27 @@ func (s *Service) mappingAction(action string) http.HandlerFunc {
 				if v.Status != "draft" {
 					return conflict("Mapping harus draft.")
 				}
+				if err := requireMappingCOA(tx, p.FacilityID, arCOAEntries(v)); err != nil {
+					return err
+				}
 				v.Status = "submitted"
 				v.SubmittedBy = &p.ID
-			case "approve":
+			case "approve", "return":
 				if v.Status != "submitted" {
 					return conflict("Mapping belum diajukan.")
 				}
-				if v.CreatedBy == p.ID || v.LastEditedBy == p.ID || (v.SubmittedBy != nil && *v.SubmittedBy == p.ID) {
+				if v.CreatedBy == p.ID || v.LastEditedBy == p.ID || v.SubmittedBy == nil || *v.SubmittedBy == p.ID {
 					return forbidden("Reviewer harus berbeda dari pembuat, editor dan pengaju.")
+				}
+				if action == "return" {
+					v.Status, v.SubmittedBy = "draft", nil
+					break
 				}
 				if v.EffectiveAt.After(s.now()) {
 					return invalid("Mapping belum berlaku. Setujui setelah tanggal efektif.")
+				}
+				if err := requireMappingCOA(tx, p.FacilityID, arCOAEntries(v)); err != nil {
+					return err
 				}
 				if e := tx.Model(&Mapping{}).Where("facility_id=? AND status='active'", p.FacilityID).Updates(map[string]any{"status": "retired", "version": gorm.Expr("version+1"), "updated_at": s.now()}).Error; e != nil {
 					return e

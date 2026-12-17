@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { isBillingRole, isFinanceRole, roleHome, roleLabel } from "../src/lib/role-navigation.ts";
 
 test("Finance roles open only their Finance workspace as default", () => {
-  for (const role of ["finance_viewer", "finance_maker", "finance_reviewer"]) {
+  for (const role of ["finance_viewer", "finance_maker", "finance_reviewer", "finance_poster"]) {
     assert.equal(isFinanceRole(role), true);
     assert.equal(isBillingRole(role), false);
     assert.equal(roleHome(role), "/revenue/accounting");

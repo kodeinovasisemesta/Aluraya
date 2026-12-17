@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Aluraya — Grup Pencocokan Bukti Bank
   version: 0.1.0
-  description: Kaitan internal 2–50 sumber digital sejenis pada satu bukti manual yang telah disetujui; bukan verifikasi bank, saldo atau posting.
+  description: Pencocokan internal 2–50 sumber digital sejenis. Persetujuan biaya menghasilkan satu sumber jurnal terpisah.
 paths:
   /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/groups:
     parameters:
@@ -41,7 +41,27 @@ paths:
     get:
       summary: Rincian grup dan anggota
       responses:
-        '200': {description: Item grup dan anggota termasuk histori pelepasan}
+        '200':
+          description: Rincian grup, anggota dan sumber biaya bila tersedia
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item, members, fee_source]
+                properties:
+                  item: {type: object}
+                  members: {type: array, items: {type: object}}
+                  fee_source:
+                    type: object
+                    nullable: true
+                    properties:
+                      id: {type: string, format: uuid}
+                      status: {type: string, enum: [native_pending, voided]}
+                      bank_code: {type: string}
+                      journal_id: {type: string, format: uuid, nullable: true}
+                      journal_status: {type: string, nullable: true}
+                      entry_id: {type: string, format: uuid, nullable: true}
+                      reversal_id: {type: string, format: uuid, nullable: true}
   /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/groups/{group_id}/history:
     parameters:
       - $ref: '#/components/parameters/AccountID'
@@ -62,7 +82,7 @@ paths:
         schema: {type: string, enum: [submit, approve, return, cancel, void]}
     post:
       summary: Ajukan, review, batalkan draft, atau cabut grup
-      description: Approval/return/void membutuhkan finance.review dengan reviewer independen; submit/cancel membutuhkan finance.write. Return, cancel, dan void memerlukan alasan 10–1000 karakter.
+      description: Persetujuan, pengembalian dan pencabutan memerlukan finance.review dan pemeriksa independen. Pengajuan dan pembatalan memerlukan finance.write. Alasan pengembalian, pembatalan dan pencabutan sepanjang 10–1000 karakter. Selesaikan pembatalan, penarikan atau pembalikan jurnal biaya sebelum mencabut grup.
       requestBody:
         required: true
         content:

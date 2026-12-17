@@ -1,24 +1,27 @@
-# Panduan demo rawat jalan Aluraya
+# Demo harian rawat jalan sampai pembukuan
 
-Paket ini khusus untuk pengujian lokal dengan data sintetis. Semua nama, tindakan, diagnosis, persetujuan, tarif, dan pembayaran di bawah adalah simulasi; tidak menggambarkan pelayanan atau transaksi pasien nyata.
+Skenario dasar memakai satu pasien umum, satu konsultasi **Rp75.000** dan satu pembayaran tunai simulasi. Hasil yang dicari adalah satu kuitansi, sisa tagihan Rp0, satu penerimaan tertaut ke kas dan dua jurnal dibukukan untuk kunjungan yang sama. Gunakan data sintetis di lingkungan lokal.
 
-## Data dan akses
+## Akun pengujian
 
-- Aplikasi: http://localhost:3100.
-- Pasien untuk Anda: **DEMO Pasien Uji Anda**, nomor RM **AR-0000000001**. Pasien ini disiapkan untuk mulai dari pendaftaran.
-- Sesi: **DEMO Poli Rawat Jalan**, unit **Poli Uji Aluraya**, dokter **DEMO Dokter Rawat Jalan**, 1 Desember 2026 pukul 10.36–23.50 WIB, kuota 50.
-- Tindakan: **DEMO Konsultasi Rawat Jalan** (`DEMO_CONSULT`); tarif **DEMO Tarif Konsultasi** (`DEMO_CONSULT_PRICE`), Rp75.000.
-- Referensi diagnosis: **DEMO Diagnosis Simulasi** (`DEMO_DX`); template consent: **DEMO Persetujuan Tindakan Simulasi**.
-- Loket dan kasir demo: `admin.test@aluraya.local`; perawat: `perawat.test@aluraya.local`; dokter: `dokter.test@aluraya.local`. Kata sandi dan kunci autentikator disimpan dalam `work/manual-test-credentials.txt`; jangan membagikan isi file tersebut.
+Buka [Aluraya lokal](http://localhost:3100/login). Tambahkan `@aluraya.local` ke setiap nama akun di bawah. Keluar sebelum berpindah peran atau gunakan profil browser terpisah. Kata sandi ada di file privat lokal `work/akun-demo-lokal.txt` untuk enam akun awal dan `work/akun-sprint1-lokal.tsv` untuk 16 akun tambahan. Jangan mengunggah kedua file atau kunci autentikator ke repositori.
 
-Akun dokter dan perawat memakai autentikator. Di Google Authenticator, pilih tambah kode dengan kunci penyiapan, masukkan nilai `dokter_mfa_secret` atau `perawat_mfa_secret` yang sesuai dari file kredensial privat, dan pilih kode berdasarkan waktu. Gunakan kode enam digit saat masuk. Akun admin memakai autentikator yang sudah Anda siapkan. Untuk berganti peran, keluar dan masuk menggunakan akun yang sesuai.
+| Akun | Tugas |
+| --- | --- |
+| `admin.test` | Siapkan demo, buka pendaftaran langsung dan pantau perjalanan pasien sesuai akses. |
+| `loket.test` | Jalankan pendaftaran biasa dan antrean bila ingin menguji hak petugas loket. |
+| `perawat.test` → `dokter.test` | Finalisasi asesmen, SOAP, consent, order, pelaksanaan dan penyelesaian klinis. |
+| `invoice.test` → `kasir.test` | Terbitkan invoice, lalu terima pembayaran dan periksa kuitansi. |
+| `finance.maker.test` → `finance.reviewer.test` → `finance.poster.test` | Tautkan kas dan siapkan jurnal, tinjau secara independen, lalu bukukan dengan verifikasi dua langkah. |
 
-## 1. Pendaftaran dan antrean
+## 1. Siapkan hari ini dan daftarkan pasien
 
-1. Masuk sebagai admin, buka **Loket hari ini**, lalu pilih **Daftarkan pasien**.
-2. Cari RM `AR-0000000001`, pilih pasien demo dan cocokkan identitas yang ditampilkan.
-3. Pilih sesi **DEMO Poli Rawat Jalan** dan penjamin **pasien umum**; rujukan dapat dipilih datang sendiri. Tinjau ringkasan, centang konfirmasi dan simpan booking.
-4. Pada halaman check-in, cocokkan identitas, centang konfirmasi dan pilih **Konfirmasi check-in**. Simpan atau catat nomor antrean yang ditampilkan dan buka kunjungan untuk melihat tahap pelayanan. Proses antrean loket dan poli hingga tahap dokter dimulai.
+1. Sebagai `admin.test`, buka [Loket hari ini](http://localhost:3100/frontdesk) → **Siapkan Demo Hari Ini**. Periksa jadwal, shift perawat, pasien, tarif, stok, shift kasir, pemetaan akun, kas, periode dan pemilik buku besar. Peringatan stok hanya berpengaruh jika berlatih dengan resep.
+2. Catat **nomor RM** dan kode sesi **DEMO_YYYYMMDD** yang ditampilkan. Pilih **Daftarkan pasien demo** → **Cari pasien**. Cocokkan identitas, lalu **Pilih pasien** → **Lanjut ke penjamin**. Jika menggunakan `loket.test`, pilih **Daftarkan pasien** dan isikan RM serta sesi yang tadi dicatat.
+3. Pilih pasien umum, datang sendiri dan sesi **DEMO Poli Rawat Jalan** di **Poli Uji Aluraya**. Tinjau ringkasan, konfirmasi dan simpan booking. Saat check-in, periksa kembali dua pengenal, lalu pilih **Konfirmasi check-in**. Simpan nomor antrean dan tautan **Ringkasan kunjungan**.
+4. Di **Perjalanan antrean**, panggil, mulai dan selesaikan tahap loket, lalu poli. Panggil dan mulai tahap dokter. Pastikan kunjungannya sama setiap kali berpindah akun.
+
+Bila sempat keluar, jalankan persiapan lagi. **Lanjut ke check-in** membuka booking aktif dan **Lihat perjalanan pasien** membuka kunjungan yang sedang dilayani. Setelah selesai klinis, panel dapat menawarkan pasien lain. Gunakan tautan yang disimpan atau cari kunjungan sebelumnya di loket untuk memeriksa pembayaran dan pembukuan.
 
 ## 2. Asesmen perawat
 
@@ -32,33 +35,37 @@ Akun dokter dan perawat memakai autentikator. Di Google Authenticator, pilih tam
 2. Isi catatan SOAP menggunakan teks simulasi. Bila mengisi diagnosis terstruktur, pilih **DEMO Diagnosis Simulasi**. Simpan dan finalkan dokumen sesuai tombol yang tersedia.
 3. Pada **Consent klinis**, catat keputusan consent simulasi **Menyetujui** untuk tindakan `DEMO_CONSULT` dengan template **DEMO Persetujuan Tindakan Simulasi**. Isi identitas penandatangan dan referensi bukti sebagai data simulasi.
 4. Pada **Order dan e-resep**, buat order tindakan **DEMO Konsultasi Rawat Jalan**, jumlah 1, dan pilih consent simulasi yang baru dicatat. Simpan draft, buka detailnya, lalu ajukan order.
-5. Pada detail order yang sudah diajukan, pilih **Catat tindakan terlaksana**. Isi waktu dan bukti pelaksanaan simulasi, centang konfirmasi, lalu simpan tanpa memilih tarif. Biaya akan dilengkapi oleh petugas billing pada langkah berikutnya.
-6. Tinjau penyelesaian klinis pada workspace kunjungan, pilih dokumen SOAP final, dan selesaikan jika pemeriksaan telah lengkap. Penutupan klinis dan pembayaran adalah status yang terpisah. Petugas admin dapat menyelesaikan tahap antrean dokter dari ringkasan kunjungan setelah pelayanan selesai.
+5. Pada detail order yang sudah diajukan, pilih **Catat tindakan terlaksana**. Isi waktu dan bukti simulasi, pilih tarif **DEMO Tarif Konsultasi** (`DEMO_CONSULT_PRICE`, Rp75.000), centang konfirmasi lalu simpan.
+6. Selesaikan antrean dokter melalui loket. Sebagai dokter, tinjau penyelesaian klinis, pilih SOAP final dan konfirmasi penyelesaian. Status klinis, administratif, pembayaran dan pembukuan diperbarui secara terpisah.
 
-## 4. Invoice dan pembayaran tunai simulasi
+## 4. Terbitkan invoice dan terima pembayaran
 
-1. Masuk kembali sebagai admin, buka **Billing & kasir** → **Tindakan tertunda**. Cari pasien dengan RM `AR-0000000001`, pilih **Lengkapi biaya**, tarif **DEMO Tarif Konsultasi** (`DEMO_CONSULT_PRICE`), centang konfirmasi dan pilih **Catat biaya**.
-2. Buka **Sumber & paket**, cari dan pilih pasien yang sama, lalu pilih charge tindakan untuk kunjungan yang sesuai. Buat draft invoice, lengkapi jatuh tempo dan bukti simulasi, lalu buka detail invoice dan pilih **Terbitkan invoice dari sumber aktif**.
-3. Di **Shift kas**, gunakan shift terbuka milik akun admin yang sudah disiapkan saat pengujian. Jika shift tersebut sudah ditutup, buka shift baru dengan kas awal simulasi dan keterangan yang diminta.
-4. Kembali ke detail invoice, buka **Pembayaran & deposit** → **Catat pembayaran invoice**. Pilih bagian pasien, metode tunai, shift terbuka dan nominal **75000** rupiah; isi referensi/bukti simulasi, lalu pilih **Catat uang diterima dan receipt**.
-5. Periksa receipt/kuitansi dan pastikan sisa pasien **Rp0**. Invoice terbit belum berarti lunas sampai penerimaan berhasil dicatat.
+1. Sebagai `invoice.test`, buka **Billing & kasir → Sumber & paket**. Cari nomor RM lengkap. Pilih biaya konsultasi dari kunjungan yang sama. Bila dokter menyimpan tanpa tarif, gunakan **Tindakan tertunda → Lengkapi biaya** dan pilih `DEMO_CONSULT_PRICE` sekali saja.
+2. Buat draf invoice untuk satu biaya Rp75.000 dengan seluruh porsi pada pasien. Isi jatuh tempo dan bukti simulasi. Periksa detail, lalu pilih **Terbitkan invoice dari sumber aktif**. Catat nomor invoice.
+3. Sebagai `kasir.test`, pastikan **Shift kas** milik akun ini terbuka. Bila belum, buka shift dengan kas awal simulasi. Cari invoice melalui RM dan periksa nomor invoice serta sisa pasien.
+4. Pilih **Pembayaran & deposit → Catat pembayaran invoice**, bagian pasien, metode tunai, shift tadi dan nominal `75000`. Isi bukti simulasi dan pilih **Catat uang diterima dan receipt**. Periksa satu kuitansi dan sisa Rp0. Bila koneksi terputus, periksa status tersimpan sebelum mengulang.
 
-Jika charge tidak muncul, periksa kembali bahwa order telah diajukan, tindakan dicatat terlaksana, dan tarif dipilih. Bila tindakan dicatat tanpa tarif, gunakan **Tindakan tertunda** di billing untuk menindaklanjuti biaya. Bila pembayaran ditolak, pastikan invoice sudah terbit dan shift milik akun yang sedang dipakai terbuka; baca pesan kesalahan dan periksa status tersimpan sebelum mengulang.
+Lihat juga [petugas invoice](PANDUAN-PETUGAS-INVOICE.md) dan [kasir tunai](PANDUAN-KASIR-TUNAI.md).
 
-## Mengulang pada hari lain
+## 5. Tautkan kas dan bukukan dua jurnal
 
-Jadwal di atas hanya tersedia pada tanggal dan sebelum akhir sesi yang tercantum. Untuk hari lain, masuk sebagai admin dan buka **Jadwal & cuti** → buat jadwal baru dengan kode unik, misalnya `DEMO_YYYYMMDD`; pilih unit, dokter, dan tindakan demo yang sama. Isi waktu mulai yang masih akan datang, waktu akhir pada hari pelayanan, dan kuota; simpan, buka **Detail/dampak**, lalu publikasikan. Buat pula shift perawat baru melalui **Asuhan → Penugasan shift**. Pertahankan jadwal dan transaksi lama sebagai riwayat. Buat pasien sintetis lain bila ingin mengulangi pendaftaran dari awal pada sesi yang sama.
+1. Sebagai `finance.maker.test`, buka **Cash & Bank → DEMO Kas Rawat Jalan** (`DEMO_KAS_RJ`). Periksa penerimaan tunai, nomor bukti, waktu dan nilai. Tautkan penerimaan yang sesuai dengan bukti simulasi.
+2. Di **Mapping & akuntansi → Antrean posting**, cari dua sumber untuk kunjungan ini. Buat satu draf dari biaya konsultasi dan satu dari penerimaan tunai. Untuk masing-masing, pilih periode terbuka, tanggal akuntansi hari ini, alasan dan referensi bukti. Cocokkan debit dan kredit, pilih **Simpan draft jurnal** dan **Ajukan review**.
+3. Sebagai `finance.reviewer.test`, periksa kedua sumber, periode, baris akun dan bukti. Setujui masing-masing jurnal bila sesuai.
+4. Sebagai `finance.poster.test`, gunakan [masuk dengan verifikasi](http://localhost:3100/login?verify=1). Saat pertama kali digunakan, selesaikan penyiapan autentikator untuk akun ini. Sesi yang hanya memakai kata sandi tidak dapat membukukan jurnal. Pada setiap jurnal disetujui, pilih **Periksa kondisi saat ini** dan **Bukukan jurnal**. Periksa ID entri buku besar.
+5. Kembali sebagai `admin.test` ke kunjungan yang disimpan. Pilih **Muat ulang rincian**. Di **Perjalanan pasien**, periksa satu invoice, satu kuitansi, sisa pasien dan penjamin Rp0, satu penerimaan tertaut dan **2 dari 2 dibukukan**. Buka kedua jurnal. Pada setiap jurnal, debit dan kredit masing-masing Rp75.000. Kenaikan kas untuk skenario ini Rp75.000. Jika sudah ada simulasi lain, bandingkan perubahan saldo dan ID entri.
 
-Untuk shift perawat: sebagai admin, buka **Asuhan & eMAR** → **Penugasan shift dan kewenangan** → **Catat penugasan shift**. Pilih **DEMO Perawat Rawat Jalan**, **Poli Uji Aluraya**, dan `DEMO_CONSULT`; isi rentang shift WIB yang sedang berlaku beserta alasan dan bukti simulasi, lalu **Simpan penugasan shift**.
+Panduan terkait meliputi [kas dan bank](PANDUAN-CASH-BANK.md), [jurnal](PANDUAN-JURNAL-DRAFT.md) dan [buku besar](PANDUAN-BUKU-BESAR-NATIVE.md). Label sumber `native_pending` dapat tetap tersimpan sesudah pembukuan. Gunakan ID entri dan status pembalikan untuk memeriksa hasil.
 
-## Batas demo
+## Persiapan teknis dan pengulangan
 
-Pembayaran di sini dicatat sebagai tunai simulasi; tidak ada uang, transfer, QRIS, atau provider pembayaran yang dijalankan. VClaim, Antrean JKN dan SATUSEHAT tidak dianggap terhubung hanya karena tampil di layar. Pencatatan Finance masih berstatus `native_pending`, belum merupakan posting buku besar. Demo ini bukan penerimaan operasional atau persetujuan klinis rumah sakit.
+- Gunakan [mode demo lokal](../README.md#masuk-dengan-akun-demo-lokal) pada fasilitas sintetis yang sudah memiliki paket rawat jalan, akun awal, staf `DEMO_DOC` dan `DEMO_NURSE`, tindakan `DEMO_CONSULT`, tarif, pemetaan `DEMO_AR` dan `DEMO_CASH`. Penyiapan ini melengkapi paket yang ada.
+- Jalankan `make demo-outpatient` dari akar proyek jika prasyarat tambahan belum disiapkan. Perintah membaca akun admin lokal dari `work/manual-test-credentials.txt`, menyiapkan 16 akun, tiga pasien tambahan, tujuh COA, pemilik buku besar native, periode bulan berjalan, kas dengan saldo awal nol, batas waktu saldo awal dan shift kasir. Pertahankan file akun privat saat mengulang. Perintah dapat dijalankan lagi untuk periode bulan berikutnya.
+- Pada hari berikutnya, cukup tekan **Siapkan Demo Hari Ini**. Tanggal mengikuti WIB, sesi berlaku hingga pergantian hari. Pada menit terakhir, tunggu hari baru untuk membuat sesi baru. Jadwal dan shift perawat yang cocok dipakai kembali. Tombol ini tidak mencatat tindakan, membuka shift kasir, membayar atau membukukan jurnal. Bila pasien contoh habis, daftarkan pasien sintetis lain melalui alur biasa.
+- Untuk uji otomatis terpisah, jalankan `make test-journey` dengan PostgreSQL lokal aktif. Pengujian memakai database sementara, akun sementara dan migrasi aplikasi. Database pengujian dihapus setelah selesai. Untuk memeriksa tampilan juga, jalankan `npm run web:build` lalu `node --env-file=.env tests/outpatient-journey.mjs --ui` dengan `PLAYWRIGHT_MODULE_URL` menunjuk ke modul Playwright lokal dan Chromium tersedia.
 
-Untuk latihan order, pemeriksaan manual dan rilis hasil laboratorium pada kunjungan yang sama, lanjutkan ke [panduan demo laboratorium](PANDUAN-DEMO-LABORATORIUM.md).
+## Skenario tambahan
 
-Untuk latihan e-resep, telaah dan penyerahan farmasi, lanjutkan ke [panduan demo farmasi](PANDUAN-DEMO-FARMASI.md).
+Untuk menguji keempat layanan dalam satu kunjungan, ikuti [demo empat layanan Rp350.000](PANDUAN-DEMO-EMPAT-LAYANAN.md) sejak pendaftaran. Gunakan kode S2 untuk lab, radiologi dan obat. Selesaikan order tambahan sebelum langkah penyelesaian klinis dan masukkan empat biaya ke satu invoice.
 
-Untuk latihan order, laporan manual dan rilis radiologi, lanjutkan ke [panduan demo radiologi](PANDUAN-DEMO-RADIOLOGI.md).
-
-Untuk latihan invoice penjamin dan paket klaim lokal, lanjutkan ke [panduan demo klaim penjamin](PANDUAN-DEMO-KLAIM-PENJAMIN.md).
+Latihan [laboratorium](PANDUAN-DEMO-LABORATORIUM.md), [farmasi](PANDUAN-DEMO-FARMASI.md), [radiologi](PANDUAN-DEMO-RADIOLOGI.md) dan [klaim penjamin](PANDUAN-DEMO-KLAIM-PENJAMIN.md) menggunakan prasyarat dan akun berwenang sesuai panduan masing-masing. Peran tambahan tidak otomatis memberikan penugasan atau kewenangan klinis. Layanan tambahan dapat mengubah nilai tagihan dan jumlah jurnal. Demo dasar tidak mengirim uang atau transaksi ke BPJS, SATUSEHAT maupun bank.

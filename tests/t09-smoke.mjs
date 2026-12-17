@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ensureMappingAccounts } from "./finance-coa-fixture.mjs";
 // T09: real browser-origin Next proxy -> Go -> fresh PostgreSQL database.
 // All users, organization and clinical references are synthetic. No credentials
 // are logged, no existing database is reset/deleted, and no external API is used.
@@ -258,6 +259,7 @@ try {
   assert.equal(await sql("SELECT count(*) FROM revenue.charges WHERE facility_id='"+facility+"';"),"0\n");
   pass("draft and technically validated results stay outside released EMR; missing Finance mapping rolls the complete release transaction back");
   let mapping=await item("POST","finance/mappings",maker,{code:"SYN_DX_ACCOUNT",name:"Synthetic Diagnostic Accounting",patient_ar_account:"SYN_PATIENT_AR",payer_ar_account:"SYN_PAYER_AR",unbilled_revenue_account:"SYN_UNBILLED"},201);
+  await ensureMappingAccounts({ item, call, maker, checker }, mapping);
   mapping=await item("POST","finance/mappings/"+mapping.id+"/submit",maker,{version:mapping.version});mapping=await item("POST","finance/mappings/"+mapping.id+"/approve",checker,{version:mapping.version});
   await call("POST","diagnostics/results/"+result.id+"/release",maker,{...release,idempotency_key:key()},403);
   const released=await Promise.all(Array.from({length:4},()=>request("POST","diagnostics/results/"+result.id+"/release",{session:checker,body:release})));assert.equal(released.filter(v=>v.response.status===201).length,1);assert.ok(released.every(v=>[200,201].includes(v.response.status)));
@@ -296,6 +298,7 @@ try {
   let cashMapping = await item("POST", "finance/cash-mappings", maker,
     {code:"SYN_DX_CASH", name:"Synthetic late lab cash accounts", cash_account:"SYN_CASH",
      bank_account:"SYN_BANK", deposit_liability_account:"SYN_DEPOSIT", discount_account:"SYN_DISCOUNT"}, 201);
+  await ensureMappingAccounts({ item, call, maker, checker }, cashMapping);
   cashMapping = await item("POST", "finance/cash-mappings/"+cashMapping.id+"/submit", maker, {version:cashMapping.version});
   await item("POST", "finance/cash-mappings/"+cashMapping.id+"/approve", checker, {version:cashMapping.version});
   const shift = await item("POST", "revenue/billing/shifts", maker,

@@ -10,15 +10,17 @@ import { validPeriodRange } from "./period-date";
 
 type Period = {
   id: string; code: string; name: string; start_date: string; end_date: string;
-  status: "draft" | "submitted" | "open" | "cancelled"; version: number;
+  status: "draft" | "submitted" | "open" | "closed" | "cancelled"; book_requested_by?: string | null; version: number;
   created_by: string; last_edited_by: string; submitted_by?: string | null;
   reviewed_by?: string | null; reviewed_at?: string | null;
   cancelled_by?: string | null; cancelled_at?: string | null; cancel_reason?: string | null;
 };
 type PeriodEvent = { id: string; version: number; action: string; actor_id: string; reason?: string | null; created_at: string };
 type Mode = { kind: "create" } | { kind: "edit"; period: Period } | { kind: "submit" | "approve" | "return" | "cancel"; period: Period };
-const statuses: Record<string, string> = { draft: "Draft", submitted: "Menunggu review", open: "Terbuka", cancelled: "Penetapan dibatalkan" };
-const actions: Record<string, string> = { created: "Draft dibuat", updated: "Draft diperbarui", submit: "Diajukan untuk review", approve: "Disetujui", return: "Dikembalikan untuk perbaikan", cancel: "Penetapan dibatalkan" };
+const statuses: Record<string, string> = { draft: "Draft", submitted: "Menunggu review", open: "Terbuka", closed: "Tertutup", cancelled: "Penetapan dibatalkan" };
+const actions: Record<string, string> = { created: "Draft dibuat", updated: "Draft diperbarui", submit: "Diajukan untuk review", approve: "Disetujui", return: "Dikembalikan untuk perbaikan", cancel: "Penetapan dibatalkan",
+  "close-request": "Penutupan diajukan", "close-approve": "Buku ditutup", "close-return": "Penutupan dikembalikan",
+  "reopen-request": "Pembukaan kembali diajukan", "reopen-approve": "Buku dibuka kembali", "reopen-return": "Pembukaan kembali dikembalikan" };
 
 /** Definisi periode hanya metadata, belum membuat jurnal atau menutup buku. */
 export function Periods({ onDirty, onBusy }: { onDirty: (dirty: boolean) => void; onBusy: (busy: boolean) => void }) {
@@ -86,7 +88,7 @@ export function Periods({ onDirty, onBusy }: { onDirty: (dirty: boolean) => void
 
   return <>
     <Panel title="Periode akuntansi">
-      <Text fontSize="sm" color="fg.muted" mb="4">Periode disimpan sebagai tanggal kalender WIB, dengan hari mulai dan akhir termasuk. Persetujuan periode belum mengaktifkan posting jurnal atau penutupan buku.</Text>
+      <Text fontSize="sm" color="fg.muted" mb="4">Periode disimpan sebagai tanggal kalender WIB, dengan hari mulai dan akhir termasuk. Kelola penutupan dan pembukaan kembali melalui menu Tutup buku.</Text>
       <HStack gap="3" flexWrap="wrap" mb="4">
         {canWrite && <Button size="sm" colorPalette="brand" disabled={busy} onClick={() => { if (discard()) { setSelectedID(""); setMessage(""); setMode({ kind: "create" }); } }}>Tambah periode</Button>}
         <Button size="sm" variant="outline" disabled={busy} loading={list.loading} onClick={() => { if (discard()) { setSelectedID(""); list.reload(); } }}>Muat ulang daftar</Button>
@@ -115,7 +117,7 @@ export function Periods({ onDirty, onBusy }: { onDirty: (dirty: boolean) => void
       <HStack mt="5" gap="3" flexWrap="wrap">
         {row.status === "draft" && canWrite && <><Button size="sm" variant="outline" disabled={busy} onClick={() => begin({ kind: "edit", period: row })}>Ubah draft</Button><Button size="sm" colorPalette="brand" disabled={busy} onClick={() => begin({ kind: "submit", period: row })}>Ajukan review</Button></>}
         {row.status === "submitted" && canReview && <><Button size="sm" colorPalette="brand" disabled={busy || !!selfReview} onClick={() => begin({ kind: "approve", period: row })}>Tinjau persetujuan</Button><Button size="sm" variant="outline" disabled={busy || !!selfReview} onClick={() => begin({ kind: "return", period: row })}>Kembalikan untuk perbaikan</Button></>}
-        {row.status === "open" && canReview && <Button size="sm" variant="outline" disabled={busy || !!selfReview} onClick={() => begin({ kind: "cancel", period: row })}>Tinjau pembatalan penetapan</Button>}
+        {row.status === "open" && !row.book_requested_by && canReview && <Button size="sm" variant="outline" disabled={busy || !!selfReview} onClick={() => begin({ kind: "cancel", period: row })}>Tinjau pembatalan penetapan</Button>}
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (discard()) setSelectedID(""); }}>Tutup rincian</Button>
       </HStack>
     </Panel>}

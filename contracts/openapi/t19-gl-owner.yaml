@@ -3,11 +3,9 @@ info:
   title: Aluraya Finance GL owner decision
   version: 0.1.0
   description: >-
-    One facility-scoped decision. Approval records a decision; it does not enable
-    GL posting, ERP delivery, integration, or validate accounting policies.
-    Reopening an approval is blocked when an owner binding exists. Future
-    trusted posting/outbox writers must create the binding and real effect in
-    the same transaction; a binding is not evidence of posting or delivery.
+    Approval selects the facility ledger owner. Native posting requires a separate
+    command. ERP delivery is unavailable. A successful posting creates a binding
+    that prevents reopening the decision.
 servers:
   - url: http://localhost:8080
 security:

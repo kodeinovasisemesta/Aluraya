@@ -1,5 +1,6 @@
 export function permittedPath(segments: string[]): boolean {
   if (segments.some(s => !s || s === "." || s === ".." || /[/\\\x00-\x20]/.test(s))) return false;
+  if (segments[0] === "workspace") return segments.length === 2 && segments[1] === "tasks";
   if (segments[0] === "mpi") {
     return /^mpi\/(?:patients(?:\/(?:search|matches|resolve|[^/]+(?:\/(?:corrections|snapshots|ihs))?))?|corrections(?:\/[^/]+(?:\/(?:approve|reject))?)?|merges(?:\/[^/]+(?:\/(?:approve|reject|recoveries))?)?|recoveries(?:\/[^/]+(?:\/(?:approve|reject))?)?)$/.test(segments.join("/"));
   }
@@ -11,8 +12,9 @@ export function permittedPath(segments: string[]): boolean {
     return /^care\/(?:worklist|references\/[^/]+|assignments(?:\/[^/]+\/revoke)?|encounters\/[^/]+(?:\/(?:notes|handovers|plans|critical|critical-records))?|notes\/[^/]+\/(?:finalize|addenda)|handovers\/[^/]+\/acknowledge|tasks\/[^/]+\/record|plans\/[^/]+\/evaluate)$/.test(segments.join("/"));
   }
   if (segments[0] === "frontdesk") {
-    if(segments[1]==="episodes")return /^frontdesk\/episodes(?:\/(?:references|[^/]+(?:\/(?:context|triage|outcome|physical-exit|administrative-completion|cancel))?))?$/.test(segments.join("/"));
-    if(segments[1]==="adt")return /^frontdesk\/adt\/(?:references|board|capacity|beds(?:\/[^/]+(?:\/status)?)?|admissions(?:\/[^/]+(?:\/(?:reserve|place|cancel))?)?|allocations(?:\/[^/]+(?:\/(?:expire|exit|room-charge))?)?|transfers(?:\/[^/]+(?:\/(?:receive|cancel))?)?|room-policies(?:\/[^/]+(?:\/(?:submit|approve))?)?)$/.test(segments.join("/"));
+    if (segments[1] === "daily-demo") return segments.length === 2;
+    if(segments[1]==="episodes")return /^frontdesk\/episodes(?:\/(?:references|[^/]+(?:\/(?:context|coverage|triage|outcome|physical-exit|administrative-completion|cancel))?))?$/.test(segments.join("/"));
+    if(segments[1]==="adt")return /^frontdesk\/adt\/(?:references|board|capacity|beds(?:\/[^/]+(?:\/status)?)?|admissions(?:\/[^/]+(?:\/(?:reserve|place|cancel))?)?|allocations(?:\/[^/]+(?:\/(?:expire|exit|tariffs|room-charge))?)?|transfers(?:\/[^/]+(?:\/(?:receive|cancel))?)?|room-policies(?:\/[^/]+(?:\/(?:submit|approve))?)?)$/.test(segments.join("/"));
     return /^frontdesk\/(?:schedules(?:\/[^/]+(?:\/(?:publish|suspend|cancel|affected-bookings))?)?|leaves(?:\/[^/]+\/revoke)?|bookings(?:\/(?:search|[^/]+(?:\/(?:confirm|reschedule|cancel|no-show|check-in))?))?|encounters(?:\/(?:search|[^/]+(?:\/(?:admin-status|verification|summary|satusehat(?:\/in-progress)?))?))?|queue(?:\/(?:display|[^/]+(?:\/(?:call|start|skip|finish|cancel))?))?)$/.test(segments.join("/"));
   }
   if (segments[0] === "emr") {
@@ -30,13 +32,41 @@ export function permittedPath(segments: string[]): boolean {
     return /^revenue\/(?:guarantors(?:\/[^/]+)?|(?:contracts|tariffs|packages)(?:\/[^/]+(?:\/(?:submit|approve|revise))?)?|quotes(?:\/[^/]+)?|charges(?:\/(?:test|[^/]+(?:\/reverse)?))?)$/.test(segments.join("/"));
   }
   if (segments[0] === "finance") {
+    if (segments[1] === "fixed-assets" || (segments[1] === "periods" && segments[3]?.startsWith("book-")) ||
+        (segments[1] === "periods" && /^(close|reopen)-/.test(segments[3]))) {
+      if (segments.length === 2) return segments[1] === "fixed-assets";
+      if (segments.length !== 4 || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(segments[2])) return false;
+      return segments[1] === "fixed-assets" ? ["approve", "return"].includes(segments[3]) :
+        segments[3] === "book-check" || /^(close|reopen)-(request|approve|return)$/.test(segments[3]);
+    }
+    if (segments[1] === "supplier-documents") {
+      return segments.length === 2 || (segments.length === 3 && ["receipts", "funds"].includes(segments[2])) ||
+        (segments.length === 4 && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(segments[2])
+          && ["approve", "return"].includes(segments[3]));
+    }
+    if (segments[1] === "floor-stock" || segments[1] === "inventory-valuations") {
+      return segments.length === 2 || (segments.length === 4 &&
+        /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(segments[2]) &&
+        (["submit", "approve", "return"].includes(segments[3]) ||
+          (segments[1] === "inventory-valuations" && segments[3] === "history")));
+    }
+    if (segments.length === 2 && ["trial-balance", "receivable-aging", "cash-flow", "supplier-aging"].includes(segments[1])) return true;
+    if (segments.length === 4 && ((segments[1] === "journals" && segments[3] === "post") ||
+      (segments[1] === "reversal-proposals" && segments[3] === "execute"))) {
+      return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(segments[2]);
+    }
     if (segments[1] === "cash-bank-accounts" && segments[3] === "reconciliation-worklist") {
       const id = /^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/;
       return segments.length === 4 && id.test(segments[2] ?? "");
     }
+    if (segments[1] === "cash-bank-accounts" && segments[3] === "payer-remittances") {
+      const id = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+      return id.test(segments[2] ?? "") && (segments.length === 4 ||
+        (segments.length === 6 && id.test(segments[4]) && ["approve", "reject"].includes(segments[5])));
+    }
     if (segments[1] === "cash-bank-accounts" && segments[3] === "statement-lines") {
       const id = /^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/;
-      return id.test(segments[2] ?? "") && (segments.length === 4 || (id.test(segments[4] ?? "") && (segments.length === 5 || (segments.length === 6 && ["history", "submit", "approve", "return", "cancel", "void", "groups"].includes(segments[5])) || (segments[5] === "groups" && id.test(segments[6] ?? "") && (segments.length === 7 || (segments.length === 8 && ["history", "submit", "approve", "return", "cancel", "void"].includes(segments[7])))))));
+      return id.test(segments[2] ?? "") && (segments.length === 4 || (id.test(segments[4] ?? "") && (segments.length === 5 || (segments.length === 6 && ["history", "submit", "approve", "return", "cancel", "void", "groups", "payer-remittance-preview"].includes(segments[5])) || (segments[5] === "groups" && id.test(segments[6] ?? "") && (segments.length === 7 || (segments.length === 8 && ["history", "submit", "approve", "return", "cancel", "void"].includes(segments[7])))))));
     }
     if (segments[1] === "cash-bank-accounts" && segments[3] === "cutoff") {
       const id = /^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/;
@@ -46,7 +76,7 @@ export function permittedPath(segments: string[]): boolean {
       const id = /^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/;
       return id.test(segments[2]) && ((segments.length === 4 && ["receipts", "bindings", "refunds", "refund-bindings", "activity", "coverage"].includes(segments[3])) || (segments.length === 6 && id.test(segments[4]) && ((segments[3] === "receipts" && segments[5] === "bind") || (segments[3] === "bindings" && segments[5] === "cancel") || (segments[3] === "refunds" && segments[5] === "bind") || (segments[3] === "refund-bindings" && segments[5] === "cancel"))));
     }
-    return /^finance\/(?:cash-bank-accounts(?:\/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}(?:\/(?:history|submit|approve|return))?)?|reversal-proposals(?:\/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}(?:\/(?:history|execution|submit|return|approve|reopen|cancel))?)?|native-ledger-movements(?:\/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12})?|ledger-reconciliation|native-ledger(?:\/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}(?:\/(?:reversal|reconciliation))?)?|gl-owner(?:\/(?:history|submit|approve|return|reopen))?|source-journal-queue|accounts(?:\/[^/]+(?:\/(?:submit|approve|return|retire|history))?)?|periods(?:\/[^/]+(?:\/(?:submit|approve|return|cancel|history))?)?|journals(?:\/[^/]+(?:\/(?:submit|approve|return|cancel|history|precheck|withdraw-request|withdraw-approve|withdraw-reject))?)?|(?:mappings|cash-mappings)(?:\/[^/]+(?:\/(?:submit|approve|revisions|coa-review))?)?|(?:intents|settlements)(?:\/[^/]+)?|sources\/(?:intent|settlement)\/[^/]+\/journal)$/.test(segments.join("/"));
+    return /^finance\/(?:cash-bank-accounts(?:\/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}(?:\/(?:history|submit|approve|return))?)?|reversal-proposals(?:\/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}(?:\/(?:history|execution|submit|return|approve|reopen|cancel))?)?|native-ledger-movements(?:\/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12})?|ledger-reconciliation|native-ledger(?:\/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}(?:\/(?:reversal|reconciliation))?)?|gl-owner(?:\/(?:history|submit|approve|return|reopen))?|source-journal-queue|accounts(?:\/[^/]+(?:\/(?:submit|approve|return|retire|history))?)?|periods(?:\/[^/]+(?:\/(?:submit|approve|return|cancel|history))?)?|journals(?:\/[^/]+(?:\/(?:submit|approve|return|cancel|history|precheck|withdraw-request|withdraw-approve|withdraw-reject))?)?|(?:mappings|cash-mappings)(?:\/[^/]+(?:\/(?:submit|approve|return|revisions|coa-review))?)?|(?:intents|settlements)(?:\/[^/]+)?|sources\/(?:intent|settlement)\/[^/]+\/journal)$/.test(segments.join("/"));
   }
   if (segments[0] === "pharmacy" && segments[1] === "dispensing") {
     return /^pharmacy\/dispensing\/(?:references|worklist|policies(?:\/[^/]+\/(?:submit|approve))?|cases(?:\/[^/]+(?:\/(?:context|cancel|reviews|clarifications|stock|preparations|returns|reconciliations|adverse-reactions))?)?|clarifications(?:\/[^/]+\/(?:approve|reject))?|preparations\/[^/]+\/(?:verify|cancel|commit|label)|traces|recalls|disposals(?:\/[^/]+\/approve)?)$/.test(segments.join("/"));

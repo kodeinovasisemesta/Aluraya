@@ -2,6 +2,7 @@ package supply
 
 import (
 	identityapi "aluraya/backend/internal/modules/identity/api"
+	supplyapi "aluraya/backend/internal/modules/supply/api"
 	"aluraya/backend/internal/platform/audit"
 	"aluraya/backend/internal/platform/decimal"
 	"aluraya/backend/internal/platform/outbox"
@@ -102,7 +103,7 @@ func (s *Service) lock(ctx context.Context, tx *gorm.DB, facility, actor string)
 	if !realTx(tx) || !uuidRE.MatchString(facility) || !uuidRE.MatchString(actor) {
 		return invalid("Transaksi SQL aktif dan actor/fasilitas sah wajib digunakan.")
 	}
-	if e := tx.WithContext(ctx).Exec(`SELECT pg_advisory_xact_lock(hashtextextended(?,0))`, "supply:"+strings.ToLower(facility)).Error; e != nil {
+	if e := supplyapi.LockInventory(ctx, tx, facility); e != nil {
 		return e
 	}
 	if e := identityapi.ValidateUser(ctx, tx, facility, actor); e != nil {

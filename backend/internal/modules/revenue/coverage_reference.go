@@ -74,3 +74,29 @@ func (s *Service) ResolveCoverageReference(ctx context.Context, tx *gorm.DB, fac
 	}
 	return json.Marshal(result)
 }
+
+// ListEpisodePayers excludes negotiated prices, benefit terms and staff details.
+// Effective dates help the selector; ResolveCoverageReference remains authoritative.
+func (s *Service) ListEpisodePayers(ctx context.Context, tx *gorm.DB, facility, kind string, limit, offset int) ([]json.RawMessage, error) {
+	if tx == nil || !revUUID.MatchString(facility) || limit < 1 || limit > 100 || offset < 0 || offset > 100000 {
+		return nil, gorm.ErrInvalidData
+	}
+	q := tx.WithContext(ctx).Where("facility_id=?", facility)
+	switch kind {
+	case "guarantor":
+		q = q.Model(&Guarantor{}).Where("active AND kind <> 'self_pay'").
+			Select("jsonb_build_object('id',id,'code',code,'name',name,'kind',kind) AS snapshot")
+	case "contract":
+		q = q.Model(&Contract{}).Where("status IN ('active','retired')").
+			Select("jsonb_build_object('id',id,'code',code,'name',name,'guarantor_id',guarantor_id,'effective_from',effective_from,'effective_until',effective_until,'superseded_from',superseded_from) AS snapshot")
+	default:
+		return nil, gorm.ErrInvalidData
+	}
+	var rows []struct{ Snapshot json.RawMessage }
+	err := q.Order("name,id").Limit(limit).Offset(offset).Find(&rows).Error
+	items := make([]json.RawMessage, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, row.Snapshot)
+	}
+	return items, err
+}

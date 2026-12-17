@@ -12,7 +12,7 @@ export type BedDetail = { item: ADTBed; allocations: Allocation[]; history: Hist
 export type AdmissionDetail = { item: Admission; episode: unknown; allocations: Allocation[]; history: History[] };
 export type TransferDetail = { item: Transfer; source: Allocation; target: Allocation; episode: unknown; history: History[] };
 export type AllocationDetail = { item: Allocation; episode: unknown; history: History[] };
-export type Tariff = { id: string; code: string; name: string; service_kind: string; service_code: string; service_class_id?: string | null; status: string; effective_from?: string; effective_to?: string | null };
+export type Tariff = { id: string; code: string; name: string };
 export type ADTReference = { id: string; code?: string; name?: string; version?: number };
 export const contextFor = (detail: EpisodeDetail) => ({ episode_id: detail.item.id, episode_version: detail.item.version, patient_id: detail.patient.canonical.id, patient_version: detail.patient.canonical.version, identity_confirmed: true });
 export const bedName = (bed: ADTBed | Allocation) => `${bed.bed_snapshot?.bed?.name ?? bed.bed_snapshot?.bed_name ?? bed.bed_snapshot?.bed?.code ?? bed.bed_snapshot?.bed_code ?? "Bed"} · ${bed.bed_snapshot?.room?.name ?? bed.bed_snapshot?.room_name ?? bed.bed_snapshot?.room?.code ?? bed.bed_snapshot?.room_code ?? "Ruang"}`;

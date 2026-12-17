@@ -1128,6 +1128,249 @@
           }
         ]
       }
+    },
+    "/frontdesk/episodes/{id}/coverage": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "confirmEpisodeCoverage",
+        "tags": [
+          "T13 Episodes"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "summary": "Tetapkan cara bayar satu kali untuk episode tertunda dengan izin episodes.write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/EpisodeAction"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "coverage": {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "enum": [
+                              "self_pay",
+                              "payer"
+                            ]
+                          },
+                          "guarantor_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "contract_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        },
+                        "required": [
+                          "mode"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "coverage"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hasil konfirmasi tanpa perubahan kelas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "coverage": {
+                      "$ref": "#/components/schemas/EpisodeCoverage"
+                    }
+                  },
+                  "required": [
+                    "coverage"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Hasil konfirmasi tanpa perubahan kelas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "coverage": {
+                      "$ref": "#/components/schemas/EpisodeCoverage"
+                    }
+                  },
+                  "required": [
+                    "coverage"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Versi berubah, sudah dikonfirmasi, atau referensi tidak cocok"
+          },
+          "422": {
+            "description": "Isian tidak valid"
+          }
+        }
+      }
+    },
+    "/frontdesk/episodes/references": {
+      "get": {
+        "operationId": "episodeRegistrationReferences",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Pilihan untuk petugas episodes.write tanpa rincian harga kontrak",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "doctor",
+                "guarantor",
+                "contract"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Referensi fasilitas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "employee_code": {
+                            "type": "string"
+                          },
+                          "profession": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "guarantor_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "effective_from": {
+                            "type": "string"
+                          },
+                          "effective_until": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "superseded_from": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1242,6 +1485,32 @@
             "type": "integer",
             "minimum": 1,
             "description": "Versi episode IGD yang ditelaah saat meminta rawat inap."
+          },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "enum": [
+                  "self_pay",
+                  "pending",
+                  "payer",
+                  "inherit"
+                ]
+              },
+              "guarantor_id": {
+                "type": "string"
+              },
+              "contract_id": {
+                "type": "string"
+              },
+              "service_class_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "description": "Mode payer memerlukan penjamin. Mode inherit khusus rawat inap dari IGD dan memeriksa ulang kontrak saat admisi. Referensi diisi UUID atau kosong."
           }
         },
         "required": [
@@ -1646,6 +1915,9 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "service_class_name": {
+            "type": "string"
           }
         },
         "required": [
@@ -1868,6 +2140,9 @@
           },
           "can_open_emergency_parent": {
             "type": "boolean"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/EpisodeCoverage"
           }
         },
         "required": [
@@ -1875,7 +2150,8 @@
           "patient",
           "encounter",
           "history",
-          "clinical_references"
+          "clinical_references",
+          "coverage"
         ]
       },
       "EpisodeList": {
@@ -1930,6 +2206,52 @@
         },
         "required": [
           "error"
+        ]
+      },
+      "EpisodeCoverage": {
+        "type": "object",
+        "properties": {
+          "pricing_status": {
+            "enum": [
+              "not_selected",
+              "pending_contract",
+              "contract_reference",
+              "self_pay"
+            ]
+          },
+          "guarantor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "contract_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "service_class_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "guarantor_name": {
+            "type": "string"
+          },
+          "contract_name": {
+            "type": "string"
+          },
+          "service_class_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pricing_status"
         ]
       }
     }

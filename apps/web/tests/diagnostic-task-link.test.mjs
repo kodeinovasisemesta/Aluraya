@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { diagnosticCaseHref } from "../src/features/emr/diagnostic-task-link.ts";
+import { registerHooks } from "node:module";
+
+// Native Node tests do not use Next's @/ resolver. Load the real permission
+// helper for this import only, without changing the application or mocking it.
+const aliases = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "@/lib/diagnostic-access") {
+      return nextResolve(new URL("../src/lib/diagnostic-access.ts", import.meta.url).href, context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+const { diagnosticCaseHref } = await import("../src/features/emr/diagnostic-task-link.ts");
+aliases.deregister();
 
 const id = "01234567-89ab-cdef-0123-456789abcdef";
 const read = ["emr.read", "diagnostics.read"];

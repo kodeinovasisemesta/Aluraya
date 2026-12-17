@@ -50,7 +50,7 @@ func (s *Service) sourceJournal(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var rows []Journal
-		if err := tx.Select("id", "status", "version", "accounting_date", "period_id").Where("facility_id = ? AND source_kind = ? AND source_id = ? AND status NOT IN ('cancelled','withdrawn')", p.FacilityID, kind, id).Limit(2).Find(&rows).Error; err != nil {
+		if err := journalWithPosting(tx).Where("facility_id = ? AND source_kind = ? AND source_id = ? AND status NOT IN ('cancelled','withdrawn')", p.FacilityID, kind, id).Limit(2).Find(&rows).Error; err != nil {
 			return err
 		}
 		if len(rows) > 1 {
@@ -58,6 +58,11 @@ func (s *Service) sourceJournal(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(rows) == 1 {
 			j := rows[0]
+			if j.ReversalID != nil {
+				j.Status = "reversed"
+			} else if j.LedgerEntryID != nil {
+				j.Status = "posted"
+			}
 			result.ActiveJournal = &sourceJournalSummary{ID: j.ID, Status: j.Status, Version: j.Version, AccountingDate: j.AccountingDate.Format("2006-01-02"), PeriodID: j.PeriodID}
 		}
 		result.CheckedAt = s.now()

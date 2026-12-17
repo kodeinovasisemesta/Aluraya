@@ -1,17 +1,41 @@
-# Panduan penetapan periode akuntansi
+# Periode akuntansi dan tutup buku
 
-Periode yang disetujui adalah penetapan kalender Finance. Fitur ini belum membuka kemampuan posting jurnal atau melakukan tutup buku. Kalender, penanggung jawab, pemilik GL dan kebijakan resmi perlu ditetapkan Finance rumah sakit.
+Gunakan **Akuntansi → Pengaturan → Periode akuntansi** untuk menetapkan kalender. Gunakan [Akuntansi → Penutupan → Tutup buku](http://localhost:3100/revenue/accounting?tab=book-closing) untuk mengunci atau membuka kembali periode yang telah disetujui.
 
-## Membuat dan meninjau periode
+Penutupan periode mengunci jurnal dan pembalikan baru pada rentang tanggal itu. Entri yang telah dibukukan tetap utuh. Laporan tetap dapat dibaca. Alur ini tidak membuat jurnal penutup tahunan atau memindahkan laba ke ekuitas secara otomatis.
 
-1. Masuk sebagai petugas dengan izin `finance.write`, lalu buka **Penjamin & tarif → Mapping & akuntansi → Periode akuntansi**.
-2. Buat draft dengan kode unik, nama serta tanggal awal dan tanggal akhir. Kedua tanggal inklusif pada kalender Asia/Jakarta: misalnya periode 1–31 Januari mencakup seluruh tanggal 1 dan 31 Januari; periode berikutnya boleh dimulai 1 Februari.
-3. Periksa dan ajukan draft. Reviewer dengan izin `finance.review` yang berbeda dari pembuat, editor terakhir dan pengaju dapat menyetujui penetapan atau mengembalikannya dengan alasan untuk diperbaiki dan diajukan kembali.
-4. Persetujuan ditolak jika ada periode terbuka lain pada fasilitas yang sama dengan tanggal yang tumpang tindih. Periksa tanggal sumber dan ulangi proses sesuai kebutuhan. Keputusan menggunakan versi yang sudah berubah juga ditolak; muat ulang sebelum melanjutkan.
-5. Jika penetapan terbuka keliru, reviewer independen dapat membatalkannya dengan alasan. Tindakan ini **bukan tutup buku**; kode, keputusan dan riwayat tetap tersimpan. Untuk latihan gunakan data bertanda `DEMO` atau `SIMULASI`.
+## Menetapkan kalender
 
-## Batas implementasi
+1. Petugas dengan izin `finance.write` membuat draf berisi kode unik, nama, tanggal awal dan tanggal akhir. Kedua tanggal termasuk dalam periode dan mengikuti kalender Asia/Jakarta.
+2. Ajukan draf. Pemeriksa dengan izin `finance.review` harus berbeda dari pembuat, editor terakhir dan pengaju. Pemeriksa dapat menyetujui atau mengembalikan draf dengan alasan.
+3. Periode yang disetujui tidak boleh bertumpang tindih dengan periode terbuka atau tertutup di fasilitas yang sama. Kalender baru tidak dapat dibuka mundur melewati periode yang telah ditutup.
+4. Jika penetapan terbuka keliru dan belum digunakan, pemeriksa independen dapat membatalkannya dengan alasan. Jurnal aktif, pembalikan, pekerjaan aset terkait atau permintaan tutup buku menghalangi pembatalan. Kode dan riwayat keputusan tetap tersimpan.
 
-Tidak ada periode resmi yang dibuat otomatis. Penetapan periode tidak mengubah COA, mapping, intent atau transaksi sebelumnya. Intent masih berstatus `native_pending`; akun, jurnal, laporan buku besar, closing dan reopen resmi belum dihasilkan oleh fitur ini.
+## Uji manual di lokal
 
-Periode tidak dapat dibatalkan selama masih dirujuk jurnal draft, diajukan, disetujui atau menunggu review penarikan. Draft dapat dibatalkan dengan alasan. Jurnal yang disetujui dapat diajukan untuk penarikan persetujuan dan ditelaah reviewer independen; setelah penarikan disetujui, jurnal tersebut tidak lagi menahan periode. Lihat [panduan jurnal](PANDUAN-JURNAL-DRAFT.md). Sebelum posting jurnal diaktifkan, guard pembatalan juga harus mencakup jurnal dan referensi yang telah dibukukan. Prosedur close dan reopen yang disahkan Finance memerlukan desain dan pengujian terpisah.
+Untuk fasilitas demo yang sudah memiliki data dasar, `make demo-finance` menyiapkan empat akun aset dan satu periode latihan bulan lalu. Perintah mempertahankan kalender yang sudah disetujui dan tidak membuka ulang periode tertutup. Gunakan [akun demo](PANDUAN-DEMO-RAWAT-JALAN.md#akun-pengujian) dan [masuk dengan verifikasi](http://localhost:3100/login?verify=1) untuk pengajuan dan pemeriksaan. Sesi kata sandi saja tetap dapat membaca sesuai izin.
+
+1. Buka **Tutup buku**, pilih periode `DEMO_BUKU_YYYYMM` bulan sebelumnya, periksa tanggal dan mutasi. Untuk latihan dengan isi buku, selesaikan [saldo awal dan penyusutan aset](PANDUAN-ASET-TETAP.md) dengan tanggal saldo awal di bulan latihan. Jangan menutup periode aktif yang sedang dipakai untuk rawat jalan.
+2. Sebagai `finance.maker.test`, pilih **Perbarui pemeriksaan**. Tutup periode tertua dahulu. Periode baru dapat ditutup setelah tanggal akhirnya lewat dalam WIB. Periksa daftar berikut sebelum melanjutkan.
+
+| Pemeriksaan | Bila belum selesai |
+| --- | --- |
+| Pemilik buku besar | Periksa keputusan pemilik Aluraya native di **Pengaturan**. |
+| Sumber tanpa jurnal | Buka **Rekonsiliasi jurnal** dan cocokkan sumber. Telusuri jurnal yang belum jadi melalui **Jurnal draft**. |
+| Jurnal belum dibukukan | Selesaikan pemeriksaan dan pembukuan jurnal yang sah atau tindak lanjuti draf yang keliru sesuai [SOP jurnal](PANDUAN-JURNAL-DRAFT.md). |
+| Usulan pembalikan | Tinjau usulan di **Pencatatan** sampai ada keputusan dan pelaksanaan yang sesuai. |
+| Dokumen pemasok | Periksa faktur, koreksi dan pembayaran yang diajukan di **Utang pemasok**. Saldo utang sah dapat diteruskan ke periode berikutnya. |
+| Aset dan penyusutan | Periksa dokumen aset yang diajukan, selesaikan jurnal dan penyusutan terjadwal sampai akhir periode. |
+| Saldo dan bukti | Cocokkan **Neraca saldo**, **Arus kas**, **Umur utang**, rekonsiliasi fasilitas dan bukti pendukung. Pemeriksaan otomatis tidak membuktikan kelengkapan dokumen di luar sistem. |
+
+3. Pilih **Ajukan penutupan**. Isi alasan dan referensi pemeriksaan 10–1.000 karakter, periksa pernyataan konfirmasi dan kirim. Masa tunggu persetujuan belum mengunci periode.
+4. Sebagai `finance.reviewer.test`, buka lonceng **Perubahan status buku menunggu pemeriksaan**. Pilih periode, tinjau alasan dan angka terbaru. Gunakan **Tutup periode** atau **Kembalikan permintaan**. Setiap keputusan membutuhkan alasan dan konfirmasi. Pengaju tidak boleh memeriksa permintaannya sendiri.
+5. Jika saldo atau jumlah dokumen berubah setelah pengajuan, kembalikan permintaan dan lakukan pemeriksaan baru. Setelah persetujuan, pastikan status **Tertutup**, periode hilang dari pilihan jurnal baru, laporan masih dapat dibaca dan keputusan muncul di **Periode akuntansi → Riwayat periode**. Jika koneksi terputus, perbarui pemeriksaan sebelum mengulang.
+
+## Membuka kembali untuk koreksi
+
+Pilih periode tertutup paling baru. Pembuat menggunakan **Ajukan pembukaan kembali**, mengisi alasan dan referensi persetujuan sesuai kewenangan RS. Pemeriksa terpisah memutuskan **Buka kembali periode** atau **Kembalikan permintaan**. Periode tetap tertutup sampai disetujui. Bila beberapa periode harus dikoreksi, buka dari yang terbaru, lakukan koreksi melalui prosedur yang berlaku, periksa kembali saldo bawaan lalu tutup dari yang terlama.
+
+## Uji berulang tanpa menyentuh buku lokal
+
+Jalankan `make test-finance-cycle` pada PostgreSQL lokal. Pengujian membuat database terpisah untuk [empat layanan pasien](PANDUAN-DEMO-EMPAT-LAYANAN.md), arus kas Rp350.000, aset awal Rp1.200.000, penyusutan Rp90.000, pemeriksaan perubahan saldo, tutup buku, pembukaan kembali dan penutupan ulang. Uji memeriksa nilai buku Rp1.110.000 serta arus kas Rp0 dari dua jurnal aset. Akun dan data uji sementara dihapus bersama database setelah selesai.

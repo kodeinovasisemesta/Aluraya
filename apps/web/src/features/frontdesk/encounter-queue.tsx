@@ -12,7 +12,7 @@ export function EncounterQueue({ encounterID, tickets, onRefresh }: Props) {
   const sameEncounter = tickets.filter(ticket => ticket.encounter_id === encounterID);
   return <Box as="section" aria-labelledby="judul-antrean-kunjungan" bg="white" border="1px solid #DAE1E7" borderRadius="xl" p={{ base: "4", md: "6" }} mb="5">
     <HStack justify="space-between" align="start" gap="3" flexWrap="wrap" mb="4">
-      <Text as="h2" id="judul-antrean-kunjungan" fontSize="lg" fontWeight="600">Perjalanan antrean</Text>
+      <Text as="h2" id="judul-antrean-kunjungan" scrollMarginTop="24" tabIndex={-1} fontSize="lg" fontWeight="600">Perjalanan antrean</Text>
       {sameEncounter.some(ticket => ticket.stage === "registration") &&
         <Button size="xs" asChild variant="outline"><Link href={`/frontdesk/encounters/${encounterID}/tiket`}>Lihat tiket loket</Link></Button>}
     </HStack>

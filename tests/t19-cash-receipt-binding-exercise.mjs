@@ -1,3 +1,4 @@
+import { ensureAccount } from "./finance-coa-fixture.mjs";
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {access,unlink,writeFile} from 'node:fs/promises';
@@ -7,9 +8,7 @@ import path from 'node:path';
 // produced by the real Billing owner before testing the Finance binding.
 export async function exerciseCashBinding({call,item,request,expect,sql,maker,checker,clinician,facility,unitID,email,login,enroll,password,origin,receiptIntent,cash,deposit,key,pass,root,delay,makerSecret,checkerSecret,ui}) {
   const base='finance/cash-bank-accounts';
-  let coa=await item('POST','finance/accounts',maker,{code:cash.cash_account,name:'Synthetic binding cash COA',category:'asset',normal_balance:'debit'},201);
-  coa=await item('POST',`finance/accounts/${coa.id}/submit`,maker,{version:coa.version});
-  coa=await item('POST',`finance/accounts/${coa.id}/approve`,checker,{version:coa.version});
+  const coa = await ensureAccount({ call, item, maker, checker }, cash.cash_account);
   async function activeAccount(code,coaID=coa.id){
     let v=await item('POST',base,maker,{code,name:'Synthetic binding account',kind:'cash',coa_account_id:coaID,bank_name:'',account_last4:'',opening_amount:'0',opening_date:'2026-01-01',opening_evidence:'Synthetic starting evidence',request_key:key()},201);
     v=await item('POST',`${base}/${v.id}/submit`,maker,{version:v.version});

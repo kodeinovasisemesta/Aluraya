@@ -22,11 +22,13 @@ const sourceJournalQueueCTE = `WITH sources AS (
  FROM finance.settlement_intents WHERE facility_id = ? AND status = 'native_pending'
 ), linked AS (
  SELECT s.source_kind, s.source_id, s.source_created_at,
- j.id AS journal_id, j.status AS journal_status, j.version AS journal_version,
+ j.id AS journal_id, CASE WHEN r.id IS NOT NULL THEN 'reversed' WHEN e.id IS NOT NULL THEN 'posted' ELSE j.status END AS journal_status, j.version AS journal_version,
  j.accounting_date AS journal_accounting_date, j.period_id AS journal_period_id
  FROM sources s LEFT JOIN finance.journals j ON j.facility_id = s.facility_id
  AND j.source_kind = s.source_kind AND j.source_id = s.source_id
  AND j.status NOT IN ('cancelled','withdrawn')
+ LEFT JOIN finance.native_ledger_entries e ON e.facility_id=s.facility_id AND e.journal_id=j.id
+ LEFT JOIN finance.native_ledger_reversals r ON r.facility_id=e.facility_id AND r.original_entry_id=e.id
 )`
 
 type sourceJournalCounts struct {
@@ -35,6 +37,8 @@ type sourceJournalCounts struct {
 	Submitted       int64 `json:"submitted"`
 	Approved        int64 `json:"approved"`
 	WithdrawPending int64 `json:"withdraw_pending"`
+	Posted          int64 `json:"posted"`
+	Reversed        int64 `json:"reversed"`
 	Unknown         int64 `json:"-"`
 }
 type sourceJournalQueueRow struct {
@@ -83,7 +87,7 @@ func (s *Service) sourceJournalQueue(w http.ResponseWriter, r *http.Request) {
 		failure(w, invalid("Jenis sumber tidak valid."))
 		return
 	}
-	if status != "all" && status != "none" && status != "draft" && status != "submitted" && status != "approved" && status != "withdraw_pending" {
+	if status != "all" && status != "none" && status != "draft" && status != "submitted" && status != "approved" && status != "withdraw_pending" && status != "posted" && status != "reversed" {
 		failure(w, invalid("Status jurnal tidak valid."))
 		return
 	}
@@ -95,7 +99,9 @@ func (s *Service) sourceJournalQueue(w http.ResponseWriter, r *http.Request) {
    count(*) FILTER (WHERE journal_status = 'submitted') AS submitted,
    count(*) FILTER (WHERE journal_status = 'approved') AS approved,
    count(*) FILTER (WHERE journal_status = 'withdraw_pending') AS withdraw_pending,
-   count(*) FILTER (WHERE journal_id IS NOT NULL AND journal_status NOT IN ('draft','submitted','approved','withdraw_pending')) AS unknown
+   count(*) FILTER (WHERE journal_status = 'posted') AS posted,
+   count(*) FILTER (WHERE journal_status = 'reversed') AS reversed,
+   count(*) FILTER (WHERE journal_id IS NOT NULL AND journal_status NOT IN ('draft','submitted','approved','withdraw_pending','posted','reversed')) AS unknown
    FROM linked`
 		if err := tx.Raw(countQuery, p.FacilityID, p.FacilityID).Scan(&result.Counts).Error; err != nil {
 			return err

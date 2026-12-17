@@ -55,11 +55,11 @@ export async function exercisePrecheck({ call, item, request, expect, sql, maker
   }
   assert.equal(check(await probe(approvedID), "balance"), "pass");
   const account = await item("GET", `finance/accounts/${before.lines[0].account_id}`, maker);
-  await item("POST", `finance/accounts/${account.id}/retire`, maker, {version:account.version, reason:"Synthetic retired account for precheck verification"});
-  assert.equal(check(await probe(approvedID), "accounts"), "fail");
+  await call("POST", `finance/accounts/${account.id}/retire`, maker, {version:account.version, reason:"Synthetic active account precheck"},409);
+  assert.equal(check(await probe(approvedID), "accounts"), "pass");
   assert.deepEqual(await item("GET", `${base}/${approvedID}`, maker), before);
   assert.deepEqual(await item("GET", `finance/intents/${chargeIntent.id}`, maker), sourceBefore);
-  pass("precheck flags inconsistent journal lines and account retirement without rewriting source snapshots");
+  pass("precheck flags inconsistent journal lines and preserves snapshots after retirement rejection");
 
   const audits = JSON.parse(await sql(`SELECT coalesce(json_agg(json_build_object('actor',actor_id,'action',action,'object_id',object_id,'details',details)),'[]'::json)::text FROM audit.events WHERE facility_id='${facility}'::uuid AND action='finance.journal.precheck.read' AND object_id='${approvedID}';`));
   assert.ok(audits.some(row => row.actor === maker.user.id && JSON.stringify(row.details) === "{}"));

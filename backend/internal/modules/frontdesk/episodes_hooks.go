@@ -4,6 +4,7 @@ import (
 	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
 	identityapi "aluraya/backend/internal/modules/identity/api"
 	"context"
+	"encoding/json"
 	"gorm.io/gorm"
 	"strings"
 	"time"
@@ -95,7 +96,14 @@ func (s *EpisodeService) location(ctx context.Context, tx *gorm.DB, facility, ac
 	if !fdUUID.MatchString(in.ServiceClassID) || s.ports.ResolveClass == nil {
 		return empty, fdConflict("Kelas layanan dan resolver owner wajib tersedia.")
 	}
-	if _, e = s.ports.ResolveClass(ctx, tx, facility, in.ServiceClassID); e != nil {
+	classSnapshot, e := s.ports.ResolveClass(ctx, tx, facility, in.ServiceClassID)
+	if e != nil {
+		return empty, e
+	}
+	var class struct {
+		Name string `json:"name"`
+	}
+	if e = json.Unmarshal(classSnapshot, &class); e != nil {
 		return empty, e
 	}
 	action := "transferred"
@@ -103,7 +111,7 @@ func (s *EpisodeService) location(ctx context.Context, tx *gorm.DB, facility, ac
 		action = "placed"
 	}
 	at := in.EffectiveAt.UTC().Truncate(time.Microsecond)
-	if e := s.save(ctx, tx, p, &v, map[string]any{"status": "active", "unit_id": unit.ID, "service_class_id": in.ServiceClassID, "doctor_staff_id": doc.ID, "doctor_user_id": doc.UserID, "action_code": in.ActionCode, "location_effective_at": at}, action, in.Reason, in.EvidenceRef, request); e != nil {
+	if e := s.save(ctx, tx, p, &v, map[string]any{"status": "active", "unit_id": unit.ID, "service_class_id": in.ServiceClassID, "service_class_name": class.Name, "doctor_staff_id": doc.ID, "doctor_user_id": doc.UserID, "action_code": in.ActionCode, "location_effective_at": at}, action, in.Reason, in.EvidenceRef, request); e != nil {
 		return empty, e
 	}
 	return s.LookupEpisode(ctx, tx, facility, id)

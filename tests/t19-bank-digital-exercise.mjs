@@ -1,3 +1,4 @@
+import { ensureAccount } from "./finance-coa-fixture.mjs";
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { access, unlink, writeFile } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import path from 'node:path';
 
 export async function setupBankDigital({call,item,maker,checker,key}) {
   const base='finance/cash-bank-accounts';
-  async function activeCoa(code){let row=await item('POST','finance/accounts',maker,{code,name:'Synthetic bank asset account',category:'asset',normal_balance:'debit'},201);row=await item('POST',`finance/accounts/${row.id}/submit`,maker,{version:row.version});return item('POST',`finance/accounts/${row.id}/approve`,checker,{version:row.version});}
+  const activeCoa = code => ensureAccount({ call, item, maker, checker }, code);
   const coa=await activeCoa('SYN_BANK'),other=await activeCoa('SYN_BANK_OTHER');
   async function account(code,coaID){let row=await item('POST',base,maker,{code,name:'Synthetic bank account',kind:'bank',coa_account_id:coaID,bank_name:'Synthetic bank',account_last4:'1234',opening_amount:'0',opening_date:'2026-01-01',opening_evidence:'Synthetic opening bank evidence',request_key:key()},201);row=await item('POST',`${base}/${row.id}/submit`,maker,{version:row.version});return item('POST',`${base}/${row.id}/approve`,checker,{version:row.version});}
   return {a:await account('SYN_DIGITAL_A',coa.id),b:await account('SYN_DIGITAL_B',coa.id),different:await account('SYN_DIGITAL_OTHER',other.id)};

@@ -3,35 +3,69 @@ package frontdesk
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"time"
+
+	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
 	"gorm.io/gorm"
 )
 
-// LookupProcedureCoverage returns the payer references recorded at check-in.
-// Revenue revalidates the references for the actual service date.
-func (s *Service) LookupProcedureCoverage(ctx context.Context, tx *gorm.DB, facility, encounter string) (json.RawMessage, error) {
-	if tx == nil || tx.Statement == nil {
-		return nil, fdInvalid("Transaksi diperlukan.")
+func coverageReference(raw json.RawMessage) (frontdeskapi.ProcedureCoverage, error) {
+	type named struct {
+		Name string `json:"name"`
 	}
-	if _, ok := tx.Statement.ConnPool.(gorm.TxCommitter); !ok {
-		return nil, fdInvalid("Transaksi diperlukan.")
+	var row struct {
+		frontdeskapi.ProcedureCoverage
+		Guarantor named `json:"guarantor"`
+		Contract  named `json:"contract"`
+		Class     named `json:"class"`
 	}
-	if !fdUUID.MatchString(facility) || !fdUUID.MatchString(encounter) {
-		return nil, fdInvalid("Referensi kunjungan tidak sah.")
+	if err := json.Unmarshal(raw, &row); err != nil {
+		return row.ProcedureCoverage, err
 	}
+	row.GuarantorName, row.ContractName, row.ServiceClassName = row.Guarantor.Name, row.Contract.Name, row.Class.Name
+	if row.PricingStatus == "" {
+		row.PricingStatus = "not_selected"
+	}
+	return row.ProcedureCoverage, nil
+}
+
+// Coverage is fixed at registration or completed once from documented evidence.
+// Only the narrow projection travels to the clinical and billing workspaces.
+func encounterCoverage(ctx context.Context, tx *gorm.DB, facility, encounter string) (frontdeskapi.ProcedureCoverage, string, error) {
 	var row Encounter
-	err := tx.WithContext(ctx).Select("coverage_snapshot").Where("facility_id=? AND id=? AND encounter_kind='outpatient'", facility, encounter).Take(&row).Error
-	if err == nil {
-		return row.CoverageSnapshot, nil
+	err := tx.WithContext(ctx).Table("frontdesk.encounters AS e").
+		Select("e.encounter_kind, COALESCE(c.coverage_snapshot, e.coverage_snapshot) AS coverage_snapshot").
+		Joins("LEFT JOIN frontdesk.episode_coverage_confirmations c ON c.facility_id=e.facility_id AND c.episode_id=e.id").
+		Where("e.facility_id=? AND e.id=?", facility, encounter).Take(&row).Error
+	if err != nil {
+		return frontdeskapi.ProcedureCoverage{}, "", err
 	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, err
+	ref, err := coverageReference(row.CoverageSnapshot)
+	return ref, row.EncounterKind, err
+}
+
+// LookupProcedureCoverage resolves the last placement effective at the service
+// instant. Reservations never change class; at a transfer boundary the receiving
+// class applies. The history version breaks ties for same-time transitions.
+func (s *Service) LookupProcedureCoverage(ctx context.Context, tx *gorm.DB, facility, encounter string, at time.Time) (frontdeskapi.ProcedureCoverage, error) {
+	if !epTx(tx) || !fdUUID.MatchString(facility) || !fdUUID.MatchString(encounter) || at.IsZero() {
+		return frontdeskapi.ProcedureCoverage{}, fdInvalid("Transaksi, kunjungan dan waktu tindakan wajib sah.")
 	}
-	// IGD / inpatient episodes: priced with the episode's service class; no payer
-	// contract is attached to episodes yet, so they are priced as self-pay (umum).
-	var ep Episode
-	if err := tx.WithContext(ctx).Select("id, service_class_id").Where("facility_id=? AND id=?", facility, encounter).Take(&ep).Error; err != nil {
-		return nil, err
+	ref, kind, err := encounterCoverage(ctx, tx, facility, encounter)
+	if err != nil || kind == "outpatient" {
+		return ref, err
 	}
-	return json.Marshal(map[string]any{"guarantor_id": nil, "contract_id": nil, "service_class_id": ep.ServiceClassID, "pricing_status": "self_pay"})
+	var location struct {
+		ServiceClassID   *string
+		ServiceClassName string
+	}
+	err = tx.WithContext(ctx).Table("frontdesk.episode_history").
+		Select("snapshot->>'service_class_id' AS service_class_id, COALESCE(snapshot->>'service_class_name','') AS service_class_name").
+		Where("facility_id=? AND episode_id=? AND action IN ('registered','placed','transferred') AND (snapshot->>'location_effective_at')::timestamptz<=?", facility, encounter, at).
+		Order("version DESC").Take(&location).Error
+	if err != nil {
+		return ref, err
+	}
+	ref.ServiceClassID, ref.ServiceClassName = location.ServiceClassID, location.ServiceClassName
+	return ref, nil
 }

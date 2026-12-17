@@ -14,15 +14,17 @@ import (
 // explicit period. Values are PostgreSQL numeric and are never converted to
 // floating point or forced into numeric(20,4) aggregate bounds.
 const ledgerMovementCTE = `WITH params AS (SELECT ?::uuid AS facility_id, ?::uuid AS period_id),
- period_scope AS (SELECT p.* FROM finance.periods p JOIN params z ON p.facility_id=z.facility_id AND p.id=z.period_id),
+ period_scope AS (SELECT p.* FROM finance.periods p JOIN params z ON p.facility_id=z.facility_id AND p.id=z.period_id),` + validatedLedgerDocs
+
+const validatedLedgerDocs = `
  source_scope AS (
   SELECT i.facility_id,'intent'::text source_kind,i.id source_id,i.source_key,i.source_type,i.source_id upstream_id,i.payload_hash,i.currency,i.total_dr,i.total_cr,i.lines,i.created_at recorded_at,NULL::timestamptz occurred_at FROM finance.posting_intents i JOIN params z ON i.facility_id=z.facility_id
   UNION ALL SELECT i.facility_id,'settlement'::text,i.id,i.source_key,i.kind,i.source_id,i.payload_hash,i.currency,i.total_dr,i.total_cr,i.lines,i.created_at,i.occurred_at FROM finance.settlement_intents i JOIN params z ON i.facility_id=z.facility_id
  ),
  needed_entry_ids AS (
-  SELECT e.id FROM finance.native_ledger_entries e JOIN params z ON e.facility_id=z.facility_id AND e.period_id=z.period_id
+  SELECT e.id FROM finance.native_ledger_entries e JOIN period_scope z ON e.facility_id=z.facility_id AND e.period_id=z.id
   UNION
-  SELECT r.original_entry_id FROM finance.native_ledger_reversals r JOIN params z ON r.facility_id=z.facility_id AND r.period_id=z.period_id
+  SELECT r.original_entry_id FROM finance.native_ledger_reversals r JOIN period_scope z ON r.facility_id=z.facility_id AND r.period_id=z.id
  ),
  all_entries AS (
   SELECT e.*, COALESCE(j.id IS NOT NULL AND b.id IS NOT NULL AND o.id IS NOT NULL AND src.source_id IS NOT NULL AND ep.id IS NOT NULL

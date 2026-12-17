@@ -1,11 +1,13 @@
 "use client";
 
+import { useSession } from "@/components/platform/shell";
 import { useDetail } from "@/features/billing/shared";
 import type { Reference, TriageProtocol } from "./types";
 
 export function useEpisodeReferences() {
   const units = useDetail<{ items: Reference[] }>("master/organization/units?limit=100");
-  const doctors = useDetail<{ items: Reference[] }>("people/staff?limit=100");
+  const canRegister = useSession().permissions.includes("episodes.write");
+  const doctors = useDetail<{ items: Reference[] }>(canRegister ? "frontdesk/episodes/references?kind=doctor&limit=100" : "people/staff?limit=100");
   const actions = useDetail<{ items: Reference[] }>("master/catalogs?kind=procedure&limit=100");
   return { units: units.data?.items ?? [], doctors: (doctors.data?.items ?? []).filter(row => row.profession === "doctor"), actions: actions.data?.items ?? [], loading: units.loading || doctors.loading || actions.loading, error: units.error || doctors.error || actions.error };
 }

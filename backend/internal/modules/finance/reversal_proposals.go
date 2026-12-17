@@ -136,6 +136,13 @@ func proposalEntry(tx *gorm.DB, facility, id string, owner GLOwner) (nativePosti
 	if n != 0 {
 		return e, conflict("Entri sudah memiliki pembalikan.")
 	}
+	var corrected bool
+	if err = tx.Raw("SELECT finance.ledger_correction_conflict(?,?,?,true)", facility, e.SourceKind, e.SourceID).Scan(&corrected).Error; err != nil {
+		return e, err
+	}
+	if corrected {
+		return e, conflict("Sudah ada koreksi dari Billing. Periksa jurnal koreksi sumber agar pembalikan tidak tercatat dua kali.")
+	}
 	return e, nil
 }
 func proposalPeriod(tx *gorm.DB, facility, id string) (Period, error) {

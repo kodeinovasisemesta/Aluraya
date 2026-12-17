@@ -11,6 +11,7 @@ import (
 // DiagnosticOrder is a minimum source reference, not a grant to access EMR.
 // Diagnostics separately authorizes its staff, profile and current context.
 type DiagnosticOrder struct {
+	BaseTariffEligible   bool            `json:"base_tariff_eligible,omitempty"`
 	ID                   string          `json:"id"`
 	EncounterID          string          `json:"encounter_id"`
 	OriginalPatientID    string          `json:"original_patient_id"`

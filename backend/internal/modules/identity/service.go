@@ -25,11 +25,12 @@ import (
 )
 
 type Config struct {
-	Environment     string
-	SessionTTL      time.Duration
-	TrustedOrigins  []string
-	EncryptionKey   []byte
-	RequireAdminMFA bool
+	Environment           string
+	SessionTTL            time.Duration
+	TrustedOrigins        []string
+	EncryptionKey         []byte
+	RequireAdminMFA       bool
+	LocalDemoPasswordOnly bool
 }
 
 func ConfigFromEnv() (Config, error) {
@@ -63,10 +64,22 @@ func ConfigFromEnv() (Config, error) {
 			return c, errors.New("invalid REQUIRE_ADMIN_MFA")
 		}
 	}
+	if v := os.Getenv("LOCAL_DEMO_PASSWORD_ONLY"); v != "" {
+		c.LocalDemoPasswordOnly, err = strconv.ParseBool(v)
+		if err != nil {
+			return c, errors.New("invalid LOCAL_DEMO_PASSWORD_ONLY")
+		}
+		if c.LocalDemoPasswordOnly && os.Getenv("APP_ENV") != "development" {
+			return c, errors.New("local demo login requires explicit APP_ENV=development")
+		}
+	}
 	return c, c.validate()
 }
 
 func (c Config) validate() error {
+	if c.LocalDemoPasswordOnly && c.Environment != "development" {
+		return errors.New("password-only demo login is restricted to development")
+	}
 	if len(c.EncryptionKey) != 32 {
 		return errors.New("identity encryption key must contain 32 bytes")
 	}
@@ -80,6 +93,13 @@ func (c Config) validate() error {
 		u, err := url.Parse(o)
 		if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.RawQuery != "" || u.Fragment != "" || u.Path != "" || u.User != nil {
 			return errors.New("trusted origin must be an exact HTTP(S) origin")
+		}
+		if c.LocalDemoPasswordOnly {
+			switch strings.ToLower(u.Hostname()) {
+			case "localhost", "127.0.0.1", "::1":
+			default:
+				return errors.New("local demo login requires loopback origins")
+			}
 		}
 		if c.Environment == "production" && u.Scheme != "https" {
 			return errors.New("production origins require HTTPS")
@@ -120,7 +140,7 @@ type userView struct {
 	UnitID     string `json:"unit_id"`
 	Active     bool   `json:"active"`
 	MFAEnabled bool   `json:"mfa_enabled"`
-	RoleName   string   `json:"role_name,omitempty"`
+	RoleName   string `json:"role_name,omitempty"`
 	// Permissions is the account's own menu selection; null = follows its role.
 	Permissions []string `json:"permissions"`
 }
@@ -150,11 +170,12 @@ type Principal struct {
 	MFAAuthenticated bool
 	// RoleCode/RoleName are the assigned role; Role is its base role used by
 	// actor checks. Permissions, when set, are the resolved effective grants.
-	RoleCode    string
-	RoleName    string
-	Permissions []string
-	token            string
-	sessionHash      string
+	RoleCode              string
+	RoleName              string
+	Permissions           []string
+	token                 string
+	sessionHash           string
+	localDemoPasswordOnly bool
 }
 
 func principal(u User, sess session, token string) Principal {
@@ -198,32 +219,52 @@ func normalizedEmail(email string) (string, error) {
 	return email, nil
 }
 func roleValid(role string) bool {
-	return role == "admin" || role == "clinician" || role == "viewer" || role == "billing_viewer" || role == "billing_return_maker" || role == "billing_return_reviewer" || role == "billing_cashier" || role == "billing_shift_reviewer" || role == "billing_invoice_officer" || role == "billing_invoice_void_reviewer" || role == "finance_viewer" || role == "finance_maker" || role == "finance_reviewer"
+	return role == "admin" || role == "clinician" || role == "viewer" || role == "billing_viewer" || role == "billing_return_maker" || role == "billing_return_reviewer" || role == "billing_cashier" || role == "billing_shift_reviewer" || role == "billing_invoice_officer" || role == "billing_invoice_void_reviewer" || financeRole(role)
 }
 
 // Finance roles always require MFA, including development when the legacy
 // admin MFA option is disabled. Existing role behavior remains configurable.
 func financeRole(role string) bool {
-	return role == "finance_viewer" || role == "finance_maker" || role == "finance_reviewer"
+	return role == "finance_viewer" || role == "finance_maker" || role == "finance_reviewer" || role == "finance_poster"
 }
 func roleRequiresMFA(role string) bool {
 	return financeRole(role) || role == "admin" || role == "billing_viewer" || role == "billing_return_maker" || role == "billing_return_reviewer" || role == "billing_cashier" || role == "billing_shift_reviewer" || role == "billing_invoice_officer" || role == "billing_invoice_void_reviewer"
 }
 func (s *Service) requiresMFA(role string) bool {
-	// Local dev: REQUIRE_ADMIN_MFA=false disables MFA for every role, finance included.
-	// Production still refuses to start with REQUIRE_ADMIN_MFA=false (see LoadConfig).
-	return s.cfg.RequireAdminMFA && roleRequiresMFA(role)
+	return financeRole(role) || (s.cfg.RequireAdminMFA && roleRequiresMFA(role))
+}
+
+// Hospital roles may inherit a viewer, clinician or admin base. Resolve the
+// account's actual grants before applying the same policy at login and on use.
+func (s *Service) requiresPrincipalMFA(p Principal) bool {
+	if p.localDemoPasswordOnly && s.localDemoAccount(p.Email) {
+		return false
+	}
+	if s.requiresMFA(p.Role) {
+		return true
+	}
+	if p.RoleCode == "admin" || (p.RoleCode == "" && p.Role == "admin") {
+		return false // only the built-in admin follows the local admin switch
+	}
+	for _, grant := range p.Permissions {
+		if strings.HasPrefix(grant, "finance.") || (s.cfg.RequireAdminMFA && strings.HasPrefix(grant, "billing.")) {
+			return true
+		}
+	}
+	return false
 }
 func permissions(role string) []string {
 	switch role {
 	case "admin":
-		return []string{"identity.users.read", "identity.users.write", "audit.read", "break_glass.review", "scope.read", "files.read", "files.write", "integrations.read", "integrations.manage", "master.read", "master.write", "catalog.read", "catalog.write", "catalog.review", "pharmacy.read", "pharmacy.write", "pharmacy.review", "people.read", "people.write", "people.review", "clinical.privilege.check", "governance.read", "governance.write", "governance.review", "quality.report", "quality.read", "quality.manage", "mpi.read", "mpi.write", "mpi.review", "mpi.merge", "mpi.recover", "revenue.read", "revenue.write", "revenue.review", "revenue.quote", "revenue.charge.test", "revenue.charge.reverse", "finance.read", "finance.write", "finance.review", "finance.account.retire", "frontdesk.read", "frontdesk.schedule.write", "frontdesk.write", "frontdesk.queue", "frontdesk.display", "emr.read", "emr.write", "emr.finalize", "emr.consent", "emr.export", "emr.order", "emr.critical.ack", "supply.read", "supply.write", "supply.review", "diagnostics.read", "diagnostics.write", "diagnostics.review", "pharmacy.dispensing.read", "pharmacy.dispensing.write", "pharmacy.dispensing.review", "billing.read", "billing.write", "billing.review", "claims.read", "claims.write", "claims.review", "pilot.read", "pilot.write", "pilot.review", "episodes.read", "episodes.write", "episodes.clinical", "episodes.review", "adt.read", "adt.write", "adt.review", "care.read", "care.write", "care.assign", "care.mar.write", "care.mar.review"}
+		return []string{"identity.users.read", "identity.users.write", "audit.read", "break_glass.review", "scope.read", "files.read", "files.write", "integrations.read", "integrations.manage", "master.read", "master.write", "catalog.read", "catalog.write", "catalog.review", "pharmacy.read", "pharmacy.write", "pharmacy.review", "people.read", "people.write", "people.review", "clinical.privilege.check", "governance.read", "governance.write", "governance.review", "quality.report", "quality.read", "quality.manage", "mpi.read", "mpi.write", "mpi.review", "mpi.merge", "mpi.recover", "revenue.read", "revenue.write", "revenue.review", "revenue.quote", "revenue.charge.test", "revenue.charge.reverse", "finance.read", "finance.write", "finance.review", "finance.account.retire", "frontdesk.read", "frontdesk.schedule.write", "frontdesk.write", "frontdesk.queue", "frontdesk.display", "emr.read", "emr.write", "emr.finalize", "emr.consent", "emr.export", "emr.order", "emr.critical.ack", "supply.read", "supply.write", "supply.review", "diagnostics.read", "diagnostics.write", "diagnostics.review", "pharmacy.dispensing.read", "pharmacy.dispensing.write", "pharmacy.dispensing.review", "billing.read", "billing.write", "billing.review", "billing.procedure.charge", "claims.read", "claims.write", "claims.review", "pilot.read", "pilot.write", "pilot.review", "episodes.read", "episodes.write", "episodes.clinical", "episodes.review", "adt.read", "adt.write", "adt.review", "care.read", "care.write", "care.assign", "care.mar.write", "care.mar.review"}
 	case "finance_viewer":
 		return []string{"finance.read"}
 	case "finance_maker":
 		return []string{"finance.read", "finance.write"}
 	case "finance_reviewer":
 		return []string{"finance.read", "finance.review", "finance.account.retire"}
+	case "finance_poster":
+		return []string{"finance.read", "finance.post", "finance.reverse"}
 	case "billing_viewer":
 		return []string{"billing.read"}
 	case "billing_return_maker":
@@ -235,7 +276,7 @@ func permissions(role string) []string {
 	case "billing_shift_reviewer":
 		return []string{"billing.read", "billing.shift.review"}
 	case "billing_invoice_officer":
-		return []string{"billing.read", "billing.invoice.write", "billing.invoice_void.write"}
+		return []string{"billing.read", "billing.invoice.write", "billing.invoice_void.write", "billing.procedure.charge"}
 	case "billing_invoice_void_reviewer":
 		return []string{"billing.read", "billing.invoice_void.review"}
 	case "clinician":
@@ -319,7 +360,16 @@ window_start=CASE WHEN iam.login_limits.window_start < ? THEN EXCLUDED.window_st
 	return nil
 }
 
-func (s *Service) login(ctx context.Context, email, password, code, recovery, ip, requestID string) (User, session, string, error) {
+func (s *Service) localDemoAccount(email string) bool {
+	return s.cfg.Environment == "development" && s.cfg.LocalDemoPasswordOnly &&
+		strings.HasSuffix(strings.ToLower(email), "@aluraya.local")
+}
+
+// A demo cookie has a separate lookup key. A normal deployment cannot find
+// these sessions even if it reuses a development database.
+func demoSessionHash(token string) string { return hash("local-demo:" + token) }
+
+func (s *Service) login(ctx context.Context, email, password, code, recovery, ip, requestID string, verifyMFA bool) (User, session, string, error) {
 	var u User
 	var sess session
 	email = strings.ToLower(strings.TrimSpace(email))
@@ -355,11 +405,19 @@ func (s *Service) login(ctx context.Context, email, password, code, recovery, ip
 		if !u.Active || u.PasswordHash != ph {
 			return errCredentials
 		}
-		mfaOK := !s.requiresMFA(u.Role)
-		if r, err := s.loadRole(ctx, tx, u.Role); err != nil || (s.cfg.RequireAdminMFA && r.BaseRole == "admin") {
-			mfaOK = false
+		p, err := s.resolve(ctx, tx, u, sess, token)
+		if err != nil {
+			return err
 		}
-		if u.MFASecret != "" {
+		demo := s.localDemoAccount(u.Email) && !verifyMFA && code == "" && recovery == ""
+		tokenHash := hash(token)
+		action := "identity.login"
+		mfaOK := !s.requiresPrincipalMFA(p)
+		if demo {
+			tokenHash = demoSessionHash(token)
+			action = "identity.login.local_demo"
+			mfaOK = false
+		} else if u.MFASecret != "" {
 			secret, err := s.decrypt(u.MFASecret)
 			if err != nil {
 				return err
@@ -394,11 +452,11 @@ func (s *Service) login(ctx context.Context, email, password, code, recovery, ip
 			}
 			mfaOK = true
 		}
-		sess = session{TokenHash: hash(token), UserID: u.ID, MFAAuthenticated: mfaOK, ExpiresAt: s.now().Add(s.cfg.SessionTTL), CreatedAt: s.now()}
+		sess = session{TokenHash: tokenHash, UserID: u.ID, MFAAuthenticated: mfaOK, ExpiresAt: s.now().Add(s.cfg.SessionTTL), CreatedAt: s.now()}
 		if err := tx.Create(&sess).Error; err != nil {
 			return err
 		}
-		return s.event(ctx, tx, principal(u, sess, token), "identity.login", "session", "", "success", requestID)
+		return s.event(ctx, tx, principal(u, sess, token), action, "session", "", "success", requestID)
 	})
 	if errors.Is(err, errCredentials) {
 		if e := audit.Record(ctx, s.db, audit.Event{Action: "identity.login", ObjectType: "session", Outcome: "denied", RequestID: requestID}); e != nil {
@@ -413,7 +471,11 @@ func (s *Service) authenticate(ctx context.Context, token string) (Principal, er
 		return Principal{}, errCredentials
 	}
 	var sess session
-	if err := s.db.WithContext(ctx).Where("token_hash = ? AND expires_at > ?", hash(token), s.now()).First(&sess).Error; err != nil {
+	keys := []string{hash(token)}
+	if s.cfg.LocalDemoPasswordOnly && s.cfg.Environment == "development" {
+		keys = append(keys, demoSessionHash(token))
+	}
+	if err := s.db.WithContext(ctx).Where("token_hash IN ? AND expires_at > ?", keys, s.now()).First(&sess).Error; err != nil {
 		return Principal{}, err
 	}
 	var u User

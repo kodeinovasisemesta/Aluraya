@@ -1,5 +1,7 @@
 "use client";
 
+import { LedgerCommand } from "./ledger-command";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Box, Button, Field, Grid, HStack, Input, NativeSelect, Table, Text, Textarea } from "@chakra-ui/react";
 import { Notice, useSession } from "@/components/platform/shell";
@@ -167,6 +169,8 @@ export function ReversalProposals({ initialEntryID, onEntry, onDirty, onBusy }: 
       {row.status === "approved" && <Box as="section" mt="4" aria-label="Status pelaksanaan usulan">
         {checkingExecution ? <Text role="status" fontSize="sm">Memeriksa status pelaksanaan dan pembalikan…</Text> : executionError ? <Notice error>Status pelaksanaan tidak dapat diverifikasi. Muat ulang dan tinjau entri sebelum bertindak.</Notice> : matchingExecution ? <Notice>Sudah ada catatan pelaksanaan untuk usulan ini: pembalikan {shortID(receipt.reversal_id)} · petugas {shortID(receipt.executed_by)} · {timeLabel(receipt.executed_at)}. Kondisi dapat berubah.</Notice> : noExecution ? <Notice>Disetujui; belum ada catatan pelaksanaan atau pembalikan untuk entri ini saat diperiksa. Kondisi dapat berubah dan server memeriksa ulang saat tindakan dilakukan.</Notice> : <Notice error>Catatan pelaksanaan dan pembalikan pada entri tidak cocok atau tidak lengkap. Tinjau entri sebelum bertindak.</Notice>}
         <Button type="button" size="xs" variant="outline" mt="3" disabled={busy || checkingExecution} onClick={() => setExecutionRevision(v => v + 1)}>Perbarui status pelaksanaan</Button>
+        {noExecution && currentPeriod?.status === "open" && <LedgerCommand key={row.id + ":" + row.version} doc={row} reversal busy={busy} onBusy={markBusy}
+          completed={() => { setExecutionRevision(v => v + 1); setMessage("Pembalikan tercatat di buku besar."); }} />}
       </Box>}
       <HStack mt="5" gap="3" flexWrap="wrap"><Button size="sm" variant="outline" disabled={busy} onClick={() => { if (discard()) onEntry(row.entry_id); }}>{matchingExecution ? "Buka entri dan pembalikan" : "Buka entri asal"}</Button>{row.status === "draft" && canWrite && <><Button size="sm" variant="outline" disabled={busy} onClick={() => begin({ kind: "edit", proposal: row })}>Ubah draft</Button><Button size="sm" colorPalette="brand" disabled={busy || currentPeriod?.status !== "open"} onClick={() => begin({ kind: "submit", proposal: row })}>Ajukan review</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => begin({ kind: "cancel", proposal: row })}>Batalkan draft</Button></>}{row.status === "submitted" && canReview && <><Button size="sm" colorPalette="brand" disabled={busy || !!selfReview || currentPeriod?.status !== "open"} onClick={() => begin({ kind: "approve", proposal: row })}>Tinjau persetujuan</Button><Button size="sm" variant="outline" disabled={busy || !!selfReview} onClick={() => begin({ kind: "return", proposal: row })}>Kembalikan untuk perbaikan</Button></>}{row.status === "approved" && canWrite && <Button size="sm" variant="outline" disabled={busy || !noExecution} onClick={() => begin({ kind: "reopen", proposal: row })}>Buka kembali usulan</Button>}<Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (discard()) setSelectedID(""); }}>Tutup rincian</Button></HStack>
     </Panel>}

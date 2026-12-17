@@ -22,11 +22,24 @@ Keempat gambar memperlihatkan perjalanan pasien dari kedatangan hingga penyelesa
 
 **Uji penerimaan.** Daftarkan pasien IGD dengan identitas sementara tanpa booking poli. Lanjutkan satu kasus ke rawat inap dan pastikan sensus baru menghitung bed terisi saat penempatan terkonfirmasi. Acuan BRS SOP-01 dan SOP-02.
 
+### Cara bayar IGD dan rawat inap · 15 Desember 2026
+
+1. Pada **Registrasi episode**, pilih **Umum** atau pilih penjamin dan kontrak yang berlaku pada tanggal registrasi. Isi kelas awal bila sudah diketahui. Jika dokumen belum tersedia, pilih **Lengkapi setelah registrasi**. Jika hanya penjamin yang diketahui, pilih penjamin dan biarkan kontrak kosong. Layanan dan pencatatan tindakan tetap berjalan.
+2. Untuk melengkapi episode yang tertunda, buka ringkasan episode → **Penjamin dan kelas pelayanan** → **Lengkapi cara bayar**. Cocokkan identitas dan bukti, lalu isi alasan dan referensi bukti. Penetapan hanya sekali. Bila penjamin sudah tercatat, kontrak harus miliknya. Hindari memilih umum sebagai jalan pintas. Konfirmasi internal ini terpisah dari pemeriksaan kepesertaan dan SEP.
+3. Saat **Ajukan rawat inap** dari IGD, pilihan **Ikuti IGD** memeriksa ulang kontrak pada waktu admisi. Periksa hasil pada kedua episode. Jika keduanya masih tertunda, lengkapi masing-masing. Kelas rawat inap mengikuti penempatan aktual.
+4. Di RME, periksa waktu tindakan dan kelas yang tampil. Simpan tanpa tarif bila cara bayar belum lengkap. Setelah konfirmasi, Billing dapat memilih tarif pada daftar tindakan tertunda. Di **Penempatan & biaya kamar**, setiap segmen memakai kelas dan waktu awal okupansinya sendiri. Perbedaan penjamin, kontrak atau kelas harus ditelaah sebelum mencatat biaya.
+
+**Contoh uji** — Pasien pindah dari kelas A ke B pukul 10.00 WIB. Catat tindakan pukul 09.59 tanpa tarif lalu pilih tarif setelah pasien pindah. Daftar tetap memakai kelas A. Tindakan tepat pukul 10.00 memakai kelas B. Konfirmasi ulang dengan permintaan baru harus ditolak dan biaya lama tetap utuh.
+
 ## 2. Pendaftaran dan antrean
 
 ![Pasien datang melalui loket, web atau Mobile JKN. Petugas mencocokkan identitas, memilih penjamin, melakukan pemeriksaan BPJS bila relevan, lalu mencatat antrean poli dan status sinkronisasi JKN.](referensi-flowchart/02-pendaftaran.png)
 
 **Loket rawat jalan yang tersedia.** Buka **Loket hari ini**. Untuk pasien datang langsung, pilih **Daftarkan pasien**, cari atau buat identitas MPI, pilih sesi poli hari ini dan penjamin, lalu periksa dan simpan booking. Untuk booking lama, tekan **Check-in** pada baris pasien atau gunakan **Check-in booking** untuk mencarinya. Cocokkan dua pengenal sesuai MPI terbaru dan tekan **Konfirmasi check-in**. Nomor yang tampil adalah tiket loket. Setelah tahap loket selesai, sistem menerbitkan tiket poli. Bila halaman tertutup setelah check-in, buka **Lihat nomor antrean** pada booking yang sama.
+
+**Latihan lokal.** Di fasilitas simulasi, administrator demo dapat memilih **Siapkan Demo Hari Ini**. Periksa sepuluh indikator, catat nomor RM serta sesi, lalu lanjutkan pendaftaran, check-in atau kunjungan aktif. Cocokkan identitas setiap kali berpindah tahap. Ikuti [panduan demo harian](PANDUAN-DEMO-RAWAT-JALAN.md) untuk urutan akun dan bukti yang perlu diperiksa.
+
+**Perjalanan pasien.** Buka **Ringkasan kunjungan** melalui tiket atau tautan **Perjalanan pasien** di loket. Pilih **Muat ulang rincian** setelah unit lain memperbarui data. Hanya tahap dalam wewenang pengguna yang terlihat. Bila tahap tidak tampil, periksa akun dan penugasan sebelum menyimpulkan bahwa pekerjaan belum dilakukan. Konfirmasi akhir antrean, penyelesaian klinis, pelunasan dan pembukuan masing-masing melalui modul pemiliknya.
 
 ### Dari tiket loket sampai antrean dokter
 
@@ -49,6 +62,16 @@ Keempat gambar memperlihatkan perjalanan pasien dari kedatangan hingga penyelesa
 2. Pilih booking yang cocok, atau buat booking pada sesi poli/dokter yang tersedia. Rekam asal kedatangan berdasarkan bukti. Sebagai **target**, hubungkan web pasien dan Mobile JKN ke booking yang sama saat kanal siap.
 3. Pilih penjamin. Untuk umum, tinjau tarif dan porsi pasien. Untuk asuransi, catat penjamin, kontrak dan bukti jaminan. Untuk BPJS, periksa kelengkapan kepesertaan, rujukan atau surat kontrol sesuai skenario. Saat ini petugas mencatat pemeriksaan lokal beserta sumber, waktu dan referensi SEP manual. **Target** pengembangannya adalah pemeriksaan eligibilitas, validasi rujukan dan penerbitan SEP melalui VClaim sesuai akses RS. Pada jalur tersebut, simpan hasil dan nomor dari mitra.
 4. Cocokkan pasien, sesi, penjamin dan status administrasi. Untuk kunjungan hari ini yang memenuhi syarat, lakukan check-in lalu tampilkan nomor antrean lokal. Petugas loket, poli, dan dokter mencatat waktu tahap masing-masing. Setelah **integrasi Antrean JKN** aktif, kirim pembaruan sesuai kejadian aktual dan simpan status serta referensi respons.
+
+### Memantau tugas dan serah terima antarunit
+
+1. Buka **Ringkasan → Tugas aktif** atau lonceng **Notifikasi antarunit**. Periksa waktu pembaruan. Daftar dihitung ulang setiap menit saat halaman aktif. Gunakan **Perbarui** setelah serah terima. Bila daftar gagal dimuat, periksa modul asal dan akses akun sebelum menyimpulkan pekerjaan sudah selesai.
+2. Angka menunjukkan banyaknya pekerjaan per jenis. Bila ada beberapa catatan, buka daftar dan pilih catatan yang sesuai. Untuk satu catatan yang memiliki tautan langsung, buka rinciannya. Cocokkan identitas dan nomor kunjungan, order atau bukti sebelum bertindak. Notifikasi tidak menampilkan nama, nomor RM atau nilai pembayaran.
+3. Loket memantau check-in dan antrean hari berjalan. Perawat memeriksa asesmen sesuai shift. DPJP memeriksa kunjungan terbuka dan hasil yang dirilis. Lab, radiologi dan farmasi menerima order yang diajukan dan menindaklanjuti kasus yang sedang diproses sesuai kewenangan.
+4. Billing memeriksa tindakan tanpa tarif, biaya yang belum ditagih dan draf invoice. Kasir memeriksa porsi pasien yang masih terutang. Keuangan memeriksa sumber tanpa jurnal, jurnal yang diajukan untuk persetujuan dan jurnal yang siap dibukukan melalui akun terpisah. Tinjau juga draf yang belum diajukan di modul asal.
+5. Selesaikan pekerjaan di modul asal. Membuka lonceng tidak menyatakan pekerjaan selesai. Notifikasi hasil DPJP mencakup kunjungan yang masih terbuka secara klinis. Tetap dokumentasikan komunikasi hasil kritis, penerima dan tindak lanjut, termasuk hasil terlambat atau koreksi setelah penutupan sesuai prosedur unit.
+
+Latihan per akun tersedia di [demo empat layanan](PANDUAN-DEMO-EMPAT-LAYANAN.md).
 
 ### Memeriksa IHS pasien uji di loket
 
@@ -85,6 +108,8 @@ Keempat gambar memperlihatkan perjalanan pasien dari kedatangan hingga penyelesa
 | DPJP | Baca asesmen, rekonsiliasi alergi, dokumentasikan pemeriksaan, SOAP, diagnosis, tindakan dan tindak lanjut. Kirim order lab, radiologi atau resep sesuai kebutuhan kunjungan. Simpan nomor order untuk melacak setiap pekerjaan. Kunjungan tanpa order bisa diteruskan ke langkah penyelesaian. |
 | Petugas lab, radiologi, farmasi dan perawat | Unit menerima order pasien yang sesuai. Lab memeriksa identitas spesimen dan merilis hasil. Radiologi menautkan pemeriksaan dengan ekspertise yang dirilis. Farmasi menelaah resep dan mencatat penyerahan aktual. Jika obat diberikan di unit, perawat mencatat pemberian aktual di eMAR. Untuk hasil kritis, dokumentasikan komunikasi, penerima, waktu dan tindak lanjut sesuai kewenangan. |
 | DPJP, petugas administrasi dan operator integrasi | Pada RME rawat jalan, DPJP membuka **Tinjau akhir kunjungan**, memeriksa dokumen final, order, pekerjaan dan hasil kritis. Pilih dokumen final, catat rencana tindak lanjut untuk pekerjaan yang belum selesai, dan konfirmasi sebagai penanggung jawab. Waktu selesai klinis disimpan tersendiri dari penyelesaian administratif dan pembayaran. Setelah **integrasi I01** aktif, operator memantau pengiriman SATUSEHAT sejak registrasi kunjungan dan pembaruan sesuai data klinis yang tersedia. |
+
+**Pemeriksaan tarif rawat jalan.** Periksa layanan, waktu, penjamin, jumlah dan nilai meskipun tarif sudah terpilih. Pada tindakan poli, sistem menawarkan tarif tunggal yang sesuai dengan konteks pembayaran saat pelaksanaan. Untuk pasien umum yang memenuhi syarat, periksa pula pilihan otomatis saat rilis pertama hasil lab atau radiologi dan pada tiap baris serah obat terverifikasi. Pilihan baru berlaku setelah petugas mengonfirmasi tindakan terkait. Bila pilihan tidak tunggal atau konteks tidak lengkap, verifikasi tarif secara manual. Jika pilihan sudah berubah, muat ulang dan tinjau kembali sebelum menyimpan. Koreksi hasil tidak menambah biaya rilis baru.
 
 **Pencatatan tindakan poli.** DPJP membuka rincian order tindakan yang telah dikirim, lalu memilih **Catat tindakan terlaksana**. Cocokkan pasien dan tindakan, isi waktu pelaksanaan serta bukti, lalu simpan. Bila tarif yang sesuai tersedia, DPJP dapat memilihnya. Bila tarif belum dipilih, petugas membuka **Billing & kasir → Tindakan tertunda**, mencocokkan identitas dan memilih tarif yang berlaku untuk waktu pelaksanaan. Petugas Billing memeriksa sumber biaya pada kunjungan sebelum memasukkannya ke invoice.
 
@@ -149,7 +174,7 @@ Ketentuan klarifikasi, persiapan parsial, retur, obat berkontrol dan bukti rinci
 2. **Kasir** membuka invoice, memeriksa pembayar, saldo, deposit, nominal, serta metode yang aktif. Catat shift untuk tunai atau referensi sesuai kanal. Keluarkan kuitansi setelah penerimaan terkonfirmasi. Untuk hasil digital yang belum pasti, periksa transaksi asal dan lanjutkan ke rekonsiliasi. Untuk alur tunai pasien, role kasir terbatas membuka dan mengajukan penutupan shift sendiri serta menerima uang pada invoice terbit; reviewer shift berbeda memeriksa hitungan dan menyetujui penutupan atau mengembalikannya untuk hitung ulang. Kasir mengajukan kembali hitungan dan bukti; pergerakan tunai tetap dibekukan selama proses tersebut. Role ini tidak mencakup penerimaan penjamin, deposit, digital atau refund.
 3. **Casemix dan reviewer** memilih invoice terbit dengan porsi penjamin positif. Pada invoice, pilih **Siapkan klaim** atau **Buka kasus** untuk meninjau kasus yang sudah terhubung. Lengkapi coding, dokumen final, hasil grouping berversi, nilai, dan pemeriksaan paket. Saat ini petugas mencatat hasil grouper manual, penyerahan paket dan respons dengan bukti. **Target I03** mencakup pengajuan melalui konektor E-Klaim/grouper yang diotorisasi. Untuk permintaan perbaikan atau sengketa, tetapkan PIC, tenggat dan tindak lanjut sesuai prosedur unit. **Target form sengketa** menghimpun alasan, PIC, tenggat dan bukti dalam satu kasus. Simpan versi paket dan bukti respons.
 4. **Petugas rekonsiliasi** mencocokkan nilai yang disetujui dengan bukti penerimaan dana penjamin, refund yang relevan dan sisa piutang. Pembayaran parsial tetap memperlihatkan saldo. Petugas dapat menelusuri bukti uang dari klaim atau invoice.
-5. **Keuangan** memeriksa transaksi sumber dan mapping akun. Saat ini sistem menyimpan permintaan posting berstatus `native_pending`. Pada **target T19**, pemilik buku besar Aluraya atau ERP yang ditetapkan RS memeriksa periode, debit/kredit dan sumber, lalu membukukan jurnal. Buku besar, neraca, laba rugi dan laporan piutang mengambil data sesuai aturan pembukuan yang disahkan.
+5. **Keuangan** mencocokkan sumber biaya dan penerimaan dari kunjungan yang sama. Tautkan penerimaan langsung ke kas atau bank berdasarkan bukti. Jika pemilik buku besar adalah Aluraya, pembuat memeriksa pemetaan akun dan periode, menyiapkan draf per sumber, lalu mengajukan peninjauan. Pemeriksa independen meninjau dan menyetujui. Petugas pembukuan dengan sesi terverifikasi memeriksa ulang dan membukukan. Periksa ID entri, keseimbangan debit dan kredit serta setiap pembalikan di [buku besar](PANDUAN-BUKU-BESAR-NATIVE.md). Label sumber `native_pending` dapat tetap tersimpan setelah pembukuan. Bila pemiliknya ERP, ikuti proses dan periksa bukti dari ERP.
 
 ### Klaim penjamin dan pemisahan penerimaan
 
@@ -206,22 +231,43 @@ Finance memilih minimal dua kaitan digital searah pada rekening yang sama untuk 
 
 ### Meninjau biaya provider pada grup penerimaan
 
-Finance mencatat nominal biaya provider yang didukung bukti, memilih COA beban aktif dan mengajukan grup untuk review independen. Jumlah bruto dikurangi biaya harus tepat sama dengan mutasi bank. Pencatatan belum memposting biaya; selisih lain dan biaya refund memerlukan tindak lanjut tersendiri. Rincian: [panduan Cash & Bank](PANDUAN-CASH-BANK.md).
+Finance mencatat nominal biaya provider yang didukung bukti, memilih COA beban aktif dan mengajukan grup untuk review independen. Jumlah bruto dikurangi biaya harus tepat sama dengan mutasi bank. Persetujuan grup menyiapkan satu sumber jurnal biaya. Lanjutkan ke **Antrean posting** dan periksa debit beban serta kredit bank. Selesaikan pembatalan, penarikan atau pembalikan jurnal sebelum pencabutan grup. Selisih lain dan biaya refund memerlukan tindak lanjut tersendiri. Lihat [panduan Cash & Bank](PANDUAN-CASH-BANK.md).
+
+### Menerima transfer penjamin langsung
+
+1. Pilih mutasi masuk yang sudah disetujui dan belum terpakai. Pastikan belum ada penerimaan digital untuk dana yang sama.
+2. Periksa alokasi ke 2–50 invoice terbit milik penjamin yang sama. Tindak lanjuti selisih, reservasi dan perubahan klaim sebelum mengajukan.
+3. Ajukan dengan waktu penerimaan aktual dan referensi bukti. Pemeriksa lain menolak dengan alasan atau mengonfirmasi seluruh alokasi. Penolakan membebaskan mutasi untuk diajukan kembali.
+4. Cocokkan kuitansi per invoice dengan mutasi dan sisa piutang. Proses jurnal dan rekonsiliasi klaim secara terpisah. Ikuti [prosedur penanganan kesalahan setelah konfirmasi](PANDUAN-CASH-BANK.md#mengajukan-dan-memeriksa-transfer).
 
 ### Akses dan pemisahan tugas Finance
 
-Administrator menugaskan peran Finance sesuai pekerjaan: peninjau untuk membaca, petugas untuk menyiapkan dan mengajukan draft, serta reviewer untuk menelaah keputusan. Gunakan petugas dan reviewer berbeda dan aktifkan autentikasi dua langkah untuk setiap akun. Reviewer dapat menonaktifkan akun COA secara beralasan; petugas draft tidak memiliki kewenangan tersebut. Penetapan akun dan otorisasi tetap mengikuti kebijakan rumah sakit. Rincian: [panduan peran Finance](PANDUAN-ROLE-FINANCE.md).
+Administrator menetapkan peran pembaca, pembuat, pemeriksa dan petugas pembukuan. Pisahkan pembuat, pemeriksa dan pelaksana pembukuan. Aktifkan MFA dan gunakan izin sesuai [panduan peran Finance](PANDUAN-ROLE-FINANCE.md).
+
+### Menilai persediaan dan mencocokkan HPP farmasi
+
+1. Petugas Finance membuka **Akuntansi → Valuasi persediaan** dan memeriksa mutasi pertama yang belum dinilai per batch. Cocokkan stok, lokasi, jumlah dan bukti perolehan. Tahan pengajuan bila ada risiko pengakuan ganda atas transaksi lama.
+2. Masukkan nilai total saldo awal, penerimaan atau penyesuaian positif. Periksa harga pokok otomatis untuk pengeluaran dan biaya asal untuk retur. Pilih akun khusus persediaan dan akun lawan. Persetujuan pertama mengunci akun persediaan per batch.
+3. Pemeriksa lain mencocokkan bukti dan pratinjau jurnal lalu menyetujui atau mengembalikan usulan. Untuk nilai positif, lanjutkan ke antrean jurnal. Serahkan jurnal yang sudah disetujui kepada petugas pembukuan. Pencatatan beban unit terpisah dari pemeriksaan tagihan pasien.
+4. Cocokkan hasil dengan kartu stok, mutasi akun dan neraca saldo. Periksa ketiga indikator hingga nol, yaitu jumlah mutasi belum dinilai, sumber belum dibukukan dan selisih valuasi. Jika bukti atau nilai yang disetujui keliru, hentikan pemrosesan batch dan eskalasi ke Finance sesuai [panduan valuasi](PANDUAN-VALUASI-PERSEDIAAN.md).
+
+### Mencatat faktur dan pembayaran pemasok
+
+1. Di **Akuntansi → Utang pemasok**, periksa penerimaan yang telah dinilai dan cocokkan dokumen gudang dengan bukti pemasok. Jika nilai perolehan salah, ajukan koreksi sebelum ada valuasi berikutnya atau faktur yang memakai penerimaan tersebut. Pemeriksa lain meninjau bukti dan arah selisih.
+2. Pilih **Ajukan faktur**. Pastikan semua penerimaan berasal dari pemasok yang sama, memakai akun penampung yang sama dan jumlahnya sesuai faktur. Periksa kode pemasok, nomor faktur, jatuh tempo serta akun utang. Pemeriksa berbeda menyetujui atau mengembalikan dokumen dengan alasan.
+3. Dari faktur disetujui, pilih **Catat pembayaran** setelah memeriksa bukti kas keluar atau mutasi bank keluar. Gunakan waktu pada bukti, maksimal sebesar nilai yang dapat dibayar. Minta pemeriksa berbeda meninjau kecocokan rekening, waktu, nominal dan referensi.
+4. Untuk tiap sumber, siapkan dan periksa jurnal sebelum pembukuan independen. Cocokkan selisih utang, jumlah dokumen tertunda, akun penampung, buku besar dan saldo Kas & Bank sesuai [panduan utang pemasok](PANDUAN-UTANG-PEMASOK.md). Bila dokumen disetujui keliru, catat identitas dokumen dan serahkan kepada penanggung jawab Finance.
 
 ### Meninjau antrean pencatatan keuangan
 
 1. Petugas Finance berizin membuka **Mapping & akuntansi → Antrean posting**. Periksa daftar biaya dan pembalikan serta daftar penerimaan dan koreksi sebagai dua sumber yang berbeda; masing-masing mempunyai halaman tersendiri.
 2. Buka **Rekonsiliasi jurnal** untuk melihat jumlah sumber menurut status jurnal serta memilih jenis dan status pada daftar. Jumlah mencakup seluruh sumber `native_pending` pada fasilitas, bukan hanya halaman atau filter yang ditampilkan. Perbarui data dan telusuri halaman berikutnya; status dan posisi halaman dapat berubah. Buka sumber atau jurnal yang perlu ditindaklanjuti. Buka rincian intent untuk mencocokkan sumber, waktu, akun dan jumlah debit/kredit dengan charge atau invoice yang dapat diakses. Gunakan tautan sumber sesuai izin, dan telusuri setiap halaman sebelum menarik kesimpulan mengenai seluruh antrean.
-3. Status `native_pending` menyatakan permintaan pencatatan telah disimpan, belum dibukukan pada jurnal resmi atau dikirim ke ERP. Penerimaan uang pada kasir mempunyai kuitansi tersendiri dan tidak otomatis berarti jurnal sudah diposting.
+3. Status `native_pending` hanya menunjukkan permintaan pencatatan tersimpan. Gunakan **Rekonsiliasi jurnal** untuk melihat status pembukuan dan pembalikan setiap sumber.
 4. Penetapan pemilik buku besar, COA resmi, periode, persetujuan dan prosedur posting mengikuti implementasi T19 serta keputusan Finance rumah sakit. Jangan menandai intent sebagai terposting tanpa bukti owner tersebut.
 
 ### Mengajukan pembalikan ledger
 
-Petugas Finance menyiapkan usulan beralasan dari entri ledger dan memilih periode serta tanggal pembalikan. Reviewer berbeda memeriksa dan dapat menyetujui atau mengembalikan usulan. Jika usulan yang disetujui perlu diperbaiki dan reversal belum terjadi, petugas membuka kembali dengan alasan untuk review ulang. Tinjau kondisi periode saat ini karena keadaan dapat berubah setelah persetujuan. Persetujuan ini belum otomatis melaksanakan reversal. Periksa status catatan pelaksanaan dan pembalikan terkait pada rincian usulan; jika tidak cocok atau tidak dapat dimuat, tindak lanjuti sebelum bertindak. Pelaksanaan untuk pengguna dan rekonsiliasi mengikuti tahap serta kebijakan Finance selanjutnya. Rincian: [panduan usulan pembalikan](PANDUAN-USULAN-PEMBALIKAN.md).
+Petugas Finance menyiapkan usulan beralasan dari entri ledger dan memilih periode serta tanggal pembalikan. Reviewer berbeda memeriksa dan dapat menyetujui atau mengembalikan usulan. Jika usulan yang disetujui perlu diperbaiki dan reversal belum terjadi, petugas membuka kembali dengan alasan untuk review ulang. Tinjau kondisi periode saat ini karena keadaan dapat berubah setelah persetujuan. Persetujuan ini belum otomatis melaksanakan reversal. Periksa status catatan pelaksanaan dan pembalikan terkait pada rincian usulan; jika tidak cocok atau tidak dapat dimuat, tindak lanjuti sebelum bertindak. Petugas pembukuan independen yang telah memeriksa bukti dapat memilih **Laksanakan pembalikan**. Periksa hasilnya pada entri asal dan periode pembalikan. Bila Billing sudah menerbitkan koreksi, gunakan jurnal koreksi sumber. Rincian: [panduan usulan pembalikan](PANDUAN-USULAN-PEMBALIKAN.md).
 
 ### Meninjau mutasi akun per periode
 
@@ -237,18 +283,18 @@ Petugas Finance menyiapkan keputusan per fasilitas untuk memilih Aluraya native 
 
 Periksa status ikatan sebelum membuka kembali keputusan. Bila ada ikatan, sistem menolak perubahan dan Finance harus menunggu prosedur perpindahan serta rekonsiliasi. Ikatan tidak membuktikan transaksi telah diposting atau dikirim; sumber dan bukti tindakan harus diperiksa tersendiri.
 
-Persetujuan ini mencatat pilihan, belum mengaktifkan posting atau ERP. Sebelum pembukuan atau koneksi diaktifkan, Finance dan pengembang harus menetapkan guard pencabutan/pergantian pemilik, migrasi saldo, rekonsiliasi serta kebijakan terkait. Rincian: [ADR-0019](adr/0019-t19-gl-owner-decision.md).
+Persetujuan pilihan Aluraya native diperlukan untuk membukukan jurnal. Pilihan ERP menutup jalur pembukuan native. Pengiriman ke ERP belum tersedia.
 
 ### Menelusuri catatan buku besar native
 
-Petugas Finance berizin dapat membuka **Mapping & akuntansi → Buku besar native** untuk meninjau catatan yang tersimpan, baris akun, tanggal, nominal serta kaitannya dengan jurnal dan sumber. Pada rincian catatan, jalankan **Periksa rekonsiliasi**, tinjau waktu serta hasil setiap kategori dan tindak lanjuti ketidaksesuaian. Pemeriksaan hanya mencakup satu entri dan bukan rekonsiliasi seluruh fasilitas, saldo atau kas/bank/ERP. Jika jurnal memiliki catatan ledger, penarikan persetujuan pra-posting ditolak. Pembalikan terkait, bila ada, dapat ditinjau pada rincian; penulis pembalikan masih terbatas pada pengujian sintetis dan belum tersedia sebagai tindakan pengguna. Pada tahap fondasi ini belum ada pembuatan posting untuk pengguna, posting saldo awal ke buku besar, rekonsiliasi atau laporan keuangan resmi. Penulis internal hanya diuji dengan data sintetis dan belum diaktifkan; perhatikan persyaratan aktivasi di [ADR-0022](adr/0022-t19-native-post-internal.md). Rincian: [panduan buku besar native](PANDUAN-BUKU-BESAR-NATIVE.md).
+Petugas berizin membuka **Mapping & akuntansi → Buku besar native**, mencari entri dan menjalankan **Periksa rekonsiliasi**. Jika sudah ada entri, penarikan persetujuan ditolak. Gunakan [panduan buku besar](PANDUAN-BUKU-BESAR-NATIVE.md) untuk memeriksa entri, pembalikan dan neraca saldo.
 
 ### Menyiapkan master akun / COA
 
 1. **Petugas Finance** membuat draft akun dengan kode, nama, kategori dan saldo normal debit atau kredit sesuai rancangan COA yang ditelaah. Kode unik per fasilitas dan tetap setelah akun dibuat; tidak ada akun resmi yang dipasang otomatis.
 2. Periksa draft dan ajukan untuk review. **Reviewer berbeda** dari pembuat, editor terakhir dan pengaju memeriksa klasifikasi serta saldo normal. Reviewer dapat menyetujui, atau mengembalikan draft dengan alasan untuk diperbaiki dan diajukan ulang.
 3. Penonaktifan akun aktif dicatat beralasan oleh petugas berizin. Kode serta riwayat setiap perubahan tetap tersedia dan tidak digunakan ulang; keputusan dari tampilan versi lama ditolak.
-4. Akun aktif merupakan referensi katalog, bukan bukti jurnal terposting. Mapping lama dan snapshot intent tidak berubah secara otomatis. Penegakan kebijakan COA–mapping, periode, posting dan laporan mengikuti tahap T19 selanjutnya serta keputusan pemilik proses.
+4. Periksa kode, kategori dan saldo normal akun. Aktivasi mapping memerlukan akun aktif yang sesuai. Sebelum menonaktifkan akun, tinjau pemakaian dan kewajiban yang masih mengikatnya. Lihat [panduan COA](PANDUAN-COA-ALURAYA.md).
 
 ### Memeriksa mapping terhadap katalog COA
 
@@ -256,9 +302,22 @@ Petugas Finance membuka rincian mapping piutang atau mapping kas dan memilih **P
 
 ### Menetapkan kalender periode Finance
 
-Petugas Finance membuat draft periode dengan kode, nama serta tanggal awal dan akhir inklusif pada kalender Asia/Jakarta. Draft diajukan untuk reviewer berbeda dari pembuat, editor terakhir dan pengaju. Reviewer dapat menyetujui atau mengembalikan draft dengan alasan untuk diperbaiki. Persetujuan ditolak jika periode terbuka pada fasilitas yang sama bertumpang tindih tanggalnya; versi keputusan dan histori tetap dipertahankan.
+Petugas Finance membuat draft periode dengan kode, nama serta tanggal awal dan akhir inklusif pada kalender Asia/Jakarta. Draft diajukan untuk reviewer berbeda dari pembuat, editor terakhir dan pengaju. Reviewer dapat menyetujui atau mengembalikan draft dengan alasan untuk diperbaiki. Persetujuan ditolak jika rentang bertumpang tindih dengan periode terbuka atau tertutup pada fasilitas yang sama, atau akan mengubah saldo awal periode yang sudah ditutup. Riwayat keputusan tetap disimpan.
 
-Jika penetapan yang terbuka keliru, reviewer independen dapat membatalkannya dengan alasan. Pembatalan penetapan bukan tutup buku. Sebelum jurnal dan posting diaktifkan, proses pembatalan perlu guard terhadap jurnal yang sudah dibukukan; closing, reopen dan aturan resmi tetap mengikuti tahap T19 dan keputusan Finance RS.
+Periode yang dirujuk jurnal aktif atau pembalikan tidak dapat dibatalkan. Untuk kesalahan penetapan yang belum digunakan, reviewer independen dapat membatalkan dengan alasan. Pembatalan tidak menutup buku.
+
+### Saldo awal aset dan penyusutan
+
+1. Pembuat memeriksa dokumen asal dan memastikan saldo aset belum dicatat di Aluraya. Buka **Akuntansi → Aset tetap**. Masukkan kode unik, tanggal, saldo awal, nilai sisa, sisa masa manfaat, empat akun dan referensi bukti sesuai [panduan aset tetap](PANDUAN-ASET-TETAP.md).
+2. Pemeriksa independen meninjau dan menyetujui atau mengembalikan. Dokumen yang disetujui menjadi satu sumber jurnal. Pembuat, pemeriksa dan petugas pembukuan mengikuti siklus jurnal dengan tanggal yang sama seperti dokumen aset. Periksa ID entri sebelum melihat nilai buku.
+3. Tindak lanjuti notifikasi **Penyusutan aset jatuh tempo**. Periksa periode, nominal dan nilai sisa pada kartu. Ajukan satu angsuran, tinjau dan bukukan dengan pemisahan tugas yang sama. Periksa nilai buku. Sebelum melanjutkan ke bulan berikutnya, pastikan entri penyusutan sudah terbentuk.
+4. Untuk dokumen yang telah disetujui dan perlu koreksi, hentikan pengulangan dan eskalasikan kepada penanggung jawab Finance. Alur koreksi aset belum tersedia. Jangan membuat saldo awal kedua atau membalik jurnal secara terpisah dari kartu aset.
+
+### Memeriksa laporan dan menutup periode
+
+1. Gunakan **Arus kas** untuk mencocokkan saldo awal, pemasukan, pengeluaran dan saldo akhir buku besar. Periksa mutasi dengan sumber yang belum diklasifikasikan dan bandingkan dengan Kas & Bank. Gunakan **Umur utang** untuk memeriksa faktur, pembayaran sebagian, nominal yang sedang diajukan dan keterlambatan berdasarkan tanggal jatuh tempo. Lihat [panduan laporan](PANDUAN-ARUS-KAS-DAN-UTANG.md).
+2. Di **Tutup buku**, pilih periode terbuka paling lama yang telah berakhir. Pembuat menyelesaikan daftar pemeriksaan, mencocokkan neraca saldo dengan bukti dan mengajukan penutupan. Pemeriksa lain membaca ulang kondisi, mencatat alasan lalu menyetujui atau mengembalikan. Pengajuan, pemeriksaan dan pembukuan sensitif memerlukan verifikasi dua langkah.
+3. Periksa status tertutup, akses baca laporan dan riwayat keputusan. Pembukaan kembali dimulai dari periode tertutup terbaru, melalui pengajuan beralasan dan pemeriksaan independen. Koreksi dilakukan melalui transaksi yang diizinkan. Periksa kembali semua saldo terdampak dan tutup kembali dari periode tertua. Ikuti [panduan periode](PANDUAN-PERIODE-AKUNTANSI.md).
 
 ### Menyiapkan jurnal draft dari intent
 
@@ -266,9 +325,15 @@ Jika penetapan yang terbuka keliru, reviewer independen dapat membatalkannya den
 2. Buat draft dari satu sumber. Sistem menyimpan snapshot sumber, periode dan akun serta baris debit/kredit yang bernilai; total harus positif dan seimbang. Satu sumber hanya memiliki satu jurnal aktif; jurnal yang dibatalkan atau ditarik tidak lagi mengikat sumber.
 3. Ajukan draft kepada reviewer berbeda. Reviewer meninjau sumber, akun, tanggal dan bukti lalu menyetujui atau mengembalikan dengan alasan. Jika pemilihan sumber atau periode salah, batalkan draft beralasan dan siapkan ulang. Riwayat tetap tersedia, dan periode yang masih dirujuk jurnal tidak dapat dibatalkan.
 4. Jika persetujuan pra-posting perlu dikoreksi, petugas mengajukan penarikan dengan alasan. Reviewer berbeda dari pemohon menyetujui atau menolak dengan alasan. Selama menunggu, sumber dan periode tetap terikat; setelah disetujui sumber dapat disiapkan dalam jurnal baru, sedangkan penolakan mengembalikan status disetujui. Simpan histori dan audit setiap keputusan.
-5. Sebelum proses pembukuan dikembangkan dan diaktifkan, petugas dapat menjalankan pemeriksaan teknis dari rincian jurnal untuk meninjau status, sumber, periode, akun dan keseimbangan. Tindak lanjuti setiap pemeriksaan yang gagal; hasil hanya berlaku pada saat diperiksa dan tidak mengesahkan kebijakan akuntansi.
-6. Review selesai tidak berarti posting. Intent sumber tetap `native_pending`; posting GL/ERP, reversal jurnal yang telah dibukukan, rekonsiliasi dan closing memerlukan implementasi dan penerimaan Finance tersendiri.
+5. Sebelum membukukan jurnal, petugas menjalankan pemeriksaan teknis dari rincian jurnal untuk meninjau status, sumber, periode, akun dan keseimbangan. Tindak lanjuti setiap pemeriksaan yang gagal; hasil hanya berlaku pada saat diperiksa dan tidak mengesahkan kebijakan akuntansi.
+6. Setelah persetujuan, petugas pembukuan dengan MFA memeriksa bukti dan memilih **Bukukan jurnal**. Pastikan ID entri tersedia. Jika respons terputus, periksa kembali jurnal sebelum mencoba ulang.
+7. Periksa **Neraca saldo** untuk periode yang sesuai dan **Umur piutang** untuk saldo invoice saat ini. Untuk transaksi kas dan rekening, cocokkan saldo tertaut dengan bukti fisik. Gunakan **Transfer penjamin** hanya untuk mutasi masuk langsung yang sudah diperiksa. Pengaju dan pemeriksa harus berbeda. Pastikan setiap alokasi memiliki kuitansi setelah persetujuan dan lakukan rekonsiliasi klaim secara terpisah. Untuk penerimaan digital gabungan, cocokkan bruto dikurangi biaya dengan mutasi bersih. Bukukan sumber biaya satu kali dan periksa saldo tertaut. Ikuti [prosedur Kas & Bank](PANDUAN-CASH-BANK.md). Lihat [panduan pengujian audit](AUDIT-INTEGRASI-AKUNTANSI-ALURAYA.md).
 
 **Uji penerimaan.** Gunakan satu invoice dengan porsi pasien dan penjamin. Lakukan pembayaran pasien dan simulasikan klaim yang baru disetujui sebagian. Cocokkan kuitansi, nilai yang disetujui dan saldo piutang. Untuk T19, ulangi satu permintaan posting dan telusuri satu jurnal sumber sampai buku besar. Acuan BRS SOP-13 sampai SOP-15 dan SOP-19.
 
 Pengembang dapat memetakan langkah di atas ke modul dan transaksi melalui [arsitektur alur pelayanan](ARSITEKTUR-ALUR-PELAYANAN-ALURAYA.md). Rincian halaman, panel dan modal tersedia dalam [rekomendasi menu dan form](REKOMENDASI-MENU-DAN-FORM-ALURAYA.md).
+
+
+## Pemeriksaan integrasi eksternal sebelum uji mitra
+
+Jalankan [uji lokal konektor](PANDUAN-UJI-INTEGRASI-EKSTERNAL.md) dengan data sintetis. Catat hasil tiap jalur dan status konfigurasi. Pisahkan bukti uji internal dari bukti pengiriman atau konfirmasi mitra. Untuk BPJS, gunakan pencatatan manual beserta bukti serah terima sesuai alur klaim sampai konektor terkait tersedia. Untuk SATUSEHAT dan layanan pembayaran gunakan akses lingkungan uji yang disediakan mitra bila tersedia. Hasil uji lokal tidak memberi izin pengiriman data pasien atau transaksi uang nyata.

@@ -10,6 +10,8 @@ import (
 )
 
 type EncounterReference struct {
+	// Internal selection hint for orders without a payer, contract or class.
+	BaseTariffEligible   bool      `json:"-" gorm:"-"`
 	ID                   string    `json:"id"`
 	EncounterKind        string    `json:"encounter_kind"`
 	FacilityID           string    `json:"facility_id"`

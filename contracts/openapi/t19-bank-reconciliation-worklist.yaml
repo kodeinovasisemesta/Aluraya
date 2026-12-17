@@ -3,7 +3,7 @@ info:
   title: Cash & Bank - antrean bukti mutasi rekening
   version: 0.1.0
   description: >-
-    Membaca bukti rekening yang dicatat manual serta kaitan digital aktif yang belum memiliki bukti hidup. Review internal bukan verifikasi bank; hasil bukan saldo, bukti kelengkapan rekening, atau rekonsiliasi bank final. Transaksi digital yang belum dikaitkan ke rekening berada di luar cakupan; gunakan pemeriksaan sumber untuk menelaahnya. Ringkasan dan daftar setiap permintaan adalah satu snapshot; halaman berikut dapat berubah.
+    Membaca bukti rekening, transfer penjamin, pembayaran pemasok dan kaitan digital aktif yang belum memiliki bukti. Mutasi pembayaran pemasok terikat sejak pengajuan. Persetujuan menghasilkan sumber jurnal, sedangkan pengembalian melepaskan mutasi. Review internal bukan verifikasi bank; hasil bukan saldo, bukti kelengkapan rekening, atau rekonsiliasi bank final. Transaksi digital yang belum dikaitkan ke rekening berada di luar cakupan; gunakan pemeriksaan sumber untuk menelaahnya. Ringkasan dan daftar setiap permintaan adalah satu snapshot; halaman berikut dapat berubah.
 paths:
   /api/v1/finance/cash-bank-accounts/{id}/reconciliation-worklist:
     get:
@@ -14,7 +14,7 @@ paths:
         - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
         - name: status
           in: query
-          schema: {type: string, enum: [binding_unmatched, statement_unmatched_draft, statement_unmatched_submitted, statement_unmatched_approved, matched_draft, matched_submitted, matched_approved, cancelled, voided, source_inconsistent]}
+          schema: {type: string, enum: [binding_unmatched, statement_unmatched_draft, statement_unmatched_submitted, statement_unmatched_approved, matched_draft, matched_submitted, matched_approved, group_draft, group_submitted, group_approved, transfer_submitted, transfer_confirmed, supplier_submitted, supplier_approved, cancelled, voided, source_inconsistent]}
       responses:
         '200':
           description: Ringkasan seluruh cakupan sebelum filter, dan halaman dalam snapshot yang sama. Anomali sumber tumpang tindih status, bukan kategori tambahan.
@@ -30,7 +30,7 @@ paths:
                   has_more: {type: boolean}
                   summary:
                     type: object
-                    required: [total, binding_unmatched, statement_unmatched_draft, statement_unmatched_submitted, statement_unmatched_approved, matched_draft, matched_submitted, matched_approved, cancelled, voided, source_inconsistent]
+                    required: [total, binding_unmatched, statement_unmatched_draft, statement_unmatched_submitted, statement_unmatched_approved, matched_draft, matched_submitted, matched_approved, group_draft, group_submitted, group_approved, transfer_submitted, transfer_confirmed, supplier_submitted, supplier_approved, cancelled, voided, source_inconsistent]
                     properties:
                       total: {type: integer, format: int64}
                       binding_unmatched: {type: integer, format: int64}
@@ -40,6 +40,13 @@ paths:
                       matched_draft: {type: integer, format: int64}
                       matched_submitted: {type: integer, format: int64}
                       matched_approved: {type: integer, format: int64}
+                      group_draft: {type: integer, format: int64}
+                      group_submitted: {type: integer, format: int64}
+                      group_approved: {type: integer, format: int64}
+                      transfer_submitted: {type: integer, format: int64}
+                      transfer_confirmed: {type: integer, format: int64}
+                      supplier_submitted: {type: integer, format: int64}
+                      supplier_approved: {type: integer, format: int64}
                       cancelled: {type: integer, format: int64}
                       voided: {type: integer, format: int64}
                       source_inconsistent: {type: integer, format: int64}
@@ -47,12 +54,13 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [item_type, status, statement_id, binding_id, settlement_id, reference, booked_date, direction, amount, recorded_at, source_valid]
+                      required: [item_type, status, statement_id, binding_id, group_id, settlement_id, reference, booked_date, direction, amount, recorded_at, source_valid]
                       properties:
                         item_type: {type: string, enum: [statement, binding]}
-                        status: {type: string, enum: [binding_unmatched, statement_unmatched_draft, statement_unmatched_submitted, statement_unmatched_approved, matched_draft, matched_submitted, matched_approved, cancelled, voided]}
+                        status: {type: string, enum: [binding_unmatched, statement_unmatched_draft, statement_unmatched_submitted, statement_unmatched_approved, matched_draft, matched_submitted, matched_approved, group_draft, group_submitted, group_approved, transfer_submitted, transfer_confirmed, supplier_submitted, supplier_approved, cancelled, voided]}
                         statement_id: {type: string, format: uuid, nullable: true}
                         binding_id: {type: string, format: uuid, nullable: true}
+                        group_id: {type: string, format: uuid, nullable: true}
                         settlement_id: {type: string, format: uuid, nullable: true}
                         reference: {type: string, nullable: true}
                         booked_date: {type: string, format: date, nullable: true}

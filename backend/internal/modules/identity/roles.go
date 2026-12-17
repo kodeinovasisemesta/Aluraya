@@ -139,12 +139,24 @@ func effectivePermissions(r Role, u User) []string {
 // RoleCode/RoleName carry the actual assigned role.
 func (s *Service) resolve(ctx context.Context, tx *gorm.DB, u User, sess session, token string) (Principal, error) {
 	p := principal(u, sess, token)
+	if sess.TokenHash == demoSessionHash(token) {
+		if !s.localDemoAccount(u.Email) {
+			return p, errCredentials
+		}
+		p.localDemoPasswordOnly = true
+		p.MFAAuthenticated = false
+	}
 	r, err := s.loadRole(ctx, tx, u.Role)
 	if err != nil {
 		return p, err
 	}
 	p.RoleCode, p.RoleName, p.Role = r.Code, r.Name, r.BaseRole
 	p.Permissions = effectivePermissions(r, u)
+	// Sessions created while MFA was optional may carry a true flag even
+	// though the account never enrolled. Require enrollment after an upgrade.
+	if !p.MFAEnabled && s.requiresPrincipalMFA(p) {
+		p.MFAAuthenticated = false
+	}
 	return p, nil
 }
 

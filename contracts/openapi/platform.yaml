@@ -49,6 +49,47 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /api/v1/workspace/tasks:
+    get:
+      summary: Active work for the signed-in staff member, grouped by task
+      description: >-
+        Reads the facility, actor and grants from the session. Accepts no query
+        parameters. The CSRF token must match the original tab's session even
+        for this GET. An empty list is valid. Counts are current work items,
+        not unread events. Rows disappear as owner workflows advance. Responses
+        are private, no-store. The optional target is a booking, encounter,
+        diagnostic or dispensing case, or invoice ID and grants no access itself.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Work visible to this user in a single snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [as_of, items]
+                properties:
+                  as_of: { type: string, format: date-time }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [key, count, updated_at]
+                      properties:
+                        key:
+                          type: string
+                          enum: [check_in, queue, assessment, consultation, lab_order, lab_case, radiology_order, radiology_case, lab_result, radiology_result, prescription, dispensing_case, missing_tariff, unbilled, invoice_draft, payment_due, journal_prepare, journal_review, journal_post, book_review, asset_review, supplier_review, depreciation_due]
+                        count: { type: integer, minimum: 1 }
+                        updated_at: { type: string, format: date-time }
+                        target_id: { type: string, format: uuid }
+        default:
+          $ref: "#/components/responses/Error"
   /api/v1/system/status:
     get:
       summary: Safe public service status; no credentials or clinical data
@@ -95,6 +136,22 @@ paths:
                 type: string
         default:
           $ref: "#/components/responses/Error"
+  /api/v1/auth/login-policy:
+    get:
+      summary: Read the public login form mode without querying an account
+      security: []
+      responses:
+        "200":
+          description: Enabled only for local development with loopback origins
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [local_demo_password_only]
+                properties:
+                  local_demo_password_only:
+                    type: boolean
   /api/v1/auth/login:
     post:
       summary: Create session; requires exact trusted Origin
@@ -784,6 +841,9 @@ components:
           type: string
         mfa_setup_required:
           type: boolean
+        local_demo_password_only:
+          type: boolean
+          description: Password-only development session. Enrollment is preserved. Sensitive Finance commands still require MFA.
       required:
         - user
         - permissions
@@ -801,6 +861,9 @@ components:
           type: string
           writeOnly: true
           maxLength: 72
+        verify_mfa:
+          type: boolean
+          description: Explicitly request the regular verification flow for a local demo account.
         mfa_code:
           type: string
           pattern: ^[0-9]{6}$

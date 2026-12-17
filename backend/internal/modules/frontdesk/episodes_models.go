@@ -3,15 +3,16 @@ package frontdesk
 import (
 	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
 	identityapi "aluraya/backend/internal/modules/identity/api"
-	"strings"
 	"context"
 	"encoding/json"
 	"gorm.io/gorm"
+	"strings"
 	"time"
 )
 
 type EpisodePorts struct {
 	Frontdesk           *Service
+	ListReferences      func(context.Context, *gorm.DB, string, string, int, int) ([]json.RawMessage, error)
 	ResolveClass        func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)
 	LookupClinicalProof func(context.Context, *gorm.DB, string, string, frontdeskapi.EpisodeClinicalProofInput) (frontdeskapi.EpisodeClinicalReference, error)
 	HasActivePlacement  func(context.Context, *gorm.DB, string, string) (bool, error)
@@ -30,6 +31,7 @@ func (s *EpisodeService) SetNurseTriageProof(fn func(ctx context.Context, tx *go
 func (s *EpisodeService) triageNurse(p identityapi.Principal, v Episode) bool {
 	return v.Kind == "emergency" && p.HasPermission("episodes.triage") && strings.EqualFold(v.UnitID, p.UnitID)
 }
+
 type EpisodeService struct {
 	db    *gorm.DB
 	core  *Service
@@ -54,6 +56,7 @@ type Episode struct {
 	PatientSnapshot      json.RawMessage `json:"patient_snapshot" gorm:"type:jsonb"`
 	UnitID               string          `json:"unit_id"`
 	ServiceClassID       *string         `json:"service_class_id"`
+	ServiceClassName     string          `json:"service_class_name,omitempty"`
 	DoctorStaffID        string          `json:"doctor_staff_id"`
 	DoctorUserID         string          `json:"doctor_user_id"`
 	ActionCode           string          `json:"action_code"`
@@ -94,13 +97,14 @@ type InpatientHandoff struct {
 
 type EpisodeInput struct {
 	EpisodeAction
-	Kind              string    `json:"kind"`
-	ParentVersion     *int64    `json:"parent_version,omitempty"`
-	ParentEncounterID *string   `json:"parent_encounter_id"`
-	UnitID            string    `json:"unit_id"`
-	DoctorStaffID     string    `json:"doctor_staff_id"`
-	ActionCode        string    `json:"action_code"`
-	RegisteredAt      time.Time `json:"registered_at"`
+	Kind              string             `json:"kind"`
+	ParentVersion     *int64             `json:"parent_version,omitempty"`
+	ParentEncounterID *string            `json:"parent_encounter_id"`
+	UnitID            string             `json:"unit_id"`
+	DoctorStaffID     string             `json:"doctor_staff_id"`
+	ActionCode        string             `json:"action_code"`
+	RegisteredAt      time.Time          `json:"registered_at"`
+	Coverage          *CoverageSelection `json:"coverage,omitempty"`
 }
 type EpisodeHistory struct {
 	ID          string          `json:"id"`

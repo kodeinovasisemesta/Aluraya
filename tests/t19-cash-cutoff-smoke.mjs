@@ -2,6 +2,7 @@
 // T19 COA: real browser-origin Next proxy -> Go -> fresh PostgreSQL database.
 // All users, organization and clinical references are synthetic. No credentials
 // are logged, no existing database is reset/deleted, and no external API is used.
+import { installLegacyIdentity, removeLegacyIdentity } from "./t19-legacy-identity-fixture.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
@@ -127,8 +128,10 @@ ALTER DEFAULT PRIVILEGES FOR ROLE aluraya_migrator REVOKE EXECUTE ON FUNCTIONS F
   for(const file of await readdir(path.join(root,'migrations'))) {const m=file.match(/^(\d+)_.*\.sql$/); if(m && Number(m[1])<=73) await copyFile(path.join(root,'migrations',file),path.join(oldMigrations,file));}
   await command("go", ["run", "./cmd/migrate"], { commandEnv: { ...env, MIGRATIONS_DIR:oldMigrations, DATABASE_URL: dbURL(process.env.MIGRATOR_DATABASE_URL) }, cwd: path.join(root, "backend") });
   assert.equal((await sql('SELECT max(version) FROM platform.schema_migrations;')).trim(),'73');
+  await installLegacyIdentity(sql);
   const bootstrapEnv = { ...env, BOOTSTRAP_EMAIL: email("maker"), BOOTSTRAP_NAME: "Synthetic COA Maker", BOOTSTRAP_FACILITY_ID: facility, BOOTSTRAP_UNIT_ID: unitID }; delete bootstrapEnv.BOOTSTRAP_PASSWORD; delete bootstrapEnv.BOOTSTRAP_PASSWORD_FILE;
   await command("go", ["run", "./cmd/bootstrap"], { commandEnv: bootstrapEnv, cwd: path.join(root, "backend"), input: `${password}\n` });
+  if(!bindingUpgrade) await removeLegacyIdentity(sql);
   const oldAccount=randomUUID();
   await sql(`INSERT INTO finance.accounts(id,facility_id,code,name,category,normal_balance,status,version,created_by,last_edited_by,created_at,updated_at) SELECT '${oldAccount}'::uuid,'${facility}'::uuid,'SYN_PRE_UPGRADE','Synthetic existing COA','asset','debit','draft',1,id,id,now(),now() FROM iam.users WHERE facility_id='${facility}'::uuid LIMIT 1;`);
   const beforeUpgrade=await sql(`SELECT to_jsonb(a) FROM finance.accounts a WHERE id='${oldAccount}'::uuid;`);
@@ -140,7 +143,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE aluraya_migrator REVOKE EXECUTE ON FUNCTIONS F
   assert.equal(await sql('SELECT count(*) FROM iam.users;'),usersBefore);
   assert.equal((await sql('SELECT count(*) FROM finance.cash_bank_accounts;')).trim(),'0');
   pass('upgrade 73 to 74 retains existing COA and user, creates no cash or bank records');
-  const api = launch("go", ["run", "./cmd/api"], path.join(root, "backend")); await ready(`${apiOrigin}/health/ready`, api);
+  const api = launch("go", ["run", "./cmd/api"], path.join(root, "backend")); await ready(apiOrigin + (bindingUpgrade ? "/health/live" : "/health/ready"), api);
   const web = launch("npm", ["run", "dev", "--workspace", "@aluraya/web", "--", "--hostname", "127.0.0.1", "--port", String(webPort)], root); await ready(`${origin}/health`, web);
   expect(await request("GET", "finance/accounts"), 401, "anonymous account catalog");
   const maker = await login(email("maker")); await call("GET", "finance/accounts", maker, undefined, 403); const makerSecret=await enroll(maker);
@@ -204,8 +207,10 @@ ALTER DEFAULT PRIVILEGES FOR ROLE aluraya_migrator REVOKE EXECUTE ON FUNCTIONS F
     assert.equal((await sql('SELECT max(version) FROM platform.schema_migrations;')).trim(),'76');
     const priorCash=await sql(`SELECT to_jsonb(a) FROM finance.cash_bank_accounts a WHERE id='${record.id}'::uuid;`);
     const priorLedger=await ledgerSnapshot();
+    await removeLegacyIdentity(sql);
     await command('go',['run','./cmd/migrate'],{commandEnv:{...env,DATABASE_URL:dbURL(process.env.MIGRATOR_DATABASE_URL)},cwd:path.join(root,'backend')});
-    assert.equal((await sql('SELECT max(version) FROM platform.schema_migrations;')).trim(),'77');
+    await ready(apiOrigin + "/health/ready", api);
+    assert.equal((await sql("SELECT count(*) FROM platform.schema_migrations WHERE version=77;")).trim(),"1");
     assert.equal(await sql(`SELECT to_jsonb(a) FROM finance.cash_bank_accounts a WHERE id='${record.id}'::uuid;`),priorCash);
     assert.equal(await ledgerSnapshot(),priorLedger);
     assert.equal((await sql('SELECT count(*) FROM finance.cash_bank_receipt_bindings;')).trim(),'0');
@@ -233,7 +238,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE aluraya_migrator REVOKE EXECUTE ON FUNCTIONS F
   let raceCash=await item('POST',base,fm,{...payload,code:'SYN_RACE_ACCOUNT',coa_account_id:raceCoa.id,request_key:key()},201);
   raceCash=await item('POST',`${base}/${raceCash.id}/submit`,fm,{version:raceCash.version});
   const race=await Promise.all([request('POST',`finance/accounts/${raceCoa.id}/retire`,{session:checker,body:{version:raceCoa.version,reason:'Synthetic concurrent COA retire'}}),request('POST',`${base}/${raceCash.id}/approve`,{session:fr,body:{version:raceCash.version}})]);
-  assert.equal(race[0].response.status,200); assert.ok([200,409].includes(race[1].response.status));
+  assert.deepEqual(race.map(row => row.response.status).sort(), [200,409]);
   raceCash=await item('GET',`${base}/${raceCash.id}`,fv); assert.equal(raceCash.status,race[1].response.status===200?'active':'submitted');
   pass('concurrent COA retirement and cash account review serialize without an invalid transition');
   let submitCoa=await item('POST','finance/accounts',maker,{code:'SYN_SUBMIT_RACE_COA',name:'Synthetic submit race COA',category:'asset',normal_balance:'debit'},201);

@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: Aluraya Finance period definitions
-  version: 0.1.0
+  version: 0.2.0
   description: >-
     Facility-scoped period metadata. Dates are inclusive local calendar dates in
-    Asia/Jakarta. Open does not authorize journal posting, and cancel is not book close.
+    Asia/Jakarta. Closing locks journal and reversal writes. Reports remain available. Cancellation only corrects unused calendar definitions.
 servers:
   - url: http://localhost:8080
 security:
@@ -13,10 +13,10 @@ paths:
   /api/v1/finance/periods:
     get:
       operationId: listFinancePeriods
-      description: Requires finance.read. Reads are audited and return a facility-scoped page without total count or has_more.
+      description: Requires finance.read. Reads are audited and return a facility-scoped page without total count or has_more. reportable selects open and closed periods. book-review requires finance.review and excludes the requester.
       parameters:
         - { in: query, name: q, schema: { type: string, maxLength: 100 } }
-        - { in: query, name: status, schema: { $ref: '#/components/schemas/Status' } }
+        - { in: query, name: status, schema: { type: string, enum: [draft, submitted, open, closed, cancelled, reportable, book-review] } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
       responses:
@@ -101,7 +101,7 @@ paths:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
       operationId: approveFinancePeriod
-      description: Requires finance.review and independent reviewer. Another open period overlapping any date is rejected with 409.
+      description: Requires finance.review and independent reviewer. Reject overlapping and backdated openings through the latest closed period with 409.
       requestBody: { $ref: '#/components/requestBodies/Version' }
       responses:
         '200': { $ref: '#/components/responses/Period' }
@@ -110,7 +110,7 @@ paths:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
       operationId: cancelFinancePeriod
-      description: Requires finance.review and independent reviewer. Cancels an incorrect open definition with reason. This is not close or reversal of postings; before implementing posting, introduce a no-journal guard.
+      description: Requires finance.review and independent reviewer. Cancels an incorrect open definition with reason. Active journals, reversals, outstanding asset work and pending close requests block cancellation.
       requestBody: { $ref: '#/components/requestBodies/ReasonVersion' }
       responses:
         '200': { $ref: '#/components/responses/Period' }
@@ -136,6 +136,102 @@ paths:
                   limit: { type: integer }
                   offset: { type: integer }
         default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}/book-check:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      operationId: checkFinanceBooks
+      description: Requires finance.read. Returns the period, blocking reasons, validated trial balance totals and the fingerprint required for requests and approvals.
+      responses:
+        '200':
+          description: Facility-scoped review
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    type: object
+                    required: [period, check_hash, blockers, summary]
+                    properties:
+                      period: { $ref: '#/components/schemas/Period' }
+                      check_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+                      blockers: { type: array, items: { type: string } }
+                      summary:
+                        type: object
+                        properties:
+                          native: { type: boolean }
+                          ended: { type: boolean }
+                          other_periods: { type: integer }
+                          missing_journals: { type: integer }
+                          pending_reversals: { type: integer }
+                          pending_suppliers: { type: integer }
+                          pending_assets: { type: integer }
+                          depreciation_due: { type: integer }
+                          unposted: { type: integer }
+                          document_count: { type: integer }
+                          totals: { type: object, description: Validated trial balance totals with decimal amounts serialized as strings. }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}/close-request:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      operationId: requestFinancePeriodClose
+      description: Requires MFA, finance.read and finance.write. Uses optimistic concurrency. A return clears the request and preserves the current lock state.
+      requestBody: { $ref: '#/components/requestBodies/BookDecision' }
+      responses:
+        '200': { $ref: '#/components/responses/Period' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}/close-approve:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      operationId: approveFinancePeriodClose
+      description: Requires MFA, finance.read and finance.review by an independent reviewer. Uses optimistic concurrency. A return clears the request and preserves the current lock state.
+      requestBody: { $ref: '#/components/requestBodies/BookDecision' }
+      responses:
+        '200': { $ref: '#/components/responses/Period' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}/close-return:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      operationId: returnFinancePeriodClose
+      description: Requires MFA, finance.read and finance.review by an independent reviewer. Uses optimistic concurrency. A return clears the request and preserves the current lock state.
+      requestBody: { $ref: '#/components/requestBodies/BookDecision' }
+      responses:
+        '200': { $ref: '#/components/responses/Period' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}/reopen-request:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      operationId: requestFinancePeriodReopen
+      description: Requires MFA, finance.read and finance.write. Uses optimistic concurrency. A return clears the request and preserves the current lock state.
+      requestBody: { $ref: '#/components/requestBodies/BookDecision' }
+      responses:
+        '200': { $ref: '#/components/responses/Period' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}/reopen-approve:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      operationId: approveFinancePeriodReopen
+      description: Requires MFA, finance.read and finance.review by an independent reviewer. Uses optimistic concurrency. A return clears the request and preserves the current lock state.
+      requestBody: { $ref: '#/components/requestBodies/BookDecision' }
+      responses:
+        '200': { $ref: '#/components/responses/Period' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/finance/periods/{id}/reopen-return:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      operationId: returnFinancePeriodReopen
+      description: Requires MFA, finance.read and finance.review by an independent reviewer. Uses optimistic concurrency. A return clears the request and preserves the current lock state.
+      requestBody: { $ref: '#/components/requestBodies/BookDecision' }
+      responses:
+        '200': { $ref: '#/components/responses/Period' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     sessionCookie: { type: apiKey, in: cookie, name: aluraya_session }
@@ -143,7 +239,7 @@ components:
     Id: { in: path, name: id, required: true, schema: { type: string, format: uuid } }
   schemas:
     Date: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$', description: Inclusive civil date in Asia/Jakarta, year 1900 to 9998. }
-    Status: { type: string, enum: [draft, submitted, open, cancelled] }
+    Status: { type: string, enum: [draft, submitted, open, closed, cancelled] }
     Period:
       type: object
       required: [id, facility_id, code, name, start_date, end_date, status, version, created_by, last_edited_by, created_at, updated_at]
@@ -164,6 +260,11 @@ components:
         cancelled_by: { type: [string, 'null'], format: uuid }
         cancelled_at: { type: [string, 'null'], format: date-time }
         cancel_reason: { type: string }
+        book_requested_by: { type: [string, 'null'], format: uuid }
+        book_requested_at: { type: [string, 'null'], format: date-time }
+        book_reason: { type: string }
+        book_hash: { type: string }
+        book_decided_by: { type: [string, 'null'], format: uuid }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     History:
@@ -174,12 +275,24 @@ components:
         period_id: { type: string, format: uuid }
         facility_id: { type: string, format: uuid }
         version: { type: integer }
-        action: { type: string, enum: [created, updated, submit, return, approve, cancel] }
+        action: { type: string, enum: [created, updated, submit, return, approve, cancel, close-request, close-approve, close-return, reopen-request, reopen-approve, reopen-return] }
         actor_id: { type: string, format: uuid }
         reason: { type: string }
         snapshot: { $ref: '#/components/schemas/Period' }
         created_at: { type: string, format: date-time }
   requestBodies:
+    BookDecision:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version, reason]
+            properties:
+              version: { type: integer, minimum: 1 }
+              reason: { type: string, minLength: 10, maxLength: 1000 }
+              check_hash: { type: string, pattern: '^[0-9a-f]{64}$', description: Required except on return. Use the value from book-check. }
     Version:
       required: true
       content:

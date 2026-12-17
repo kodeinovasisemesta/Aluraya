@@ -2866,7 +2866,7 @@
     "/api/v1/frontdesk/encounters/{id}/summary": {
       "get": {
         "summary": "Read an authorized outpatient visit summary",
-        "description": "Returns registration identifiers and the latest record metadata from each accessible owner. Clinical readers require current professional authorization and a relationship to this encounter. An inaccessible or missing clinical encounter has the same 404 response. Reads are audited.",
+        "description": "Returns registration identifiers and the latest record metadata from each accessible owner, plus scoped order progress, invoice balances, confirmed receipts, cash links and actual ledger states. Clinical readers require current professional authorization and a relationship to this encounter. An inaccessible or missing clinical encounter has the same 404 response. Reads are audited.",
         "operationId": "readOutpatientVisitSummary",
         "x-required-permission": "scope.read",
         "parameters": [
@@ -3309,6 +3309,101 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/frontdesk/daily-demo": {
+      "post": {
+        "summary": "Prepare or resume today's synthetic outpatient session",
+        "description": "Development only with LOCAL_DEMO_PASSWORD_ONLY. Requires the local demo administrator with scheduling, nursing and readiness permissions. Reuses the session, nurse assignment and open registration for the current Jakarta day. No implicit check-in, clinical orders, clinical attestations, payments or journal posting.",
+        "operationId": "frontdesk_prepare_daily_demo",
+        "x-required-permission": "frontdesk.schedule.write",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "maxProperties": 0
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private local readiness snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyDemo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Expected an empty JSON object.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Local demo endpoint disabled."
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4169,6 +4264,282 @@
           }
         }
       },
+      "VisitJourney": {
+        "type": "object",
+        "description": "Read-only snapshot in the same transaction as the encounter. Omitted sections or modalities indicate restricted access. Do not interpret absent fields as zero activity.",
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitOrderGroup"
+            }
+          },
+          "billing": {
+            "$ref": "#/components/schemas/VisitBilling"
+          },
+          "finance": {
+            "$ref": "#/components/schemas/VisitFinance"
+          }
+        },
+        "additionalProperties": false
+      },
+      "VisitOrderGroup": {
+        "type": "object",
+        "description": "Counts per permitted modality. The assigned doctor can see all groups including drafts. Other authorized diagnostic or pharmacy users see submitted work only. Procedure includes consultations. Completion follows the order task.",
+        "required": [
+          "kind",
+          "total",
+          "completed",
+          "cancelled",
+          "draft"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "procedure",
+              "lab",
+              "radiology",
+              "pharmacy"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "completed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cancelled": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "draft": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "VisitBilling": {
+        "type": "object",
+        "description": "Requires billing.read. Performed procedures awaiting a tariff, active charges, active charges without invoice binding, and all encounter invoices, most recently updated first.",
+        "required": [
+          "pending_procedures_count",
+          "charge_count",
+          "unbilled_count",
+          "invoices"
+        ],
+        "properties": {
+          "pending_procedures_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "charge_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unbilled_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitInvoice"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "VisitInvoice": {
+        "type": "object",
+        "description": "Exact IDR amounts after signed movements. Only issued invoices can have payable balances. Receipts list direct confirmed payments. Deposit allocations affect balances without repeating deposit receipts.",
+        "required": [
+          "id",
+          "number",
+          "status",
+          "net_amount",
+          "patient_due",
+          "payer_due",
+          "payment_status",
+          "receipts"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "issued",
+              "void"
+            ]
+          },
+          "net_amount": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]{4}$"
+          },
+          "patient_due": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]{4}$"
+          },
+          "payer_due": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]{4}$"
+          },
+          "payment_status": {
+            "type": "string",
+            "enum": [
+              "not_issued",
+              "unpaid",
+              "partial",
+              "settled",
+              "refund_due",
+              "void"
+            ]
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitReceipt"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "VisitReceipt": {
+        "type": "object",
+        "description": "Receipt metadata. Does not contain payment evidence, gateway details or clinical records.",
+        "required": [
+          "id",
+          "payment_id",
+          "number",
+          "amount",
+          "method",
+          "party"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]{4}$"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "digital",
+              "bank_transfer"
+            ]
+          },
+          "party": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "payer"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "VisitFinance": {
+        "type": "object",
+        "description": "Requires both billing.read and finance.read. Lists direct charge and invoice settlement sources, including corrections. Cash totals count direct receipt sources and those tied to a cash box or bank account, not account balances.",
+        "required": [
+          "sources",
+          "cash_total",
+          "cash_linked"
+        ],
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitJournalSource"
+            }
+          },
+          "cash_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cash_linked": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "VisitJournalSource": {
+        "type": "object",
+        "description": "The active journal and its actual native ledger entry or reversal determine the status. An approved journal without an entry is unposted. Original entry totals remain visible after reversal.",
+        "required": [
+          "source_kind",
+          "source_id",
+          "status"
+        ],
+        "properties": {
+          "source_kind": {
+            "type": "string",
+            "enum": [
+              "intent",
+              "settlement"
+            ]
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "draft",
+              "submitted",
+              "approved",
+              "withdraw_pending",
+              "posted",
+              "reversed"
+            ]
+          },
+          "journal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entry_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reversal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "total_dr": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]{4}$"
+          },
+          "total_cr": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]{4}$"
+          }
+        },
+        "additionalProperties": false
+      },
       "VisitSummary": {
         "type": "object",
         "required": [
@@ -4245,6 +4616,9 @@
           },
           "clinical": {
             "$ref": "#/components/schemas/VisitOwnerStatus"
+          },
+          "journey": {
+            "$ref": "#/components/schemas/VisitJourney"
           }
         }
       },
@@ -4417,6 +4791,78 @@
             "type": "string",
             "format": "date-time",
             "description": "Time of the first documented transition from called to serving at the doctor queue."
+          }
+        }
+      },
+      "DailyDemo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "date",
+          "schedule_id",
+          "schedule_code",
+          "checks"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "schedule_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "schedule_code": {
+            "type": "string"
+          },
+          "patient_mrn": {
+            "type": "string"
+          },
+          "booking_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "services": {
+            "description": "Optional supplementary simulation data for one lab test, one radiology exam and one dispensing unit. Separate from the baseline checks.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["lab", "radiology", "pharmacy"],
+            "properties": {
+              "lab": { "type": "boolean" },
+              "radiology": { "type": "boolean" },
+              "pharmacy": { "type": "boolean" }
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "label",
+                "ready",
+                "detail"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "ready": {
+                  "type": "boolean"
+                },
+                "detail": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }

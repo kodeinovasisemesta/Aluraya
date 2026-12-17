@@ -1,16 +1,70 @@
 openapi: 3.1.0
 info:
   title: Aluraya Finance COA mapping review
-  version: 0.1.0
+  version: 0.2.0
   description: >-
     Point-in-time, facility-scoped comparison of current mapping codes with the
-    current COA catalog. This is not a validation of category, normal balance,
-    financial policy, historical intent snapshots, GL posting, or ERP delivery.
+    current COA catalog. Submission and approval check the active status, exact
+    code, category and normal balance of each account. Approval also checks
+    overlap across active mappings. Historical snapshots are never rewritten.
 servers:
   - url: http://localhost:8080
 security:
   - sessionCookie: []
 paths:
+  /api/v1/finance/receivable-aging:
+    get:
+      operationId: readReceivableAging
+      description: >-
+        Requires finance.read. Returns aggregate outstanding balances on issued
+        invoices in the current facility, using today's WIB date and current
+        Billing balances. An invoice due today is current. No parameters.
+      responses:
+        '200':
+          description: Five age bands and an unduplicated total in IDR.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [as_of, buckets, total]
+                properties:
+                  as_of: { type: string, format: date }
+                  buckets:
+                    type: array
+                    minItems: 5
+                    maxItems: 5
+                    items: { $ref: '#/components/schemas/AgingBucket' }
+                  total: { $ref: '#/components/schemas/AgingBucket' }
+        '401': { description: No authenticated session }
+        '403': { description: Missing finance.read permission }
+        '422': { description: Unsupported query parameters }
+        '503': { description: Billing or audit unavailable }
+  /api/v1/finance/mappings/{id}/return:
+    post:
+      operationId: returnARMapping
+      description: Independent reviewer with finance.review returns a submitted AR mapping to draft.
+      parameters:
+        - $ref: '#/components/parameters/MappingID'
+        - $ref: '#/components/parameters/CSRF'
+      requestBody: { $ref: '#/components/requestBodies/MappingVersion' }
+      responses:
+        '200': { description: Updated mapping in item }
+        '403': { description: Reviewer or CSRF guard rejected }
+        '404': { description: Mapping absent or outside facility }
+        '409': { description: Stale version or status }
+  /api/v1/finance/cash-mappings/{id}/return:
+    post:
+      operationId: returnCashMapping
+      description: Independent reviewer with finance.review returns a submitted cash mapping to draft.
+      parameters:
+        - $ref: '#/components/parameters/MappingID'
+        - $ref: '#/components/parameters/CSRF'
+      requestBody: { $ref: '#/components/requestBodies/MappingVersion' }
+      responses:
+        '200': { description: Updated mapping in item }
+        '403': { description: Reviewer or CSRF guard rejected }
+        '404': { description: Mapping absent or outside facility }
+        '409': { description: Stale version or status }
   /api/v1/finance/mappings/{id}/coa-review:
     get:
       operationId: reviewARMappingCOA
@@ -52,12 +106,36 @@ components:
       in: cookie
       name: aluraya_session
   parameters:
+    CSRF:
+      in: header
+      name: X-CSRF-Token
+      required: true
+      schema: { type: string }
     MappingID:
       in: path
       name: id
       required: true
       schema: { type: string, format: uuid }
+  requestBodies:
+    MappingVersion:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version]
+            properties:
+              version: { type: integer, minimum: 1 }
   schemas:
+    AgingBucket:
+      type: object
+      required: [bucket, invoices, patient_due, payer_due, total_due]
+      properties:
+        bucket: { type: string, enum: [current, '1_30', '31_60', '61_90', over_90, total] }
+        invoices: { type: integer, minimum: 0 }
+        patient_due: { type: string }
+        payer_due: { type: string }
+        total_due: { type: string }
     Review:
       type: object
       required: [mapping, accounts]
@@ -84,6 +162,7 @@ components:
               field: { type: string, enum: [patient_ar_account, payer_ar_account, unbilled_revenue_account, cash_account, bank_account, deposit_liability_account, discount_account] }
               code: { type: string }
               match_status: { type: string, enum: [missing, draft, submitted, active, retired] }
+              issue: { type: string, description: Correction needed for this mapping field before submission or approval. }
               account:
                 type: object
                 required: [id, code, name, category, normal_balance, status, version]

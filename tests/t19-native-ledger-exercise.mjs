@@ -109,11 +109,9 @@ INSERT INTO finance.native_ledger_entries(id,facility_id,journal_id,binding_id,o
   spare=await item("POST",`finance/journals/${spare.id}/withdraw-reject`,checker,{version:spare.version,reason:"Synthetic reject to exercise ledger guards"});
   await fails(`BEGIN ISOLATION LEVEL REPEATABLE READ; SET LOCAL ROLE aluraya_runtime; SELECT count(*) FROM finance.native_ledger_entries; UPDATE finance.journals SET status='withdraw_pending',withdrawal_requested_by='${maker.user.id}'::uuid,withdrawal_requested_at=now(),withdrawal_reason='Synthetic repeatable read withdrawal',version=version+1,updated_at=now() WHERE id='${spare.id}'::uuid; COMMIT;`,"repeatable-read withdrawal must fail closed before future entries");
   const account=await item("GET",`finance/accounts/${spare.lines[0].account_id}`,maker);
-  await item("POST",`finance/accounts/${account.id}/retire`,maker,{version:account.version,reason:"Synthetic account retired before ledger recording"});
-  const staleAccountBinding=randomUUID();
-  await fails(privileged(insert(spare.id,randomUUID(),staleAccountBinding)),"inactive account snapshot must block a ledger entry");
-  assert.equal(Number(await sql(`SELECT count(*) FROM finance.gl_owner_bindings WHERE id='${staleAccountBinding}'::uuid;`)),0,"rejected account rollback removes binding");
-  pass("stale transaction isolation and retired account both prevent ledger entry without leaving binding");
+  await call("POST",`finance/accounts/${account.id}/retire`,maker,{version:account.version,reason:"Synthetic account retirement before ledger recording"},409);
+  assert.equal((await item("GET",`finance/accounts/${account.id}`,maker)).status,"active");
+  pass("stale transaction isolation rejected and referenced account remains active");
 
   if(nativeLedgerUI){
     const fixture=path.join(root,"work/t19-native-ledger-ui-fixture.json"),done=path.join(root,"work/t19-native-ledger-ui-done");

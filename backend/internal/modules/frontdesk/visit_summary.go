@@ -2,6 +2,7 @@ package frontdesk
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -15,6 +16,8 @@ import (
 
 type VisitStatusReader func(context.Context, *gorm.DB, identityapi.Principal, string) (*frontdeskapi.VisitStatus, error)
 
+type VisitJourneyReader func(context.Context, *gorm.DB, identityapi.Principal, string, bool) (*frontdeskapi.VisitJourney, error)
+
 type VisitIntegrations struct {
 	VClaim     string `json:"vclaim"`
 	AntreanJKN string `json:"antrean_jkn"`
@@ -22,22 +25,23 @@ type VisitIntegrations struct {
 }
 
 type visitSummary struct {
-	Integrations   VisitIntegrations         `json:"integrations"`
-	ID             string                    `json:"id"`
-	Name           string                    `json:"name"`
-	MRN            string                    `json:"mrn"`
-	BirthDate      *string                   `json:"birth_date"`
-	Unit           string                    `json:"unit"`
-	Doctor         string                    `json:"doctor"`
-	RegisteredAt   time.Time                 `json:"registered_at"`
-	Administrative frontdeskapi.VisitStatus  `json:"administrative"`
-	Care           *frontdeskapi.VisitStatus `json:"care,omitempty"`
-	Clinical       *frontdeskapi.VisitStatus `json:"clinical,omitempty"`
-	EMR            *frontdeskapi.VisitStatus `json:"emr,omitempty"`
-	Invoice        *frontdeskapi.VisitStatus `json:"invoice,omitempty"`
+	Journey        *frontdeskapi.VisitJourney `json:"journey,omitempty"`
+	Integrations   VisitIntegrations          `json:"integrations"`
+	ID             string                     `json:"id"`
+	Name           string                     `json:"name"`
+	MRN            string                     `json:"mrn"`
+	BirthDate      *string                    `json:"birth_date"`
+	Unit           string                     `json:"unit"`
+	Doctor         string                     `json:"doctor"`
+	RegisteredAt   time.Time                  `json:"registered_at"`
+	Administrative frontdeskapi.VisitStatus   `json:"administrative"`
+	Care           *frontdeskapi.VisitStatus  `json:"care,omitempty"`
+	Clinical       *frontdeskapi.VisitStatus  `json:"clinical,omitempty"`
+	EMR            *frontdeskapi.VisitStatus  `json:"emr,omitempty"`
+	Invoice        *frontdeskapi.VisitStatus  `json:"invoice,omitempty"`
 }
 
-func (s *Service) RegisterVisitSummary(mux *http.ServeMux, access identityapi.Access, readCare, readEMR, readClinical, readInvoice VisitStatusReader, partners func(facilityID string) VisitIntegrations) {
+func (s *Service) RegisterVisitSummary(mux *http.ServeMux, access identityapi.Access, readCare, readEMR, readClinical, readInvoice VisitStatusReader, partners func(facilityID string) VisitIntegrations, readJourney VisitJourneyReader) {
 	mux.Handle("GET /api/v1/frontdesk/encounters/{id}/summary", access.Require("scope.read")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := fdPrincipal(w, r)
 		if !ok {
@@ -84,6 +88,11 @@ func (s *Service) RegisterVisitSummary(mux *http.ServeMux, access identityapi.Ac
 					return err
 				}
 			}
+			// A role with emr.read is insufficient. Only the assigned doctor
+			// received a non-nil EMR projection for this encounter above.
+			if result.Journey, err = readJourney(ctx, tx, p, id, result.EMR != nil); err != nil {
+				return err
+			}
 			var patient mpiapi.IdentitySnapshot
 			var session struct {
 				Unit   UnitRef   `json:"unit_snapshot"`
@@ -100,7 +109,7 @@ func (s *Service) RegisterVisitSummary(mux *http.ServeMux, access identityapi.Ac
 			result.Unit, result.Doctor = session.Unit.Name, session.Doctor.Name
 			result.Administrative = frontdeskapi.VisitStatus{Status: encounter.AdministrativeStatus, UpdatedAt: &encounter.UpdatedAt}
 			return s.event(ctx, tx, p, "frontdesk.visit_summary.read", "encounter", id, httpserver.RequestID(ctx))
-		})
+		}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
 		if err != nil {
 			fdFailure(w, err)
 			return

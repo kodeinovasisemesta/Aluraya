@@ -17,24 +17,29 @@ import (
 
 // Period dates are civil calendar dates in Asia/Jakarta, not instants.
 type Period struct {
-	ID           string     `json:"id"`
-	FacilityID   string     `json:"facility_id"`
-	Code         string     `json:"code"`
-	Name         string     `json:"name"`
-	StartDate    time.Time  `json:"-" gorm:"type:date"`
-	EndDate      time.Time  `json:"-" gorm:"type:date"`
-	Status       string     `json:"status"`
-	Version      int64      `json:"version"`
-	CreatedBy    string     `json:"created_by"`
-	LastEditedBy string     `json:"last_edited_by"`
-	SubmittedBy  *string    `json:"submitted_by"`
-	ReviewedBy   *string    `json:"reviewed_by"`
-	ReviewedAt   *time.Time `json:"reviewed_at"`
-	CancelledBy  *string    `json:"cancelled_by"`
-	CancelledAt  *time.Time `json:"cancelled_at"`
-	CancelReason string     `json:"cancel_reason"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	ID              string     `json:"id"`
+	FacilityID      string     `json:"facility_id"`
+	Code            string     `json:"code"`
+	Name            string     `json:"name"`
+	StartDate       time.Time  `json:"-" gorm:"type:date"`
+	EndDate         time.Time  `json:"-" gorm:"type:date"`
+	Status          string     `json:"status"`
+	Version         int64      `json:"version"`
+	CreatedBy       string     `json:"created_by"`
+	LastEditedBy    string     `json:"last_edited_by"`
+	SubmittedBy     *string    `json:"submitted_by"`
+	ReviewedBy      *string    `json:"reviewed_by"`
+	ReviewedAt      *time.Time `json:"reviewed_at"`
+	CancelledBy     *string    `json:"cancelled_by"`
+	CancelledAt     *time.Time `json:"cancelled_at"`
+	CancelReason    string     `json:"cancel_reason"`
+	BookRequestedBy *string    `json:"book_requested_by"`
+	BookRequestedAt *time.Time `json:"book_requested_at"`
+	BookReason      string     `json:"book_reason"`
+	BookHash        string     `json:"book_hash"`
+	BookDecidedBy   *string    `json:"book_decided_by"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
 func (Period) TableName() string { return "finance.periods" }
@@ -103,8 +108,12 @@ func (s *Service) listPeriods(w http.ResponseWriter, r *http.Request) {
 		}
 		q = q.Where("(code ILIKE ? OR name ILIKE ?)", "%"+value+"%", "%"+value+"%")
 	}
-	if status := r.URL.Query().Get("status"); status != "" {
-		if status != "draft" && status != "submitted" && status != "open" && status != "cancelled" {
+	if status := r.URL.Query().Get("status"); status == "reportable" {
+		q = q.Where("status IN ('open','closed')")
+	} else if status == "book-review" && p.HasPermission("finance.review") {
+		q = q.Where("book_requested_by<>?", p.ID)
+	} else if status != "" {
+		if status != "draft" && status != "submitted" && status != "open" && status != "closed" && status != "cancelled" {
 			failure(w, invalid("Status periode tidak valid."))
 			return
 		}
@@ -290,6 +299,11 @@ func (s *Service) periodAction(action string) http.HandlerFunc {
 		}
 		var v Period
 		e := s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+			if action == "approve" {
+				if err := lockCalendar(tx, p.FacilityID); err != nil {
+					return err
+				}
+			}
 			if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=? AND facility_id=?", id, p.FacilityID).Take(&v).Error; e != nil {
 				return e
 			}
@@ -318,6 +332,13 @@ func (s *Service) periodAction(action string) http.HandlerFunc {
 				if !independent {
 					return forbidden("Reviewer harus berbeda dari pembuat, editor dan pengaju.")
 				}
+				var blocked bool
+				if err := tx.Raw("SELECT EXISTS(SELECT 1 FROM finance.periods WHERE facility_id=? AND status='closed' AND end_date>=?::date)", p.FacilityID, v.StartDate.Format(time.DateOnly)).Scan(&blocked).Error; err != nil {
+					return err
+				}
+				if blocked {
+					return conflict("Ada periode tertutup pada atau setelah tanggal ini. Periksa urutan kalender.")
+				}
 				v.Status = "open"
 				v.ReviewedBy = &p.ID
 				v.ReviewedAt = &now
@@ -335,6 +356,9 @@ func (s *Service) periodAction(action string) http.HandlerFunc {
 				v.Status = "draft"
 				v.SubmittedBy = nil
 			case "cancel":
+				if v.BookRequestedBy != nil {
+					return conflict("Selesaikan permintaan tutup buku terlebih dahulu.")
+				}
 				if v.Status != "open" {
 					return conflict("Hanya penetapan periode terbuka yang dapat dibatalkan.")
 				}

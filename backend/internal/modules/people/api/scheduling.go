@@ -90,3 +90,21 @@ func LookupSchedulingDoctor(ctx context.Context, tx *gorm.DB, facilityID, staffI
 	}
 	return result, gorm.ErrRecordNotFound
 }
+
+// ListEpisodeDoctors gives admitting staff only the selection fields. Unit,
+// linked account and clinical credentials are checked again on registration.
+func ListEpisodeDoctors(ctx context.Context, tx *gorm.DB, facility string, limit, offset int) ([]json.RawMessage, error) {
+	if tx == nil || limit < 1 || limit > 100 || offset < 0 || offset > 100000 {
+		return nil, gorm.ErrInvalidData
+	}
+	var rows []struct{ Snapshot json.RawMessage }
+	err := tx.WithContext(ctx).Model(&people.Staff{}).
+		Select("jsonb_build_object('id',id,'name',name,'employee_code',employee_code,'profession',profession) AS snapshot").
+		Where("facility_id=? AND active AND profession='doctor' AND user_id IS NOT NULL", facility).
+		Order("name,id").Limit(limit).Offset(offset).Find(&rows).Error
+	items := make([]json.RawMessage, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, row.Snapshot)
+	}
+	return items, err
+}

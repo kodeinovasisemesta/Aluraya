@@ -6,6 +6,7 @@ import (
 	mpi "aluraya/backend/internal/modules/mpi"
 	revenueapi "aluraya/backend/internal/modules/revenue/api"
 	"aluraya/backend/internal/platform/audit"
+	"aluraya/backend/internal/testutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -61,6 +62,7 @@ func TestChargeLedgerIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	testutil.Chart{Patient: "AR_PATIENT", Payer: "AR_PAYER", Revenue: "UNBILLED"}.Activate(t, db, fac, maker, checker)
 	mapID := id()
 	if e = db.Exec(`INSERT INTO finance.mappings(id,facility_id,lineage_id,code,name,patient_ar_account,payer_ar_account,unbilled_revenue_account,effective_at,revision,version,status,created_by,last_edited_by,submitted_by,reviewed_by,reviewed_at,created_at,updated_at) VALUES(?,?,?,'SYN','Synthetic mapping','AR_PATIENT','AR_PAYER','UNBILLED',?,1,3,'active',?,?,?,?,?,?,?)`, mapID, fac, mapID, now, maker, maker, maker, checker, now, now, now).Error; e != nil {
 		t.Fatal(e)

@@ -44,18 +44,31 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 /** Papan pasien IGD & rawat inap: kategori triase berwarna, lama di layanan, DPJP, status. */
 export function EpisodeBoard() {
   const { display } = usePrivacy();
-  const [kind, setKind] = useState("emergency"), [status, setStatus] = useState("active"), [offset, setOffset] = useState(0);
-  const [data, setData] = useState<BoardResult | null>(null), [loadedKey, setLoadedKey] = useState(""), [error, setError] = useState(""), [now, setNow] = useState(() => Date.now()), [revision, setRevision] = useState(0), [triageFilter, setTriageFilter] = useState<string | null>(null);
+  const [triageFilter, setTriageFilter] = useState<string | null>(null);
+  const [query, setQuery] = useState({ kind: "emergency", status: "active", offset: 0 });
+  const { kind, status, offset } = query;
+  const [now, setNow] = useState(() => Date.now()), [revision, setRevision] = useState(0);
+  const [snapshot, setSnapshot] = useState<{ query: typeof query; revision: number; data: BoardResult | null; error: string } | null>(null);
+  // Keep rows visible during background refreshes, never across filter or page changes.
+  const current = snapshot?.query === query ? snapshot : null;
+  const data = current?.data, error = current?.error, loading = current?.revision !== revision;
   const reload = useCallback(() => setRevision(v => v + 1), []);
-  const requestKey = `${kind}|${status}|${offset}|${revision}`, loading = loadedKey !== requestKey;
   useEffect(() => {
     const controller = new AbortController();
+    const { kind, status, offset } = query;
     apiRequest<BoardResult>(`${episodeBase}?limit=50&offset=${offset}${kind ? `&kind=${kind}` : ""}${status ? `&status=${status}` : ""}`, { signal: controller.signal })
-      .then(result => { setData(result); setError(""); setNow(Date.now()); })
-      .catch(e => { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Daftar episode belum dapat dimuat."); })
-      .finally(() => { if (!controller.signal.aborted) setLoadedKey(requestKey); });
+      .then(result => {
+        if (controller.signal.aborted) return;
+        setSnapshot({ query, revision, data: result, error: "" });
+        setNow(Date.now());
+      })
+      .catch(e => {
+        if (controller.signal.aborted) return;
+        const error = e instanceof Error ? e.message : "Daftar episode belum dapat dimuat.";
+        setSnapshot(previous => ({ query, revision, data: previous?.query === query ? previous.data : null, error }));
+      });
     return () => controller.abort();
-  }, [kind, status, offset, revision, requestKey]);
+  }, [query, revision]);
   useEffect(() => { const tick = setInterval(() => setNow(Date.now()), 30000), refresh = setInterval(reload, 60000); return () => { clearInterval(tick); clearInterval(refresh); }; }, [reload]);
   const sorted = [...(data?.items ?? [])].sort((a, b) => a.kind === "emergency" && b.kind === "emergency" ? rank(data?.triage?.[a.id]?.level_code) - rank(data?.triage?.[b.id]?.level_code) || a.registered_at.localeCompare(b.registered_at) : 0);
   const emergency = sorted.filter(item => item.kind === "emergency"), summary = triageSummary(emergency, data?.triage);
@@ -72,7 +85,7 @@ export function EpisodeBoard() {
   {triageFilter && <HStack mb="3" gap="2"><Text fontSize="13px" color="fg.muted">Menampilkan satu kategori triase.</Text><Button size="xs" variant="ghost" colorPalette="brand" onClick={() => setTriageFilter(null)}>Tampilkan semua</Button></HStack>}
   <Box bg="white" border="1px solid" borderColor="border.line" borderRadius="xl" p={{ base: "4", md: "5" }}>
     <Flex justify="space-between" align="center" gap="3" flexWrap="wrap" mb="4">
-      <HStack gap="2" flexWrap="wrap">{kinds.map(([value, label]) => <Chip key={value} active={kind === value} onClick={() => { setOffset(0); setTriageFilter(null); setKind(value); }}>{label}</Chip>)}<Box w="1px" h="22px" bg="#DBE1E6" mx="1" />{statuses.map(([value, label]) => <Chip key={value} active={status === value} onClick={() => { setOffset(0); setTriageFilter(null); setStatus(value); }}>{label}</Chip>)}</HStack>
+      <HStack gap="2" flexWrap="wrap">{kinds.map(([value, label]) => <Chip key={value} active={kind === value} onClick={() => { setTriageFilter(null); if (kind !== value || offset) setQuery({ ...query, offset: 0, kind: value }); }}>{label}</Chip>)}<Box w="1px" h="22px" bg="#DBE1E6" mx="1" />{statuses.map(([value, label]) => <Chip key={value} active={status === value} onClick={() => { setTriageFilter(null); if (status !== value || offset) setQuery({ ...query, offset: 0, status: value }); }}>{label}</Chip>)}</HStack>
       <HStack gap="3">{untriaged > 0 && <Badge colorPalette="orange" variant="solid" size="md">{untriaged} pasien belum triase</Badge>}<Button size="sm" variant="outline" onClick={reload} loading={loading}><RefreshCw size={14} />Muat ulang</Button></HStack>
     </Flex>
     <Feedback error={error} />
@@ -94,10 +107,10 @@ export function EpisodeBoard() {
             <Table.Cell textAlign="right"><Button asChild size="xs" colorPalette="brand" variant={open ? "solid" : "outline"}><Link href={`/acute/episodes/${item.id}`}>Buka</Link></Button></Table.Cell>
           </Table.Row>;
         })}
-        {!loading && !items.length && <Table.Row><Table.Cell colSpan={7} textAlign="center" py="10" color="#838B91">Tidak ada pasien pada filter ini.</Table.Cell></Table.Row>}
+        {!loading && !error && !items.length && <Table.Row><Table.Cell colSpan={7} textAlign="center" py="10" color="#838B91">Tidak ada pasien pada filter ini.</Table.Cell></Table.Row>}
       </Table.Body>
     </Table.Root></Box>
     <Text fontSize="11px" color="#838B91" mt="3">Urut menurut kategori triase lalu waktu masuk. Diperbarui otomatis tiap menit. Lama di IGD ≥ 6 jam ditandai oranye, ≥ 8 jam merah.</Text>
-    <Pagination offset={offset} count={sorted.length} hasMore={data?.has_more} loading={loading} change={setOffset} />
+    <Pagination offset={offset} count={sorted.length} hasMore={data?.has_more} loading={loading} change={offset => setQuery({ ...query, offset })} />
   </Box></>;
 }

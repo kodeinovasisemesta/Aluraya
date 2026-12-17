@@ -10,7 +10,7 @@ export async function exerciseBankFee({call,item,request,expect,sql,maker,checke
  const base='finance/cash-bank-accounts',{a}=digitalFixture, statement=`${base}/${a.id}/statement-lines`;
  const pathGroup=line=>`${statement}/${line}/groups`, group=(line,id,action='')=>`${pathGroup(line)}/${id}${action?'/'+action:''}`;
  const reason='Synthetic independent review evidence';
- const snap=()=>Promise.all(['finance.native_ledger_entries','finance.journals','finance.settlement_intents','revenue.billing_payments','revenue.billing_refunds'].map(t=>sql(`SELECT count(*)::text||':'||md5(COALESCE(string_agg(to_jsonb(x)::text,'' ORDER BY id),'')) FROM ${t} x;`)));
+ const snap=()=>Promise.all(['finance.native_ledger_entries','finance.journals','finance.settlement_intents','revenue.billing_payments','revenue.billing_refunds'].map(t=>sql(`SELECT count(*)::text||':'||md5(COALESCE(string_agg(to_jsonb(x)::text,'' ORDER BY id),'')) FROM ${t} x ${t==='finance.settlement_intents'?"WHERE kind<>'provider_fee'":""};`)));
  const before=await snap();
  let receipts=(await call('GET',`${base}/${a.id}/receipts?limit=100`,maker)).items;
  const r1=receipts.find(x=>x.payment_id===digital.id);let r2=receipts.find(x=>x.payment_id===digitalDeposit.id);
@@ -68,9 +68,35 @@ export async function exerciseBankFee({call,item,request,expect,sql,maker,checke
  await sql("CREATE FUNCTION audit.synthetic_fee_approve_block() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='finance.bank_statement_group.approve' THEN RAISE EXCEPTION 'synthetic audit unavailable'; END IF; RETURN NEW; END $$; CREATE TRIGGER synthetic_fee_approve_block BEFORE INSERT ON audit.events FOR EACH ROW EXECUTE FUNCTION audit.synthetic_fee_approve_block();");
  try{await call('POST',group(line.id,g.id,'approve'),checker,{version:g.version,reason:''},503);}finally{await sql('DROP TRIGGER synthetic_fee_approve_block ON audit.events; DROP FUNCTION audit.synthetic_fee_approve_block();');}
  assert.equal((await call('GET',group(line.id,g.id),maker)).item.status,'submitted');
+ const sourceQuery=`SELECT count(*) FROM finance.settlement_intents WHERE kind='provider_fee' AND source_id='${g.id}'::uuid;`;
+ assert.equal((await sql(sourceQuery)).trim(),'0','audit failure rolled back fee');
  g=await item('POST',group(line.id,g.id,'approve'),checker,{version:g.version,reason:''});
+ assert.equal((await sql(sourceQuery)).trim(),'1');
+ await promisify(execFile)(process.execPath,[path.join(root,'tests/t19-bank-fee-upgrade.mjs'),databaseName,g.id,'--backfill'],{cwd:root,timeout:120000});
+ pass('upgrade from 91 to 95 adds precisely one fee to an existing approved group');
+ const feeDetail=(await call('GET',group(line.id,g.id),maker)).fee_source;
+ assert.equal(feeDetail.status,'native_pending');
+ const pending=await item('GET',`finance/settlements/${feeDetail.id}`,maker);
+ assert.equal(pending.kind,'provider_fee');assert.equal(pending.source_id,g.id);
+ assert.equal(pending.patient_amount,'0.0000');assert.equal(pending.payer_amount,'0.0000');
+ const bankCode=(await sql(`SELECT code FROM finance.accounts WHERE id='${a.coa_account_id}'::uuid;`)).trim();
+ assert.deepEqual(pending.lines,[
+   {account_code:expense.code,dimension:'provider_fee',dr:'1.2500',cr:'0.0000'},
+   {account_code:bankCode,dimension:'bank',dr:'0.0000',cr:'1.2500'}
+ ]);
+ await assert.rejects(sql(`BEGIN; SET LOCAL ROLE aluraya_runtime; SELECT finance.create_provider_fee('${g.id}'); COMMIT;`));
+ const forged=randomUUID();
+ await assert.rejects(sql(`BEGIN; SET LOCAL ROLE aluraya_runtime;
+  INSERT INTO finance.settlement_intents
+  SELECT (jsonb_populate_record(NULL::finance.settlement_intents,
+    to_jsonb(s)||jsonb_build_object('id',gen_random_uuid(),'source_id','${forged}','source_key','bank:provider_fee:${forged}'))).*
+  FROM finance.settlement_intents s WHERE id='${pending.id}'::uuid;
+  COMMIT;`),'the runtime cannot insert a synthetic fee source directly');
+ await sql(`BEGIN; SET LOCAL ROLE aluraya_migrator; SELECT finance.create_provider_fee('${g.id}'); COMMIT;`);
+ assert.equal((await sql(sourceQuery)).trim(),'1','idempotent fee rebuild');
  await call('POST',group(line.id,g.id,'void'),checker,{version:g.version,reason},403);
  g=await item('POST',group(line.id,g.id,'void'),third,{version:g.version,reason:'Synthetic reviewed correction'});assert.equal(g.status,'voided');
+ assert.equal((await item('GET',`finance/settlements/${feeDetail.id}`,maker)).status,'voided');
  pass('fee group idempotency, independent approval, immutable snapshot and audit rollback');
  // Retiring expense after submission must block approval but permit return and cancel to free claims.
  const retired=await mkAccount('SYN_FEE_RETIRED');
@@ -89,12 +115,13 @@ export async function exerciseBankFee({call,item,request,expect,sql,maker,checke
  // Concurrent approval and retirement must serialize, and the group can be corrected in either outcome.
  const approveRaceCoa=await mkAccount('SYN_FEE_APPROVE_RACE');let approveRaceGroup=await item('POST',pathGroup(line.id),maker,body({fee_account_id:approveRaceCoa.id}),201);approveRaceGroup=await item('POST',group(line.id,approveRaceGroup.id,'submit'),maker,{version:approveRaceGroup.version,reason:''});
  const approveRace=await Promise.all([request('POST',group(line.id,approveRaceGroup.id,'approve'),{session:checker,body:{version:approveRaceGroup.version,reason:''}}),request('POST',`finance/accounts/${approveRaceCoa.id}/retire`,{session:third,body:{version:approveRaceCoa.version,reason:'Synthetic concurrent fee account retire'}})]);
- assert.equal(approveRace[1].response.status,200);assert.ok([200,409].includes(approveRace[0].response.status));approveRaceGroup=(await call('GET',group(line.id,approveRaceGroup.id),maker)).item;
+ assert.deepEqual(approveRace.map(v=>v.response.status).sort(),[200,409]);approveRaceGroup=(await call('GET',group(line.id,approveRaceGroup.id),maker)).item;
  if(approveRaceGroup.status==='approved'){approveRaceGroup=await item('POST',group(line.id,approveRaceGroup.id,'void'),third,{version:approveRaceGroup.version,reason:'Synthetic void after approval race'});assert.equal(approveRaceGroup.status,'voided');}
  else{assert.equal(approveRaceGroup.status,'submitted');approveRaceGroup=await item('POST',group(line.id,approveRaceGroup.id,'return'),checker,{version:approveRaceGroup.version,reason:'Synthetic return after approval race'});approveRaceGroup=await item('POST',group(line.id,approveRaceGroup.id,'cancel'),maker,{version:approveRaceGroup.version,reason:'Synthetic release approval race'});assert.equal(approveRaceGroup.status,'cancelled');}
- // An approved fee group can be voided after its expense account has retired.
+ // An unposted fee holds its active expense account until the group is voided.
  const voidCoa=await mkAccount('SYN_FEE_VOID_RETIRED');let voidGroup=await item('POST',pathGroup(line.id),maker,body({fee_account_id:voidCoa.id}),201);voidGroup=await item('POST',group(line.id,voidGroup.id,'submit'),maker,{version:voidGroup.version,reason:''});voidGroup=await item('POST',group(line.id,voidGroup.id,'approve'),checker,{version:voidGroup.version,reason:''});
- await item('POST',`finance/accounts/${voidCoa.id}/retire`,checker,{version:voidCoa.version,reason:'Synthetic retirement after approval'});voidGroup=await item('POST',group(line.id,voidGroup.id,'void'),third,{version:voidGroup.version,reason:'Synthetic void after account retired'});assert.equal(voidGroup.status,'voided');
+ await call('POST',`finance/accounts/${voidCoa.id}/retire`,checker,{version:voidCoa.version,reason:'Synthetic retirement after approval'},409);voidGroup=await item('POST',group(line.id,voidGroup.id,'void'),third,{version:voidGroup.version,reason:'Synthetic void before retirement'});assert.equal(voidGroup.status,'voided');
+ await item('POST',`finance/accounts/${voidCoa.id}/retire`,checker,{version:voidCoa.version,reason:'Synthetic retirement after void'});
  // If the upstream provider becomes inconsistent, return/cancel releases claims without claiming success.
  let stale=await item('POST',pathGroup(line.id),maker,body(),201);stale=await item('POST',group(line.id,stale.id,'submit'),maker,{version:stale.version,reason:''});
  await sql('ALTER TABLE revenue.billing_payments DISABLE TRIGGER billing_payment_guard;');
@@ -104,6 +131,54 @@ export async function exerciseBankFee({call,item,request,expect,sql,maker,checke
  } finally {await sql('ALTER TABLE revenue.billing_payments ENABLE TRIGGER billing_payment_guard;');}
  pass('retired expense COA blocks approval and permits return/cancel, including race');
  assert.deepEqual(await snap(),before,'fee grouping must not mutate source finances');
+ // Exercise the same authenticated journal, posting and reversal commands used by staff.
+ await call('POST','admin/users',maker,{email:email('fee-poster'),name:'Synthetic fee poster',password,role:'finance_poster',facility_id:facility,unit_id:unitID},201);
+ const poster=await login(email('fee-poster'));await enroll(poster);
+ const approve=async(route,payload)=>{
+  let row=await item('POST',route,maker,payload,201);
+  const path=route==='finance/gl-owner'||route.endsWith('/cutoff')?route:`${route}/${row.id}`;
+  row=await item('POST',`${path}/submit`,maker,{version:row.version});
+  return item('POST',`${path}/approve`,checker,{version:row.version});
+ };
+ const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
+ await approve('finance/gl-owner',{mode:'native',reason,evidence_ref:'SYN-FEE-OWNER'});
+ const period=await approve('finance/periods',{code:'SYN_FEE_PERIOD',name:'Synthetic fee period',start_date:today,end_date:today});
+ const journalInput=sourceID=>({source_kind:'settlement',source_id:sourceID,period_id:period.id,accounting_date:today,reason,evidence_ref:'SYN-FEE-JOURNAL',idempotency_key:key()});
+ await call('POST','finance/journals',maker,journalInput(feeDetail.id),409);
+ await approve(`${base}/${a.id}/cutoff`,{cutoff_at:'2026-01-01T00:00:00+07:00',evidence_ref:reason,request_key:key()});
+ const position=async()=> (await call('GET',`${base}/${a.id}/coverage`,maker)).position;
+ const bookedGroup=await approve(pathGroup(line.id),body());
+ const readSource=async()=>(await call('GET',group(line.id,bookedGroup.id),maker)).fee_source;
+ const source=await readSource();
+ const doVoid=status=>call('POST',group(line.id,bookedGroup.id,'void'),third,{version:bookedGroup.version,reason},status);
+ const journal=await approve('finance/journals',journalInput(source.id));
+ assert.equal((await readSource()).journal_id,journal.id);
+ await doVoid(409);
+ const postRoute=`finance/journals/${journal.id}/post`,postBody={version:journal.version,request_key:key()};
+ const posted=await call('POST',postRoute,poster,postBody);
+ assert.equal((await call('POST',postRoute,poster,postBody)).entry_id,posted.entry_id);
+ assert.equal((await readSource()).entry_id,posted.entry_id);
+ await doVoid(409);
+ // A posted fee is not a second payment. Apply it only when both gross
+ // receipts have posted on this account and remain unreversed.
+ assert.equal((await position()).applied_fees,'0.0000');
+ for(const receipt of [r1,r2]){
+  const member=await approve('finance/journals',journalInput(receipt.settlement_id));
+  await call('POST',`finance/journals/${member.id}/post`,poster,{version:member.version,request_key:key()});
+  const result=await position();
+  assert.equal(result.applied_fees,receipt===r2?'1.2500':'0.0000');
+  assert.equal(exact(result.linked_balance),receipt===r2?gross-fee:exact(r1.amount));
+ }
+ const proposal=await approve('finance/reversal-proposals',{entry_id:posted.entry_id,period_id:period.id,accounting_date:today,reason,evidence_ref:'SYN-FEE-REVERSE',idempotency_key:key()});
+ const reversed=await call('POST',`finance/reversal-proposals/${proposal.id}/execute`,poster,{version:proposal.version,request_key:key()});
+ assert.equal((await readSource()).reversal_id,reversed.reversal_id);
+ const corrected=await position();
+ assert.equal(corrected.applied_fees,'0.0000');assert.equal(exact(corrected.linked_balance),gross);
+ await doVoid(200);
+ assert.equal((await position()).applied_fees,'0.0000');
+ assert.equal((await readSource()).reversal_id,reversed.reversal_id);
+ assert.equal((await sql(`SELECT count(*) FROM finance.native_ledger_entries WHERE source_kind='settlement' AND source_id='${source.id}'::uuid;`)).trim(),'1');
+ pass('provider fee journal, duplicate posting protection, net after both members, reversal and release of group');
  if(ui){
   const fixture=path.join(root,'work/t19-bank-fee-ui-fixture.json'),done=path.join(root,'work/t19-bank-fee-ui-done');try{await unlink(done);}catch{}
   await writeFile(fixture,JSON.stringify({origin,email:email('maker'),password,totp_secret:makerSecret,reviewer_email:email('checker'),reviewer_totp_secret:checkerSecret,third_email:email('fee-reviewer2'),third_totp_secret:thirdSecret,account_id:a.id,account_code:a.code,statement_id:line.id,statement_reference:line.reference,receipt_binding_ids:ids,receipt_settlement_ids:[r1.settlement_id,r2.settlement_id],amount:line.amount,fee_account_code:expense.code,fee_account_id:expense.id,fee_amount:'1.2500'}),{mode:0o600,flag:'wx'});

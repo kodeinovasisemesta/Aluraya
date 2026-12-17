@@ -3,6 +3,7 @@ package revenue
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	revenueapi "aluraya/backend/internal/modules/revenue/api"
@@ -20,9 +21,30 @@ func (s *Service) CaptureProcedure(ctx context.Context, tx *gorm.DB, facility st
 	if !chargeUUID.MatchString(in.SourceID) || !chargeUUID.MatchString(in.PatientID) || !chargeUUID.MatchString(in.TariffID) {
 		return empty, chargeInvalid("Sumber, pasien dan tarif tindakan wajib sah.")
 	}
-	price, err := s.Price(ctx, tx, facility, revenueapi.PriceInput{TariffID: &in.TariffID, ServiceKind: "procedure", ServiceCode: in.ServiceCode, Quantity: in.Quantity, OccurredAt: in.OccurredAt, ContractID: in.ContractID, GuarantorID: in.GuarantorID, ServiceClassID: in.ServiceClassID})
+	price, err := s.procedurePrice(ctx, tx, facility, in)
 	if err != nil {
 		return empty, err
+	}
+	if in.AutoTariffToken != nil {
+		// Repeat the uniqueness check on save. An additional matching tariff
+		// must never cause a silent switch to the first or cheapest match.
+		items, err := s.ListProcedureTariffs(ctx, tx, facility, in.ServiceCode, in.OccurredAt, in.ContractID, in.ServiceClassID)
+		if err != nil {
+			return empty, err
+		}
+		current, err := procedurePreview(facility, in, price)
+		if err != nil {
+			return empty, err
+		}
+		if len(items) != 1 || current == nil || current.Token != *in.AutoTariffToken {
+			return empty, chargeConflict("Tarif otomatis berubah. Periksa ulang biaya tindakan.")
+		}
+		var match struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(items[0], &match) != nil || match.ID != current.TariffID {
+			return empty, chargeConflict("Tarif otomatis tidak tersedia lagi.")
+		}
 	}
 	quoteID, err := audit.NewID()
 	if err != nil {
@@ -58,4 +80,46 @@ func (s *Service) ListProcedureTariffs(ctx context.Context, tx *gorm.DB, facilit
 		items = append(items, row.Snapshot)
 	}
 	return items, nil
+}
+
+func (s *Service) procedurePrice(ctx context.Context, tx *gorm.DB, facility string, in revenueapi.ProcedureCharge) (revenueapi.PriceSnapshot, error) {
+	return s.Price(ctx, tx, facility, revenueapi.PriceInput{
+		TariffID: &in.TariffID, ServiceKind: "procedure", ServiceCode: in.ServiceCode,
+		Quantity: in.Quantity, OccurredAt: in.OccurredAt, ContractID: in.ContractID,
+		GuarantorID: in.GuarantorID, ServiceClassID: in.ServiceClassID,
+	})
+}
+
+// PreviewProcedureTariff prices a unique candidate supplied by EMR. A stale
+// master/contract or an unavailable rate still allows a deferred performance.
+func (s *Service) PreviewProcedureTariff(ctx context.Context, tx *gorm.DB, facility string, in revenueapi.ProcedureCharge) (*revenueapi.ProcedureTariffPreview, error) {
+	if err := requireChargeTx(tx); err != nil {
+		return nil, err
+	}
+	price, err := s.procedurePrice(ctx, tx, facility, in)
+	if err != nil {
+		var problem *revenueProblem
+		if errors.Is(err, gorm.ErrRecordNotFound) || (errors.As(err, &problem) && (problem.Status == 422 || problem.Status == 409)) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return procedurePreview(facility, in, price)
+}
+
+func procedurePreview(facility string, in revenueapi.ProcedureCharge, price revenueapi.PriceSnapshot) (*revenueapi.ProcedureTariffPreview, error) {
+	if price.NetAmount == "0.0000" {
+		return nil, nil
+	}
+	token, err := chargeHash(struct {
+		FacilityID, OrderID, PatientID string
+		Price                          revenueapi.PriceSnapshot
+	}{facility, in.OrderID, in.PatientID, price})
+	if err != nil {
+		return nil, err
+	}
+	return &revenueapi.ProcedureTariffPreview{
+		TariffID: price.TariffID, UnitPrice: price.UnitPrice, NetAmount: price.NetAmount,
+		PatientAmount: price.PatientAmount, PayerAmount: price.PayerAmount, Token: token,
+	}, nil
 }

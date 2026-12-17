@@ -96,6 +96,15 @@ func (s *Service) listAccounts(w http.ResponseWriter, r *http.Request) {
 		}
 		q = q.Where("status=?", status)
 	}
+	if category := r.URL.Query().Get("category"); category != "" {
+		switch category {
+		case "asset", "liability", "equity", "revenue", "expense":
+			q = q.Where("category=?", category)
+		default:
+			failure(w, invalid("Kategori akun tidak valid."))
+			return
+		}
+	}
 	rows := []Account{}
 	if e = q.Order("code,id").Limit(limit).Offset(offset).Find(&rows).Error; e != nil {
 		failure(w, e)

@@ -1,3 +1,4 @@
+import { ensureMappingAccounts } from "./finance-coa-fixture.mjs";
 // Optional integration checks in the T11 synthetic owner-composed scenario.
 // No SQL inserts manufacture a financial source; charge and receipt originate
 // through the clinical, Revenue, Billing and Finance owners.
@@ -17,11 +18,6 @@ export async function exerciseJournal({ call, item, request, expect, sql, maker,
     row = await item("POST", `finance/periods/${row.id}/submit`, maker, { version: row.version });
     return item("POST", `finance/periods/${row.id}/approve`, checker, { version: row.version });
   }
-  async function activeAccount(code, category = "asset", normal_balance = "debit") {
-    let row = await item("POST", "finance/accounts", maker, { code, name: `Synthetic ${code}`, category, normal_balance }, 201);
-    row = await item("POST", `finance/accounts/${row.id}/submit`, maker, { version: row.version });
-    return item("POST", `finance/accounts/${row.id}/approve`, checker, { version: row.version });
-  }
   expect(await request("GET", base), 401, "anonymous journals");
   await call("GET", base, clinician, undefined, 403);
   await call("POST", base, clinician, {}, 403);
@@ -32,21 +28,11 @@ export async function exerciseJournal({ call, item, request, expect, sql, maker,
   pending = await item("POST", `finance/periods/${pending.id}/submit`, maker, { version: pending.version });
   const period = await item("POST", `finance/periods/${pending.id}/approve`, checker, { version: pending.version });
   await call("POST", base, maker, create("intent", chargeIntent, period, date(-3)), 422);
-  await call("POST", base, maker, create("intent", chargeIntent, period), 409);
   await call("POST", base, maker, create("invalid", chargeIntent, period), 422);
   await call("POST", base, maker, create("intent", {id: randomUUID()}, period), 404);
   pass("journal creation requires an open period, in-range date and active mapped COA");
 
-  // Separate codes are configured explicitly; no assumptions about official COA.
-  const seen = new Set(), accounts = new Map();
-  for (const [code, category, side] of [
-    [ar.patient_ar_account, "asset", "debit"], [ar.payer_ar_account, "asset", "debit"],
-    [ar.unbilled_revenue_account, "revenue", "credit"], [cash.cash_account, "asset", "debit"],
-    [cash.bank_account, "asset", "debit"], [cash.deposit_liability_account, "liability", "credit"],
-    [cash.discount_account, "expense", "debit"],
-  ]) {
-    if (!seen.has(code.toLowerCase())) { seen.add(code.toLowerCase()); accounts.set(code.toLowerCase(), await activeAccount(code, category, side)); }
-  }
+  const accounts = await ensureMappingAccounts({ call, item, maker, checker }, { ...ar, ...cash });
   const chargeBody = create("intent", chargeIntent, period, date(0), key());
   const attempts = await Promise.all(Array.from({length: 4}, () => request("POST", base, {session: maker, body: chargeBody})));
   if (!attempts.some(r => r.response.status === 201)) console.error("Journal create statuses:", attempts.map(r => ({status:r.response.status,error:r.value?.error?.message})));
@@ -67,7 +53,6 @@ export async function exerciseJournal({ call, item, request, expect, sql, maker,
   assert.equal(journal.source_snapshot.status,"native_pending");
   assert.ok(journal.lines.every(line => line.account_id && line.account_version >= 1));
   await call("POST", base, maker, {...chargeBody, reason: "Synthetic changed replay payload"}, 409);
-  await call("POST", base, maker, create("intent", chargeIntent, period), 409);
   await call("POST", `finance/periods/${period.id}/cancel`, checker, {version:period.version,reason:"Synthetic period cancellation must fail while journal exists"}, 409);
   pass("concurrent journal retries retain one source binding and prevent cancellation of its open period");
 
@@ -210,16 +195,12 @@ export async function exerciseJournal({ call, item, request, expect, sql, maker,
       request("POST",base,{session:maker,body:create("intent",{id:spare},period)}),
       request("POST",`finance/accounts/${changingAccount.id}/retire`,{session:maker,body:{version:changingAccount.version,reason:"Synthetic COA retirement during journal preparation"}}),
     ]);
-    assert.equal(retirement.response.status,200);
-    assert.ok([201,409].includes(createVsRetire.response.status));
-    if (createVsRetire.response.status===201) {
-      const pendingReview=createVsRetire.value.item;
-      await call("POST",`${base}/${pendingReview.id}/submit`,maker,{version:pendingReview.version},409);
-      await item("POST",`${base}/${pendingReview.id}/cancel`,maker,{version:pendingReview.version,reason:"Synthetic cancelled after concurrent account retirement"});
-    }
-    await rejectSQL({},"Runtime cannot reuse the now-retired COA snapshot");
+    assert.equal(retirement.response.status,409);
+    assert.equal(createVsRetire.response.status,201);
+    const pendingReview=createVsRetire.value.item;
+    await item("POST",`${base}/${pendingReview.id}/cancel`,maker,{version:pendingReview.version,reason:"Synthetic cleanup after concurrent retirement rejection"});
     assert.equal((await item("GET",`finance/intents/${spare}`,maker)).status,"native_pending");
-    pass("concurrent account retirement cannot produce an approvable journal from an inactive COA account");
+    pass("an account in use cannot retire during journal preparation");
   }
   return { journal_period_id:period.id, journal_accounting_date:date(0), journal_spare_intent_id:spare,
     journal_draft_id:replacement.id, journal_approved_id:journal.id };

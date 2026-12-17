@@ -13,11 +13,20 @@ import (
 const bankReconciliationWorklistCTE = `WITH statement_items AS (
  SELECT 'statement'::text AS item_type,
    CASE WHEN l.status='cancelled' THEN 'cancelled' WHEN l.status='voided' THEN 'voided'
+     WHEN t.id IS NOT NULL THEN 'transfer_'||t.status
+     WHEN sd.id IS NOT NULL THEN 'supplier_'||sd.status
      WHEN g.id IS NOT NULL THEN 'group_'||g.status WHEN l.binding_kind='none' THEN 'statement_unmatched_'||l.status ELSE 'matched_'||l.status END AS status,
    l.id AS statement_id, COALESCE(l.receipt_binding_id,l.refund_binding_id) AS binding_id,g.id AS group_id,
-   si.id AS settlement_id,
+   COALESCE(si.id,sp.id) AS settlement_id,
    l.reference, l.booked_date, l.direction, l.amount::text AS amount, l.created_at AS recorded_at,
-   CASE WHEN l.status IN ('cancelled','voided') THEN NULL WHEN g.id IS NOT NULL THEN finance.bank_statement_group_valid(g.id) WHEN l.binding_kind='none' THEN NULL
+   CASE WHEN l.status IN ('cancelled','voided') THEN NULL
+     WHEN sd.status='approved' THEN finance.supplier_payment_source_valid(l.facility_id,sp.id,l.account_id)
+     WHEN t.status='confirmed' THEN (SELECT count(*)=jsonb_array_length(t.items)
+       AND bool_and(finance.bank_transfer_source_valid(t.facility_id,ts.id,ca.code)) AND sum(ts.amount)=t.amount
+       FROM revenue.billing_payments tp JOIN finance.settlement_intents ts
+        ON ts.payment_id=tp.id AND ts.facility_id=tp.facility_id AND ts.kind='bank_receipt'
+       WHERE tp.facility_id=t.facility_id AND tp.bank_transfer_id=t.id)
+     WHEN g.id IS NOT NULL THEN finance.bank_statement_group_valid(g.id) WHEN l.binding_kind='none' THEN NULL
      WHEN l.binding_kind='receipt' THEN COALESCE(l.direction='in' AND rb.status='active' AND rb.account_id=l.account_id AND si.amount=l.amount AND finance.bank_receipt_source_valid(l.facility_id,si.id,ca.code),false)
      WHEN l.binding_kind='refund' THEN COALESCE(l.direction='out' AND fb.status='active' AND fb.account_id=l.account_id AND si.amount=l.amount AND finance.bank_refund_source_valid(l.facility_id,si.id,ca.code),false)
      ELSE false END AS source_valid,
@@ -25,6 +34,10 @@ const bankReconciliationWorklistCTE = `WITH statement_items AS (
  FROM finance.bank_statement_lines l
  JOIN finance.cash_bank_accounts cb ON cb.id=l.account_id AND cb.facility_id=l.facility_id
  JOIN finance.accounts ca ON ca.id=cb.coa_account_id AND ca.facility_id=cb.facility_id
+ LEFT JOIN finance.supplier_documents sd ON sd.facility_id=l.facility_id AND sd.statement_id=l.id
+    AND sd.kind='supplier_payment' AND sd.status IN ('submitted','approved')
+ LEFT JOIN finance.settlement_intents sp ON sp.facility_id=sd.facility_id AND sp.source_id=sd.id AND sp.kind='supplier_payment'
+ LEFT JOIN finance.payer_remittances t ON t.statement_id=l.id AND t.facility_id=l.facility_id AND t.status<>'rejected'
  LEFT JOIN finance.bank_statement_groups g ON g.statement_id=l.id AND g.facility_id=l.facility_id AND g.status IN ('draft','submitted','approved')
  LEFT JOIN finance.cash_bank_receipt_bindings rb ON rb.id=l.receipt_binding_id AND rb.facility_id=l.facility_id
  LEFT JOIN finance.cash_bank_refund_bindings fb ON fb.id=l.refund_binding_id AND fb.facility_id=l.facility_id
@@ -61,6 +74,10 @@ const bankReconciliationWorklistCTE = `WITH statement_items AS (
 )`
 
 type bankReconciliationSummary struct {
+	SupplierSubmitted           int64 `json:"supplier_submitted"`
+	SupplierApproved            int64 `json:"supplier_approved"`
+	TransferSubmitted           int64 `json:"transfer_submitted"`
+	TransferConfirmed           int64 `json:"transfer_confirmed"`
 	Total                       int64 `json:"total"`
 	BindingUnmatched            int64 `json:"binding_unmatched"`
 	StatementUnmatchedDraft     int64 `json:"statement_unmatched_draft"`
@@ -105,7 +122,7 @@ func (s *Service) bankReconciliationWorklist(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	status := r.URL.Query().Get("status")
-	valid := map[string]bool{"": true, "binding_unmatched": true, "statement_unmatched_draft": true, "statement_unmatched_submitted": true, "statement_unmatched_approved": true, "matched_draft": true, "matched_submitted": true, "matched_approved": true, "cancelled": true, "voided": true, "source_inconsistent": true, "group_draft": true, "group_submitted": true, "group_approved": true}
+	valid := map[string]bool{"": true, "binding_unmatched": true, "statement_unmatched_draft": true, "statement_unmatched_submitted": true, "statement_unmatched_approved": true, "matched_draft": true, "matched_submitted": true, "matched_approved": true, "cancelled": true, "voided": true, "source_inconsistent": true, "group_draft": true, "group_submitted": true, "group_approved": true, "transfer_submitted": true, "transfer_confirmed": true, "supplier_submitted": true, "supplier_approved": true}
 	if !valid[status] {
 		failure(w, invalid("Filter status rekonsiliasi tidak valid."))
 		return
@@ -130,6 +147,8 @@ count(*) FILTER (WHERE status='statement_unmatched_draft') AS statement_unmatche
 count(*) FILTER (WHERE status='statement_unmatched_approved') AS statement_unmatched_approved, count(*) FILTER (WHERE status='matched_draft') AS matched_draft,
 count(*) FILTER (WHERE status='matched_submitted') AS matched_submitted, count(*) FILTER (WHERE status='matched_approved') AS matched_approved,
 count(*) FILTER (WHERE status='group_draft') AS group_draft, count(*) FILTER (WHERE status='group_submitted') AS group_submitted, count(*) FILTER (WHERE status='group_approved') AS group_approved,
+count(*) FILTER (WHERE status='supplier_submitted') AS supplier_submitted, count(*) FILTER (WHERE status='supplier_approved') AS supplier_approved,
+count(*) FILTER (WHERE status='transfer_submitted') AS transfer_submitted, count(*) FILTER (WHERE status='transfer_confirmed') AS transfer_confirmed,
 count(*) FILTER (WHERE status='cancelled') AS cancelled, count(*) FILTER (WHERE status='voided') AS voided,
 count(*) FILTER (WHERE source_valid=false) AS source_inconsistent FROM worklist`
 		if e := tx.Raw(q, args...).Scan(&summary).Error; e != nil {

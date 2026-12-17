@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -75,6 +76,54 @@ func TestExistingRoleMFAPolicyIsUnchanged(t *testing.T) {
 	for _, role := range []string{"viewer", "clinician"} {
 		if s.requiresMFA(role) {
 			t.Fatalf("existing role %s must retain behavior", role)
+		}
+	}
+}
+
+func TestFinancePostingIsDedicatedAndCanBeNarrowed(t *testing.T) {
+	role := Role{Code: "finance_poster", BaseRole: "finance_poster", System: true, Active: true}
+	want := []string{"finance.read", "finance.post", "finance.reverse"}
+	if !roleValid(role.Code) || !reflect.DeepEqual(rolePermissionList(role), want) {
+		t.Fatal("posting requires a separate system role with a minimal permission set")
+	}
+	for _, grant := range []string{"finance.post", "finance.reverse"} {
+		if assignable(grant) {
+			t.Fatalf("%s must not be assignable to a hospital role", grant)
+		}
+		for _, code := range []string{"admin", "finance_maker", "finance_reviewer", "finance_viewer"} {
+			if (Principal{Role: code}).HasPermission(grant) {
+				t.Fatalf("%s must not have %s", code, grant)
+			}
+		}
+	}
+	account := User{Permissions: json.RawMessage(`["finance.read","finance.post","finance.review"]`)}
+	p := Principal{Role: role.Code, Permissions: effectivePermissions(role, account)}
+	if !p.HasPermission("finance.post") || p.HasPermission("finance.reverse") || p.HasPermission("finance.review") {
+		t.Fatal("poster account permission override must only narrow the role")
+	}
+	s := &Service{cfg: testConfig()}
+	s.cfg.RequireAdminMFA = false
+	if !s.requiresPrincipalMFA(p) {
+		t.Fatal("poster must enroll even when local administrator MFA is optional")
+	}
+}
+
+func TestCustomFinanceMFAFollowsEffectiveAccess(t *testing.T) {
+	for _, base := range []string{"viewer", "clinician", "admin"} {
+		role := Role{Code: "custom_finance", BaseRole: base, Active: true, Permissions: json.RawMessage(`["scope.read","finance.read","finance.write"]`)}
+		account := User{Permissions: json.RawMessage(`["scope.read","finance.read"]`)}
+		p := Principal{Role: base, RoleCode: role.Code, Permissions: effectivePermissions(role, account)}
+		for _, enabled := range []bool{false, true} {
+			s := &Service{cfg: testConfig()}
+			s.cfg.RequireAdminMFA = enabled
+			if !p.HasPermission("finance.read") || p.HasPermission("finance.write") || s.mePayload(p)["mfa_setup_required"] != true {
+				t.Fatalf("incorrect effective Finance access for %s, admin MFA %v", base, enabled)
+			}
+			narrow := p
+			narrow.Permissions = effectivePermissions(role, User{Permissions: json.RawMessage(`["scope.read"]`)})
+			if narrow.HasPermission("finance.read") || s.requiresPrincipalMFA(narrow) != (base == "admin" && enabled) {
+				t.Fatalf("revoked finance access must leave only the base MFA policy for %s", base)
+			}
 		}
 	}
 }

@@ -14,7 +14,7 @@ export async function exerciseInvoiceOfficer({call,item,request,expect,sql,maker
     const confirmed=await call("POST","auth/mfa/confirm",session,{code:totp(setup.secret)});assert.equal(confirmed.recovery_codes.length,8);
     return {session,address,secret:setup.secret,recovery:confirmed.recovery_codes};
   };
-  const officer=await createRole("invoice-officer","billing_invoice_officer",["billing.read","billing.invoice.write","billing.invoice_void.write"]);
+  const officer=await createRole("invoice-officer","billing_invoice_officer",["billing.read","billing.invoice.write","billing.invoice_void.write","billing.procedure.charge"]);
   const primary=invoiceOfficerSources[0],race=invoiceOfficerSources[1],auditSource=invoiceOfficerSources[2],cross=invoiceOfficerSources[3],browserSource=invoiceOfficerSources[4];
   const endpoint = id=>b+`invoice-sources/${id}/context`;
   const work=await call("GET",b+"worklist?limit=100",officer.session);
@@ -63,7 +63,7 @@ export async function exerciseInvoiceOfficer({call,item,request,expect,sql,maker
   const candidates=await Promise.all([competing,other].map(body=>request("POST",b+"invoice-operations",{session:officer.session,body})));
   assert.equal(candidates.filter(x=>x.response.status===201).length,1);assert.equal(candidates.filter(x=>x.response.status===409).length,1);
   assert.equal(String(await sql(`SELECT count(*) FROM revenue.billing_charge_bindings WHERE facility_id='${facility}'::uuid AND charge_id='${race.charge_id}'::uuid AND active;`)).trim(),"1");
-  const crossRole=await createRole("invoice-crossover","billing_invoice_officer",["billing.read","billing.invoice.write","billing.invoice_void.write"]);
+  const crossRole=await createRole("invoice-crossover","billing_invoice_officer",["billing.read","billing.invoice.write","billing.invoice_void.write","billing.procedure.charge"]);
   const crossInput={...base,charge_ids:[cross.charge_id],idempotency_key:randomUUID()};
   const crossDraft=await item("POST",b+"invoice-operations",crossRole.session,crossInput,201);
   const crossIssue=financial({version:crossDraft.version});await call("POST",b+`invoice-operations/${crossDraft.id}/issue`,crossRole.session,crossIssue,201);
@@ -89,7 +89,7 @@ export async function runInvoiceOfficerUI({call,expect,maker,facility,unitID,ema
     const confirmed=await call("POST","auth/mfa/confirm",session,{code:totp(setup.secret)});assert.equal(confirmed.recovery_codes.length,8);
     return {session,address,secret:setup.secret};
   };
-  const uiOfficer=await createRole("invoice-officer-ui","billing_invoice_officer",["billing.read","billing.invoice.write","billing.invoice_void.write"]);
+  const uiOfficer=await createRole("invoice-officer-ui","billing_invoice_officer",["billing.read","billing.invoice.write","billing.invoice_void.write","billing.procedure.charge"]);
   const uiCashier=await createRole("invoice-cashier-ui","billing_cashier",["billing.read","billing.cashier.write"]);
   const fixture=path.join(root,"work/t11-invoice-officer-ui-fixture.json"),marker=path.join(root,"work/t11-invoice-officer-ui-done");
   try {

@@ -3342,6 +3342,66 @@
           }
         }
       }
+    },
+    "/api/v1/frontdesk/adt/allocations/{id}/tariffs": {
+      "get": {
+        "operationId": "adtRoomTariffs",
+        "summary": "Tarif yang sesuai segmen tertutup dan cara bayar episode untuk petugas adt.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Maksimal 100 pilihan tarif sesuai awal okupansi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "code",
+                          "name"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Cara bayar belum lengkap atau segmen tidak dapat ditagihkan"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3982,14 +4042,16 @@
               "string",
               "null"
             ],
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Opsional untuk kompatibilitas. Jika dikirim harus cocok dengan penetapan pada episode."
           },
           "guarantor_id": {
             "type": [
               "string",
               "null"
             ],
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Opsional untuk kompatibilitas. Jika dikirim harus cocok dengan penetapan pada episode."
           }
         },
         "required": [

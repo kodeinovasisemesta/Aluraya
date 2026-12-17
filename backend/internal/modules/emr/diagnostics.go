@@ -42,7 +42,7 @@ func (s *Service) LookupDiagnosticOrder(ctx context.Context, tx *gorm.DB, facili
 	if err != nil {
 		return result, err
 	}
-	return emrapi.DiagnosticOrder{ID: order.ID, EncounterID: order.EncounterID, OriginalPatientID: order.OriginalPatientID, CanonicalPatientID: patient.Canonical.ID, Kind: order.Kind, Code: order.Code, Quantity: order.Quantity, Priority: order.Priority, Instructions: order.Instructions, RequestedAt: order.RequestedAt, Status: order.Status, Version: order.Version, EncounterVersion: enc.Version, AdministrativeStatus: enc.AdministrativeStatus, PatientVersion: patient.Resolution.Version, PatientSnapshot: raw, SourceSnapshot: order.SourceSnapshot, Task: emrapi.DiagnosticTask{ID: task.ID, Status: task.Status, Version: task.Version}}, nil
+	return emrapi.DiagnosticOrder{BaseTariffEligible: enc.BaseTariffEligible, ID: order.ID, EncounterID: order.EncounterID, OriginalPatientID: order.OriginalPatientID, CanonicalPatientID: patient.Canonical.ID, Kind: order.Kind, Code: order.Code, Quantity: order.Quantity, Priority: order.Priority, Instructions: order.Instructions, RequestedAt: order.RequestedAt, Status: order.Status, Version: order.Version, EncounterVersion: enc.Version, AdministrativeStatus: enc.AdministrativeStatus, PatientVersion: patient.Resolution.Version, PatientSnapshot: raw, SourceSnapshot: order.SourceSnapshot, Task: emrapi.DiagnosticTask{ID: task.ID, Status: task.Status, Version: task.Version}}, nil
 }
 func (s *Service) ListDiagnosticOrders(ctx context.Context, tx *gorm.DB, facility, kind string, limit, offset int) ([]emrapi.DiagnosticOrder, error) {
 	items := []emrapi.DiagnosticOrder{}

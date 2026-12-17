@@ -93,7 +93,8 @@ func TestDispensingIntegration(t *testing.T) {
 	password := "Synthetic Dispensing Test Password"
 	passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
 	must(err)
-	for _, v := range []struct{ id, role string }{{actor, "admin"}, {reviewer, "admin"}, {doctor, "clinician"}, {viewer, "viewer"}} {
+	pharmacistID := id()
+	for _, v := range []struct{ id, role string }{{pharmacistID, "apoteker"}, {actor, "admin"}, {reviewer, "admin"}, {doctor, "clinician"}, {viewer, "viewer"}} {
 		must(db.Exec(`INSERT INTO iam.users(id,email,name,password_hash,role,facility_id,unit_id) VALUES(?,?,?, ?,?,?,?)`, v.id, v.id+"@example.test", "Synthetic Dispensing Actor", string(passwordHash), v.role, facility, unit).Error)
 	}
 	must(db.Exec(`INSERT INTO master.organization_nodes(id,facility_id,kind,code,name,created_by) VALUES(?,?,'facility','SYN_PH_FAC','Synthetic Pharmacy Facility',?)`, facility, facility, actor).Error)
@@ -508,6 +509,11 @@ func TestDispensingIntegration(t *testing.T) {
 		}
 		cid := accepted["id"].(string)
 		object(call("GET", "cases/"+cid, nil, d), 200)
+		technical := login(pharmacistID)
+		for _, suffix := range []string{"", "/context"} {
+			object(call("GET", "cases/"+cid+suffix, nil, technical), 200)
+			object(call("GET", "cases/"+cid+suffix, nil, v), 403)
+		}
 		foreignActor := id()
 		must(db.Exec(`INSERT INTO iam.users(id,email,name,password_hash,role,facility_id,unit_id) VALUES(?,?,?,?,'admin',?,?)`, foreignActor, foreignActor+"@example.test", "Synthetic Foreign Pharmacist", string(passwordHash), foreign, id()).Error)
 		foreignSession := login(foreignActor)
@@ -725,6 +731,21 @@ func TestDispensingIntegration(t *testing.T) {
 		current = caseDetail(cid)["item"].(map[string]any)
 		if current["status"] != "completed" || current["committed_quantity"] != "2.0000" {
 			t.Fatal("full remainder did not complete prescription")
+		}
+		visitRefs, err := VisitChargeRefs(ctx, db, facility, encounter.ID)
+		must(err)
+		lines := map[string]int{}
+		for _, ref := range visitRefs {
+			if ref.SourceDomain == "pharmacy.dispensing" && ref.ChargeID == ref.SourceKey {
+				lines[ref.SourceKey]++
+			}
+		}
+		for _, prepID := range []string{firstPID, pid} {
+			for _, line := range prepLines(cid, prepID) {
+				if lines[line["id"].(string)] != 1 {
+					t.Fatal("journey must count each committed line exactly once across partial fills and retries")
+				}
+			}
 		}
 		must(db.Where("order_id=?", c["order_id"]).Take(&task).Error)
 		if task.Status != "completed" || task.Version != 4 {

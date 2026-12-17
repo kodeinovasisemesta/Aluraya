@@ -92,8 +92,8 @@ paths:
         '409': {description: Versi atau status telah berubah}
   /api/v1/finance/cash-bank-accounts/{id}/activity:
     get:
-      summary: Kaitan penerimaan dan refund aktif dalam satu snapshot
-      description: Daftar parsial untuk penelusuran, tanpa total, saldo, posting atau klaim kelengkapan. Cutoff tersedia pada kas dan bank; cutoff_relation null bila belum disetujui. Waktu kejadian digital berasal dari provider, bukan bukti dana masuk rekening koran. Sumber tidak cocok menghasilkan 409.
+      summary: Kaitan penerimaan, refund dan pembayaran pemasok aktif dalam satu snapshot
+      description: Daftar parsial untuk penelusuran, tanpa total, saldo, posting atau klaim kelengkapan. Cutoff tersedia pada kas dan bank; cutoff_relation null bila belum disetujui. Waktu kejadian digital berasal dari provider, bukan bukti dana masuk rekening koran. Sumber tidak cocok menghasilkan 409. Pada pembayaran pemasok, binding_id dan source_id merujuk dokumen pembayaran, bound_at berisi waktu persetujuan, sedangkan payment_id dan invoice_id Billing kosong.
       parameters:
         - $ref: '#/components/parameters/Account'
         - $ref: '#/components/parameters/Limit'
@@ -115,9 +115,9 @@ paths:
                       required: [binding_id, kind, settlement_id, payment_id, source_id, invoice_id, amount, occurred_at, bound_at]
                       properties:
                         binding_id: {type: string, format: uuid}
-                        kind: {type: string, enum: [cash_receipt, digital_receipt, deposit_receipt, refund, deposit_refund]}
+                        kind: {type: string, enum: [cash_receipt, digital_receipt, bank_receipt, deposit_receipt, refund, deposit_refund, supplier_payment]}
                         settlement_id: {type: string, format: uuid}
-                        payment_id: {type: string, format: uuid}
+                        payment_id: {type: string, format: uuid, nullable: true}
                         source_id: {type: string, format: uuid}
                         invoice_id: {type: string, format: uuid, nullable: true}
                         payment_kind: {type: string, nullable: true, enum: [invoice, deposit]}

@@ -18,7 +18,7 @@ const isID = (value: unknown): value is string => typeof value === "string" && u
 const count = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const day = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 const timestamp = (value: unknown): value is string => typeof value === "string" && Number.isFinite(Date.parse(value));
-const statuses: Record<string, string> = { draft: "Draft", submitted: "Menunggu review", open: "Terbuka", cancelled: "Penetapan dibatalkan" };
+const statuses: Record<string, string> = { draft: "Draft", submitted: "Menunggu review", open: "Terbuka", closed: "Tertutup", cancelled: "Penetapan dibatalkan" };
 const accountStatuses: Record<string, string> = { draft: "Draft", submitted: "Menunggu review", active: "Aktif", retired: "Dinonaktifkan" };
 const units = (value: unknown): bigint | null => {
   if (typeof value !== "string" || value.length > 200 || !/^\d+(?:\.\d{1,4})?$/.test(value)) return null;

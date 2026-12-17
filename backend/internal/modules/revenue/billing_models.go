@@ -133,6 +133,7 @@ type BillingPayment struct {
 	Method             string          `json:"method"`
 	Amount             amount.Decimal  `json:"amount"`
 	Currency           string          `json:"currency"`
+	BankTransferID     *string         `json:"bank_transfer_id,omitempty"`
 	ShiftID            *string         `json:"shift_id"`
 	Status             string          `json:"status"`
 	Version            int64           `json:"version"`

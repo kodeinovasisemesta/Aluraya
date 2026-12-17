@@ -1,0 +1,148 @@
+openapi: 3.0.3
+info:
+  title: Aluraya — Transfer langsung penjamin
+  version: 1.0.0
+  description: >-
+    Rekening bank aktif di fasilitas sesi. Semua operasi memerlukan finance.read.
+    POST memerlukan MFA dan CSRF. Kunci UUID yang sama untuk pelaku, fasilitas,
+    tindakan dan data yang sama mengembalikan status terkini tanpa mengulang pembayaran.
+    Pratinjau tersedia di t19-bank-statement-lines.yaml.
+paths:
+  /api/v1/finance/cash-bank-accounts/{id}/payer-remittances:
+    parameters:
+      - {$ref: '#/components/parameters/Account'}
+    get:
+      summary: Riwayat pengajuan dan keputusan, terbaru dahulu
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+      responses:
+        '200':
+          description: Daftar transfer rekening
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, has_more]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Transfer'}}
+                  has_more: {type: boolean}
+        '403': {description: Akses ditolak}
+        '404': {description: Rekening tidak ditemukan pada fasilitas}
+        '409': {description: Rekening tidak aktif atau sumber tidak konsisten}
+        '422': {description: Halaman tidak valid}
+    post:
+      summary: Ajukan pembagian mutasi masuk dengan finance.write
+      description: >-
+        Memerlukan mutasi approved tanpa kaitan atau grup aktif. Total harus sama persis
+        dengan nilai mutasi. Pengajuan mengunci penggunaan mutasi dan belum mengurangi piutang.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_key, statement_id, version, guarantor_code, received_at, evidence_ref, items]
+              properties:
+                request_key: {type: string, format: uuid}
+                statement_id: {type: string, format: uuid}
+                version: {type: integer, format: int64, minimum: 1, description: Versi mutasi}
+                guarantor_code: {type: string, maxLength: 64}
+                received_at: {type: string, format: date-time, description: Waktu penerimaan aktual pada tanggal mutasi dalam WIB}
+                evidence_ref: {type: string, minLength: 10, maxLength: 200}
+                items:
+                  type: array
+                  minItems: 2
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [invoice_number, amount]
+                    properties:
+                      invoice_number: {type: string, maxLength: 64}
+                      amount: {type: string, description: Alokasi rupiah bulat positif}
+      responses:
+        '201': {$ref: '#/components/responses/Result'}
+        '200': {$ref: '#/components/responses/Result'}
+        '403': {description: Izin atau MFA belum terpenuhi}
+        '404': {description: Rekening atau mutasi tidak ditemukan}
+        '409': {description: Mutasi terpakai, alokasi tidak sesuai atau kunci dipakai ulang untuk permintaan berbeda}
+        '422': {description: Periksa format dan tanggal bukti}
+  /api/v1/finance/cash-bank-accounts/{id}/payer-remittances/{batch_id}/{action}:
+    parameters:
+      - {$ref: '#/components/parameters/Account'}
+      - {name: batch_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: action, in: path, required: true, schema: {type: string, enum: [approve, reject]}}
+    post:
+      summary: Setujui atau tolak seluruh transfer dengan finance.review
+      description: >-
+        Pemeriksa berbeda dari pengaju. Persetujuan memeriksa ulang piutang dan klaim,
+        mencatat pembayaran, alokasi, kuitansi dan sumber jurnal per invoice dalam satu transaksi.
+        Penolakan melepas mutasi. Status klaim dan pembukuan akhir diproses terpisah.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_key, version, review_ref]
+              properties:
+                request_key: {type: string, format: uuid}
+                version: {type: integer, format: int64, minimum: 1, description: Versi pengajuan}
+                review_ref: {type: string, minLength: 10, maxLength: 200}
+      responses:
+        '200': {$ref: '#/components/responses/Result'}
+        '403': {description: Izin atau independensi pemeriksa belum terpenuhi}
+        '404': {description: Pengajuan tidak ditemukan pada rekening dan fasilitas}
+        '409': {description: Versi berubah, kunci bertentangan atau alokasi tidak lagi memenuhi syarat}
+        '422': {description: Periksa isi permintaan}
+components:
+  parameters:
+    Account: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Result:
+      description: Pengajuan beserta status terbarunya
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item, replayed]
+            properties:
+              item: {$ref: '#/components/schemas/Transfer'}
+              replayed: {type: boolean}
+  schemas:
+    Transfer:
+      type: object
+      required: [id, statement_id, statement_reference, booked_date, received_at, guarantor_code, evidence_ref, amount, created_by, created_at, status, version, items]
+      properties:
+        id: {type: string, format: uuid}
+        statement_id: {type: string, format: uuid}
+        statement_reference: {type: string}
+        booked_date: {type: string, format: date}
+        received_at: {type: string, format: date-time}
+        guarantor_code: {type: string}
+        evidence_ref: {type: string}
+        amount: {type: string}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        status: {type: string, enum: [submitted, confirmed, rejected]}
+        version: {type: integer, format: int64}
+        reviewed_by: {type: string, format: uuid}
+        reviewed_at: {type: string, format: date-time}
+        review_ref: {type: string}
+        items:
+          type: array
+          minItems: 2
+          maxItems: 50
+          items:
+            type: object
+            required: [invoice_number, amount]
+            properties:
+              invoice_number: {type: string}
+              amount: {type: string}
+              receipt_number: {type: string, description: Setelah konfirmasi}
+              settlement_id: {type: string, format: uuid, description: Sumber jurnal setelah konfirmasi}
+              receipt_id: {type: string, format: uuid, description: Hanya dengan billing.read setelah konfirmasi}
+              invoice_id: {type: string, format: uuid, description: Hanya dengan billing.read setelah konfirmasi}

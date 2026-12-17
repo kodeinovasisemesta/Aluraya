@@ -50,7 +50,7 @@ func TestNativeReversalIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = raw.Close() })
-	svc := New(db)
+	svc := fixtureService(db)
 	id := func() string {
 		x, e := audit.NewID()
 		if e != nil {
@@ -373,7 +373,9 @@ func TestNativeReversalIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("retired account prevents reversal; replay remains stable", func(t *testing.T) {
+	// The staged upgrade deliberately runs this legacy scenario at schema 68,
+	// before retirement of actively mapped accounts was disallowed in 89.
+	t.Run("legacy retired account prevents reversal; replay remains stable", func(t *testing.T) {
 		var entry nativePostingEntry
 		if e := db.Where("id=?", entries["retire"].EntryID).Take(&entry).Error; e != nil {
 			t.Fatal(e)

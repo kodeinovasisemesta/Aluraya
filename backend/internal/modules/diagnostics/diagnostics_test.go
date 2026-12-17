@@ -122,6 +122,9 @@ func TestDiagnosticsIntegration(t *testing.T) {
 		if e := audit.Record(ctx, tx, audit.Event{ActorID: &a, FacilityID: &f, Action: kind, ObjectType: "synthetic_diagnostic_bridge", ObjectID: obj, Outcome: "success"}); e != nil {
 			return nil, e
 		}
+		if kind == "synthetic.diagnostics.charged" {
+			return json.Marshal(map[string]any{"charge_id": obj, "status": "recorded"})
+		}
 		return json.Marshal(map[string]any{"id": obj, "status": "recorded"})
 	}
 	ports := Ports{LookupOrder: lookupOrder, MPIResolver: mpiSvc, MPIReferences: mpiSvc, MPIIdentitySnapshots: mpiSvc, Tasks: emrSvc, Critical: emrSvc,
@@ -463,6 +466,17 @@ func TestDiagnosticsIntegration(t *testing.T) {
 		must(db.Table("diagnostics.results").Where("case_id=? AND status='released'", cid).Count(&versions).Error)
 		if versions != 2 {
 			t.Fatal("amendment lost released original")
+		}
+		visitRefs, err := VisitChargeRefs(context.Background(), db, facility, encounter.ID)
+		must(err)
+		matches := 0
+		for _, ref := range visitRefs {
+			if ref.SourceKey == cid && ref.SourceDomain == "diagnostics.lab" && ref.ChargeID == cid {
+				matches++
+			}
+		}
+		if matches != 1 {
+			t.Fatal("journey must count one charge per diagnostic case across result revisions")
 		}
 		var criticalVersions int64
 		must(db.Table("emr.critical_results").Where("order_id=?", c["order_id"]).Count(&criticalVersions).Error)

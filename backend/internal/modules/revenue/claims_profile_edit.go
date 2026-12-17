@@ -19,21 +19,12 @@ func (s *ClaimsService) editProfile(ctx context.Context, tx *gorm.DB, p identity
 	if v.Status != "draft" {
 		return nil, clConflict("Hanya draft profil dapat diedit; revisi versi aktif dahulu.")
 	}
-	if strings.ToUpper(strings.TrimSpace(in.Code)) != v.Code || in.PayerKind != v.PayerKind {
+	in.Code = strings.ToUpper(strings.TrimSpace(in.Code))
+	if in.Code != v.Code || in.PayerKind != v.PayerKind {
 		return nil, clInvalid("Kode dan jenis penjamin lineage tidak dapat diganti.")
 	}
-	if !clText(in.Name, 2, 200) || !clText(in.SchemaVersion, 1, 100) || !clText(in.GrouperVersion, 1, 100) || (in.VClaimAdapter != "disabled" && in.VClaimAdapter != "manual_reference") || (in.EKlaimAdapter != "disabled" && in.EKlaimAdapter != "manual_handoff") || in.ManualTransport != "manual_handoff" || !clText(in.Instructions, 10, 4000) || len(in.RequiredDocuments) < 2 || len(in.RequiredDocuments) > 5 {
-		return nil, clInvalid("Profil/versi/checklist dan mode manual wajib valid.")
-	}
-	seen := map[string]bool{}
-	for _, kind := range in.RequiredDocuments {
-		if !clDocumentKind(kind) || seen[kind] {
-			return nil, clInvalid("Checklist dokumen tidak sah/duplikat.")
-		}
-		seen[kind] = true
-	}
-	if !seen["clinical_summary"] || !seen["service_detail"] {
-		return nil, clInvalid("Clinical_summary dan service_detail wajib pada checklist.")
+	if err := in.validate(); err != nil {
+		return nil, err
 	}
 	v.Name = in.Name
 	v.SchemaVersion = in.SchemaVersion

@@ -50,7 +50,7 @@ func TestReversalProposalExecutionIntegration(t *testing.T) {
 	}
 	raw, _ := db.DB()
 	t.Cleanup(func() { _ = raw.Close() })
-	svc := New(db)
+	svc := fixtureService(db)
 	id := func() string {
 		x, e := audit.NewID()
 		if e != nil {
@@ -336,7 +336,7 @@ func TestReversalProposalExecutionRetiredAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := identityapi.Principal{ID: f.Actor, FacilityID: f.Facility, Role: "admin", MFAEnabled: true, MFAAuthenticated: true}
-	_, err = New(db).executeReversalProposal(identityapi.SyntheticPrincipalContext(context.Background(), p), reversalProposalExecutionInput{ProposalID: f.Pending.ID, ExpectedVersion: f.Pending.Version, RequestKey: key, RequestID: "synthetic-retired-account"})
+	_, err = fixtureService(db).executeReversalProposal(identityapi.SyntheticPrincipalContext(context.Background(), p), reversalProposalExecutionInput{ProposalID: f.Pending.ID, ExpectedVersion: f.Pending.Version, RequestKey: key, RequestID: "synthetic-retired-account"})
 	var issue *problem
 	if !errors.As(err, &issue) || issue.Status != 409 {
 		t.Fatalf("retired account must fail closed: %v", err)
@@ -393,7 +393,7 @@ func TestReversalProposalExecutionAccountRace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := New(db)
+	svc := fixtureService(db)
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	var executionErr error

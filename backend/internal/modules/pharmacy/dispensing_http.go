@@ -23,7 +23,7 @@ func (s *DispensingService) RegisterRoutes(mux *http.ServeMux, access identityap
 		mux.Handle("GET "+prefix+kind, access.Require("pharmacy.dispensing.read")(s.listHTTP(kind)))
 	}
 	for _, suffix := range []string{"", "/context"} {
-		mux.Handle("GET "+prefix+"cases/{id}"+suffix, access.Require("emr.order")(s.caseHTTP(suffix)))
+		mux.Handle("GET "+prefix+"cases/{id}"+suffix, access.Require("scope.read")(s.caseHTTP(suffix)))
 	}
 	mux.Handle("GET "+prefix+"cases/{id}/stock", access.Require("pharmacy.dispensing.read")(s.caseHTTP("/stock")))
 	mux.Handle("GET "+prefix+"clarifications", access.Require("emr.order")(s.listHTTP("clarifications")))
@@ -459,6 +459,14 @@ func (s *DispensingService) caseHTTP(suffix string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := dPrincipal(w, r)
 		if !ok {
+			return
+		}
+		// Pharmacy staff (including the apoteker role) need dispensing access,
+		// not prescribing privileges. authorizeCase also checks the active
+		// prescriber relationship for every non-administrative principal.
+		if p.Role == "admin" && !p.HasPermission("pharmacy.dispensing.read") ||
+			p.Role != "admin" && !p.HasPermission("emr.order") {
+			dFailure(w, dForbidden("Akses pelayanan resep belum diberikan untuk akun ini."))
 			return
 		}
 		var value any

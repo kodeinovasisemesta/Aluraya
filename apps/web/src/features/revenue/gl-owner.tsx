@@ -67,14 +67,14 @@ export function GLOwner({ onDirty, onBusy }: { onDirty: (dirty: boolean) => void
     try {
       await apiRequest<{ item: Owner }>(path, { method, body: JSON.stringify(payload) }, session.csrf_token);
       setDirty(false); setMode(null); setRevision(value => value + 1); history.setOffset(0); history.reload();
-      setMessage(mode.kind === "create" ? "Draft keputusan tersimpan." : mode.kind === "edit" ? "Draft keputusan diperbarui." : mode.kind === "submit" ? "Keputusan diajukan untuk review independen." : mode.kind === "approve" ? "Keputusan dicatat sebagai disetujui; posting dan integrasi tetap belum aktif." : mode.kind === "return" ? "Keputusan dikembalikan untuk perbaikan." : "Persetujuan dicabut dan keputusan dibuka kembali sebagai draft.");
+      setMessage(mode.kind === "create" ? "Draft keputusan tersimpan." : mode.kind === "edit" ? "Draft keputusan diperbarui." : mode.kind === "submit" ? "Keputusan diajukan untuk review independen." : mode.kind === "approve" ? "Keputusan disetujui. Pembukuan setiap jurnal memerlukan tindakan terpisah." : mode.kind === "return" ? "Keputusan dikembalikan untuk perbaikan." : "Persetujuan dicabut dan keputusan dibuka kembali sebagai draft.");
     } catch (problem) {
       setError(errorMessage(problem) + " Periksa versi dan hasil tersimpan sebelum mencoba lagi.");
     } finally { inFlight.current = false; setBusy(false); }
   }
   return <>
     <Panel title="Pemilik buku besar">
-      <Notice>Keputusan ini hanya mencatat pilihan pemilik buku besar untuk fasilitas. Persetujuan tidak mengaktifkan posting, buku besar, atau koneksi ERP.</Notice>
+      <Notice>Pilih Aluraya untuk membukukan jurnal di buku besar native. Pengiriman ke ERP belum tersedia.</Notice>
       {detail.error && <Notice error>{detail.error}</Notice>}
       {detail.loading ? <Text role="status" fontSize="sm" mt="4">Memuat keputusan…</Text> : detail.data && !owner ? <><Text mt="4" fontWeight="600">Belum ditetapkan</Text><Text fontSize="sm" color="fg.muted">Belum ada keputusan pemilik buku besar untuk fasilitas ini.</Text></> : null}
       {detail.data && (guard ? <Box mt="4" p="4" borderWidth="1px" borderRadius="lg" aria-live="polite"><Text fontWeight="600" fontSize="sm">{guard.locked ? "Pemilik terikat" : "Belum ada ikatan pencatatan"}</Text><Text fontSize="sm" mt="1">{guard.locked ? `${guard.binding_count} catatan ikatan pencatatan. Keputusan tidak dapat dibuka kembali selama ikatan tersebut ada.` : "Belum ada ikatan pencatatan untuk fasilitas ini."}</Text><Text fontSize="xs" color="fg.muted" mt="2">Diperiksa {timeLabel(guard.checked_at)}. Kondisi dapat berubah; sistem memeriksa ulang saat tindakan dilakukan. Catatan ikatan perlu dicocokkan dengan transaksi sebenarnya dan bukan bukti posting atau pengiriman ERP.</Text></Box> : <Notice error>Status pengikat tidak tersedia. Muat ulang sebelum membuka kembali keputusan.</Notice>)}

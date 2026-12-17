@@ -10,10 +10,10 @@ Antrean ini membantu petugas Finance menelusuri permintaan pencatatan dari biaya
 
 ## Rekonsiliasi sumber dan jurnal
 
-Buka **Penjamin & tarif → Mapping & akuntansi → Rekonsiliasi jurnal**. Ringkasan menunjukkan jumlah seluruh sumber `native_pending` fasilitas menurut status jurnal aktif: belum ada, draft, menunggu review, disetujui untuk penelaahan, atau penarikan menunggu review. Jurnal yang dibatalkan atau ditarik tidak lagi mengikat sumber.
+Buka **Penjamin & tarif → Mapping & akuntansi → Rekonsiliasi jurnal**. Ringkasan menunjukkan jumlah seluruh sumber `native_pending` fasilitas menurut status jurnal aktif: belum ada, draft, menunggu review, menunggu pembukuan, menunggu review penarikan, dibukukan, atau dibalik. Jurnal yang dibatalkan atau ditarik tidak lagi mengikat sumber.
 
 Gunakan filter jenis sumber dan status untuk mempersempit daftar, lalu buka sumber atau jurnal yang perlu ditindaklanjuti. Jumlah ringkasan tetap mencakup seluruh sumber fasilitas, tidak berubah mengikuti filter atau halaman. Periksa waktu pembacaan dan perbarui sebelum bekerja; hasil dapat berubah, dan urutan halaman dapat bergeser saat sumber baru ditambahkan. Status jurnal di rincian sumber diperiksa ulang sebelum menyiapkan draft.
 
 Ringkasan ini adalah alat bantu progres, bukan saldo buku besar, laporan keuangan atau bukti kelayakan akuntansi.
 
-**Menunggu buku besar** (`native_pending`) berarti intent tersimpan. Status tersebut belum membuktikan jurnal, buku besar atau ERP telah diposting. Tidak ada tombol posting dalam tahap ini. COA resmi, periode, pemilik buku besar, review, pembalikan dan laporan keuangan mengikuti T19 serta keputusan Finance rumah sakit.
+Status sumber `native_pending` tetap tersimpan setelah pembukuan. Gunakan status jurnal dan ID entri untuk memastikan hasilnya. Lihat [panduan buku besar](PANDUAN-BUKU-BESAR-NATIVE.md).

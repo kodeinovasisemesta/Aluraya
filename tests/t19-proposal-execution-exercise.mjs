@@ -1,3 +1,4 @@
+import { removeLegacyIdentity } from "./t19-legacy-identity-fixture.mjs";
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
@@ -14,8 +15,9 @@ export async function exerciseProposalExecution({call,item,request,expect,sql,ma
   assert.equal((await sql('SELECT max(version) FROM platform.schema_migrations;')).trim(),'72');
   const snapshot=()=>sql(`SELECT jsonb_build_object('p',(SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM finance.reversal_proposals t),'e',(SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM finance.native_ledger_entries t),'b',(SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM finance.gl_owner_bindings t),'r',(SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM finance.native_ledger_reversals t),'q',(SELECT jsonb_agg(to_jsonb(t) ORDER BY request_key) FROM finance.native_reversal_requests t))::text;`);
   const before=await snapshot();
+  await removeLegacyIdentity(sql);
   await command('go',['run','./cmd/migrate'],{commandEnv:{...env,DATABASE_URL:dbURL(process.env.MIGRATOR_DATABASE_URL)},cwd:path.join(root,'backend')});
-  assert.equal((await sql('SELECT max(version) FROM platform.schema_migrations;')).trim(),'73');
+  assert.equal((await sql('SELECT count(*) FROM platform.schema_migrations WHERE version=73;')).trim(),'1');
   assert.equal(await snapshot(),before,'migration 72→73 preserves populated proposals, entries, bindings and reversals');
   assert.equal((await sql('SELECT count(*) FROM finance.reversal_proposal_executions;')).trim(),'0');
   pass('migration 72 to 73 preserves populated proposal and ledger');

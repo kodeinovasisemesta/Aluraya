@@ -4,7 +4,7 @@ info:
   version: 0.1.0
   description: >-
     Facility-scoped draft journal preparation from immutable native_pending Finance intents.
-    Approved is review status only; no GL posting, account balance or book closing is performed.
+    Approval is separate from the explicit posting command in t19-native-ledger.yaml.
 servers:
   - url: http://localhost:8080
 security:
@@ -22,7 +22,7 @@ paths:
         evidence of GL posting. Audit failure prevents a response.
       parameters:
         - { in: query, name: kind, schema: { type: string, enum: [all, intent, settlement], default: all } }
-        - { in: query, name: status, schema: { type: string, enum: [all, none, draft, submitted, approved, withdraw_pending], default: all } }
+        - { in: query, name: status, schema: { type: string, enum: [all, none, draft, submitted, approved, withdraw_pending, posted, reversed], default: all } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
       responses:
@@ -41,13 +41,15 @@ paths:
                       checked_at: { type: string, format: date-time }
                       counts:
                         type: object
-                        required: [none, draft, submitted, approved, withdraw_pending]
+                        required: [none, draft, submitted, approved, withdraw_pending, posted, reversed]
                         properties:
                           none: { type: integer, minimum: 0 }
                           draft: { type: integer, minimum: 0 }
                           submitted: { type: integer, minimum: 0 }
                           approved: { type: integer, minimum: 0 }
                           withdraw_pending: { type: integer, minimum: 0 }
+                          posted: { type: integer, minimum: 0 }
+                          reversed: { type: integer, minimum: 0 }
                       items:
                         type: array
                         items:
@@ -64,7 +66,7 @@ paths:
                                   required: [id, status, version, accounting_date, period_id]
                                   properties:
                                     id: { type: string, format: uuid }
-                                    status: { type: string, enum: [draft, submitted, approved, withdraw_pending] }
+                                    status: { type: string, enum: [draft, submitted, approved, withdraw_pending, posted, reversed] }
                                     version: { type: integer, minimum: 1 }
                                     accounting_date: { $ref: '#/components/schemas/Date' }
                                     period_id: { type: string, format: uuid }
@@ -106,7 +108,7 @@ paths:
                             required: [id, status, version, accounting_date, period_id]
                             properties:
                               id: { type: string, format: uuid }
-                              status: { type: string, enum: [draft, submitted, approved, withdraw_pending] }
+                              status: { type: string, enum: [draft, submitted, approved, withdraw_pending, posted, reversed] }
                               version: { type: integer, minimum: 1 }
                               accounting_date: { $ref: '#/components/schemas/Date' }
                               period_id: { type: string, format: uuid }
@@ -321,6 +323,8 @@ components:
       properties:
         id: { type: string, format: uuid }
         facility_id: { type: string, format: uuid }
+        ledger_entry_id: { type: string, format: uuid, readOnly: true }
+        reversal_id: { type: string, format: uuid, readOnly: true }
         source_kind: { $ref: '#/components/schemas/SourceKind' }
         source_id: { type: string, format: uuid }
         period_id: { type: string, format: uuid }

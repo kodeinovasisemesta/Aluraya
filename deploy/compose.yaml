@@ -70,6 +70,7 @@ services:
       IDENTITY_ENCRYPTION_KEY: ${IDENTITY_ENCRYPTION_KEY:?Run make env to generate the local identity encryption key}
       TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100}
       REQUIRE_ADMIN_MFA: ${REQUIRE_ADMIN_MFA:-true}
+      LOCAL_DEMO_PASSWORD_ONLY: ${LOCAL_DEMO_PASSWORD_ONLY:-false}
       SESSION_TTL: ${SESSION_TTL:-8h}
       FILE_STORAGE_DIR: /app/data/files
       FILE_MAX_BYTES: ${FILE_MAX_BYTES:-10485760}

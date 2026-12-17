@@ -5,6 +5,7 @@ export type User = {
 };
 export type Session = {
   user: User; csrf_token: string; mfa_setup_required: boolean; permissions: string[];
+  local_demo_password_only?: boolean;
 };
 export type AuditEvent = {
   id: string; action: string; actor_id?: string; actor_ref?: string;

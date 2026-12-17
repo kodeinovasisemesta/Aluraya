@@ -2,6 +2,24 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { permittedPath, sessionCookieOnly, boundedBody } from "../src/lib/api/proxy-policy.ts";
 
+test("inventory valuation allows only the worklist and scoped decisions or history", () => {
+  const path = ["finance", "inventory-valuations"], id = "82fd8ab1-75be-454f-b49f-0249eb6517fb";
+  assert.equal(permittedPath(path), true);
+  for (const action of ["submit", "approve", "return", "history"]) assert.equal(permittedPath([...path, id, action]), true);
+  for (const suffix of [[id], ["history"], ["invalid", "submit"], [id, "post"], [id, "approve", "extra"], ["..", "history"]]) {
+    assert.equal(permittedPath([...path, ...suffix]), false);
+  }
+});
+
+test("floor-stock proxy permits only the worklist and scoped classification decisions", () => {
+  const path = ["finance", "floor-stock"], id = "82fd8ab1-75be-454f-b49f-0249eb6517fb";
+  assert.equal(permittedPath(path), true);
+  for (const action of ["submit", "approve", "return"]) assert.equal(permittedPath([...path, id, action]), true);
+  for (const suffix of [[id], ["invalid", "submit"], [id, "bill"], [id, "approve", "extra"]]) {
+    assert.equal(permittedPath([...path, ...suffix]), false);
+  }
+});
+
 test("Care proxy exposes scoped notes, shift handover and evidence-backed plans",()=>{
   for(const route of ["care/worklist","care/assignments","care/assignments/id/revoke","care/references/nurse","care/encounters/id","care/encounters/id/notes","care/notes/id/finalize","care/notes/id/addenda","care/encounters/id/handovers","care/handovers/id/acknowledge","care/encounters/id/plans","care/tasks/id/record","care/plans/id/evaluate","care/encounters/id/critical","care/encounters/id/critical-records"])assert.equal(permittedPath(route.split("/")),true,route);
   for(const route of ["care/sql","care/encounters/id/force-authorize","care/notes/id/overwrite-final","care/handovers/id/auto-acknowledge","care/assignments/id/delete","care/encounters/../notes"])assert.equal(permittedPath(route.split("/")),false,route);
@@ -43,11 +61,11 @@ test("body buffering enforces limit even without Content-Length", async () => {
   await assert.rejects(boundedBody(body, 10), RangeError);
 });
 test("Acute episodes expose registration and final-source clinical references without force outcomes",()=>{
-  for(const route of ["frontdesk/episodes","frontdesk/episodes/id/context","frontdesk/episodes/id/triage","frontdesk/episodes/id/outcome","frontdesk/episodes/id/physical-exit","frontdesk/episodes/id/administrative-completion"])assert.equal(permittedPath(route.split("/")),true,route);
+  for(const route of ["frontdesk/episodes","frontdesk/episodes/id/context","frontdesk/episodes/references","frontdesk/episodes/id/coverage","frontdesk/episodes/id/triage","frontdesk/episodes/id/outcome","frontdesk/episodes/id/physical-exit","frontdesk/episodes/id/administrative-completion"])assert.equal(permittedPath(route.split("/")),true,route);
   for(const route of ["frontdesk/episodes/id/force-discharge","frontdesk/episodes/id/delete","frontdesk/episodes/id/paid","frontdesk/episodes/../triage"])assert.equal(permittedPath(route.split("/")),false,route);
 });
 test("ADT routes keep bed movement, inspection and occupied-room billing explicit",()=>{
-  for(const route of ["frontdesk/adt/board","frontdesk/adt/capacity","frontdesk/adt/beds/id/status","frontdesk/adt/admissions/id/reserve","frontdesk/adt/admissions/id/place","frontdesk/adt/allocations/id/expire","frontdesk/adt/allocations/id/exit","frontdesk/adt/transfers/id/receive","frontdesk/adt/transfers/id/cancel","frontdesk/adt/room-policies/id/approve","frontdesk/adt/allocations/id/room-charge"])assert.equal(permittedPath(route.split("/")),true,route);
+  for(const route of ["frontdesk/adt/board","frontdesk/adt/allocations/id/tariffs","frontdesk/adt/capacity","frontdesk/adt/beds/id/status","frontdesk/adt/admissions/id/reserve","frontdesk/adt/admissions/id/place","frontdesk/adt/allocations/id/expire","frontdesk/adt/allocations/id/exit","frontdesk/adt/transfers/id/receive","frontdesk/adt/transfers/id/cancel","frontdesk/adt/room-policies/id/approve","frontdesk/adt/allocations/id/room-charge"])assert.equal(permittedPath(route.split("/")),true,route);
   for(const route of ["frontdesk/adt/allocations/id/force","frontdesk/adt/beds/id/delete","frontdesk/adt/paid","frontdesk/adt/bpjs/publish-success","frontdesk/adt/../capacity"])assert.equal(permittedPath(route.split("/")),false,route);
 });
 test("MPI routes stay within explicit identity and review contracts",()=>{
@@ -125,7 +143,7 @@ test("finance period routes are narrowly allowed", () => {
   for(const route of ["finance/periods/id/close","finance/periods/id/post","finance/periods/id/delete","finance/periods/id/approve/force"]) assert.equal(permittedPath(route.split("/")),false,route);
 });
 
-test("finance journal draft routes exclude posting and deletion", () => {
+test("finance journal draft routes exclude unscoped posting and deletion", () => {
   for (const route of ["finance/journals", "finance/journals/id", "finance/journals/id/submit", "finance/journals/id/approve", "finance/journals/id/return", "finance/journals/id/cancel", "finance/journals/id/history", "finance/journals/id/precheck", "finance/journals/id/withdraw-request", "finance/journals/id/withdraw-approve", "finance/journals/id/withdraw-reject"]) assert.equal(permittedPath(route.split("/")), true, route);
   for (const route of ["finance/journals/id/precheck/approve", "finance/journals/id/post", "finance/journals/id/delete", "finance/journals/id/reverse", "finance/journals/id/approve/force", "finance/journals/id/withdraw", "finance/journals/id/withdraw-approve/force"]) assert.equal(permittedPath(route.split("/")), false, route);
 });
@@ -207,7 +225,7 @@ test("Native movement proxy exposes only summary and UUID account detail", () =>
 test("finance reversal proposal proxy only exposes approved routes", () => {
   const id = "1a123456-789a-4abc-8123-456789abcdef";
   for (const path of ["finance/reversal-proposals", `finance/reversal-proposals/${id}`, ...["history", "execution", "submit", "return", "approve", "reopen", "cancel"].map(action => `finance/reversal-proposals/${id}/${action}`)]) assert.equal(permittedPath(path.split("/")), true, path);
-  for (const path of ["finance/reversal-proposals/id", `finance/reversal-proposals/${id}/execute`, `finance/reversal-proposals/${id}/post`, `finance/reversal-proposals/${id}/history/extra`, "finance/reversal-proposals/../journals"]) assert.equal(permittedPath(path.split("/")), false, path);
+  for (const path of ["finance/reversal-proposals/id", `finance/reversal-proposals/${id}/post`, `finance/reversal-proposals/${id}/history/extra`, "finance/reversal-proposals/../journals"]) assert.equal(permittedPath(path.split("/")), false, path);
 });
 
 test("Cash & Bank proxy exposes only the reviewed master workflow", () => {
@@ -261,4 +279,38 @@ test("bank statement group proxy exposes only reviewed nested workflow", () => {
   const base = `finance/cash-bank-accounts/${account}/statement-lines/${line}/groups`;
   for (const tail of ["", `/${group}`, `/${group}/history`, `/${group}/submit`, `/${group}/approve`, `/${group}/return`, `/${group}/cancel`, `/${group}/void`]) assert.equal(permittedPath(`${base}${tail}`.split("/")), true, tail);
   for (const tail of ["/bad-id", `/${group}/delete`, `/${group}/approve/extra`]) assert.equal(permittedPath(`${base}${tail}`.split("/")), false, tail);
+});
+
+test("ledger commands accept only a journal or approved-proposal identifier", () => {
+  const id = "1a123456-789a-4abc-8123-456789abcdef";
+  for (const path of ["trial-balance", "receivable-aging", `cash-bank-accounts/${id}/statement-lines/${id}/payer-remittance-preview`, `journals/${id}/post`, `reversal-proposals/${id}/execute`, `mappings/${id}/return`, `cash-mappings/${id}/return`]) {
+    assert.equal(permittedPath(["finance", ...path.split("/")]), true, path);
+  }
+  for (const path of ["trial-balance/update", `cash-bank-accounts/${id}/statement-lines/${id}/payer-remittance-preview/submit`, "receivable-aging/edit", "reversal-proposals/id/execute", `native-ledger/${id}/reverse`, `journals/${id}/execute`, `journals/${id}/post/force`]) {
+    assert.equal(permittedPath(["finance", ...path.split("/")]), false, path);
+  }
+});
+
+test("payer transfer routes accept only scoped identifiers and explicit decisions", () => {
+  const id = "1a123456-789a-4abc-8123-456789abcdef";
+  const base = ["finance", "cash-bank-accounts", id, "payer-remittances"];
+  assert.equal(permittedPath(base), true);
+  for (const action of ["approve", "reject"]) {
+    assert.equal(permittedPath([...base, id, action]), true);
+    assert.equal(permittedPath([...base, "unknown", action]), false);
+    assert.equal(permittedPath([...base, id, action, "force"]), false);
+  }
+  assert.equal(permittedPath([...base, id, "post"]), false);
+  assert.equal(permittedPath(["finance", "cash-bank-accounts", "all", "payer-remittances"]), false);
+});
+
+test("supplier documents allow only worklists, receipts, funds and scoped review", () => {
+  const base = ["finance", "supplier-documents"], id = "82fd8ab1-75be-454f-b49f-0249eb6517fb";
+  for (const path of [[], ["receipts"], ["funds"], [id,"approve"], [id,"return"]]) {
+    assert.equal(permittedPath([...base, ...path]), true);
+  }
+  for (const path of [[id], [id, "post"], [id,"return","extra"], ["funds", "approve"],
+      ["receipts",id], ["unknown", "approve"], [".."], ["approve"], ["preview"]]) {
+    assert.equal(permittedPath([...base, ...path]), false);
+  }
 });

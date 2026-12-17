@@ -20,6 +20,8 @@ import (
 
 // Journal is reviewable preparation only, never a posted GL entry.
 type Journal struct {
+	LedgerEntryID          *string         `json:"ledger_entry_id,omitempty" gorm:"->;-:migration"`
+	ReversalID             *string         `json:"reversal_id,omitempty" gorm:"->;-:migration"`
 	ID                     string          `json:"id"`
 	FacilityID             string          `json:"facility_id"`
 	SourceKind             string          `json:"source_kind"`
@@ -272,6 +274,9 @@ func journalSnapshotLines(tx *gorm.DB, facility string, src journalSource) ([]jo
 		if !ok || a.Status != "active" {
 			return nil, conflict("Akun COA sumber belum ada atau tidak aktif; periksa mapping dan COA.")
 		}
+		if issue := accountDimensionIssue(v.Dimension, a.Category, a.NormalBalance); issue != "" {
+			return nil, conflict("Akun " + a.Code + ". " + issue)
+		}
 		lines = append(lines, journalLine{AccountID: a.ID, AccountCode: a.Code, AccountName: a.Name, AccountCategory: a.Category, NormalBalance: a.NormalBalance, AccountVersion: a.Version, Dimension: v.Dimension, DR: v.DR, CR: v.CR})
 	}
 	return lines, nil
@@ -320,6 +325,13 @@ func journalValidateCurrent(tx *gorm.DB, v Journal) error {
 	}
 	return nil
 }
+
+// Keep review status immutable and expose posted/reversed evidence separately.
+func journalWithPosting(db *gorm.DB) *gorm.DB {
+	return db.Model(&Journal{}).Select(`finance.journals.*,
+ (SELECT e.id FROM finance.native_ledger_entries e WHERE e.facility_id=finance.journals.facility_id AND e.journal_id=finance.journals.id) AS ledger_entry_id,
+ (SELECT r.id FROM finance.native_ledger_entries e JOIN finance.native_ledger_reversals r ON r.original_entry_id=e.id AND r.facility_id=e.facility_id WHERE e.facility_id=finance.journals.facility_id AND e.journal_id=finance.journals.id) AS reversal_id`)
+}
 func (s *Service) listJournals(w http.ResponseWriter, r *http.Request) {
 	p, _ := identityapi.PrincipalFromContext(r.Context())
 	limit, offset, e := page(r)
@@ -327,7 +339,7 @@ func (s *Service) listJournals(w http.ResponseWriter, r *http.Request) {
 		failure(w, e)
 		return
 	}
-	q := s.db.WithContext(r.Context()).Where("facility_id=?", p.FacilityID)
+	q := journalWithPosting(s.db.WithContext(r.Context())).Where("facility_id=?", p.FacilityID)
 	if st := r.URL.Query().Get("status"); st != "" {
 		if st != "draft" && st != "submitted" && st != "approved" && st != "cancelled" && st != "withdraw_pending" && st != "withdrawn" {
 			failure(w, invalid("Status jurnal tidak valid."))
@@ -368,7 +380,7 @@ func (s *Service) getJournal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var v Journal
-	if e := s.db.WithContext(r.Context()).Where("facility_id=? AND id=?", p.FacilityID, id).Take(&v).Error; e != nil {
+	if e := journalWithPosting(s.db.WithContext(r.Context())).Where("facility_id=? AND id=?", p.FacilityID, id).Take(&v).Error; e != nil {
 		failure(w, e)
 		return
 	}

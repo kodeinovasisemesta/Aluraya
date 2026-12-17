@@ -15,6 +15,7 @@ import (
 
 	identityapi "aluraya/backend/internal/modules/identity/api"
 	"aluraya/backend/internal/platform/audit"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -50,7 +51,7 @@ func TestNativePostingIntegration(t *testing.T) {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { _ = raw.Close() })
-	svc := New(db)
+	svc := fixtureService(db)
 	id := func() string {
 		v, err := audit.NewID()
 		if err != nil {
@@ -404,8 +405,8 @@ func TestNativePostingIntegration(t *testing.T) {
 		if settlementEntry.SourceKind != "settlement" || settlementEntry.TotalDR != settlementJournal.TotalDR || settlementEntry.TotalCR != settlementJournal.TotalCR || !jsonEqual(settlementEntry.Lines, settlementJournal.Lines) {
 			t.Fatal("settlement exact amounts or lines changed")
 		}
-		// Replaying after account retirement remains a read of the recorded result;
-		// a NEW posting must revalidate the current account snapshot.
+		// An active mapping protects the account while a new posting waits.
+		// Existing receipts still replay without writing a second posting.
 		var line []journalLine
 		if err = json.Unmarshal(journal.Lines, &line); err != nil || len(line) == 0 {
 			t.Fatal("journal lacks account lines")
@@ -416,22 +417,38 @@ func TestNativePostingIntegration(t *testing.T) {
 			t.Fatal(retireTx.Error)
 		}
 		defer retireTx.Rollback()
-		if err = retireTx.Exec(`UPDATE finance.accounts SET status='retired',retired_by=?,retired_at=now(),retire_reason='Synthetic account retirement',version=version+1,updated_at=now() WHERE id=?`, f.Maker, line[0].AccountID).Error; err != nil {
+		if err = retireTx.Exec("SELECT id FROM finance.accounts WHERE id=? FOR UPDATE", line[0].AccountID).Error; err != nil {
 			t.Fatal(err)
 		}
 		retireDone := make(chan error, 1)
 		go func() { _, e := call(retired); retireDone <- e }()
 		waitForLock("accounts")
-		if err = retireTx.Commit().Error; err != nil {
-			t.Fatal(err)
+		err = retireTx.Exec(`UPDATE finance.accounts SET status='retired',retired_by=?,retired_at=now(),retire_reason='Synthetic account retirement',version=version+1,updated_at=now() WHERE id=?`, f.Maker, line[0].AccountID).Error
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || pg.ConstraintName != "finance_coa_active_reference" {
+			t.Fatalf("expected retirement guard: %v", err)
 		}
-		expectStatus(<-retireDone, 409)
+		retireTx.Rollback()
+		if err = <-retireDone; err != nil {
+			t.Fatalf("rejected retirement blocked a valid posting: %v", err)
+		}
 		replay, err = call(in)
 		if err != nil || !replay.Replayed || replay.EntryID != entry {
-			t.Fatal("replay changed after account retirement")
+			t.Fatal("replay changed after rejected retirement")
 		}
-		if count("finance.native_ledger_entries", "journal_id=?", retired.JournalID) != 0 {
-			t.Fatal("retired account created entry")
+		if count("finance.native_ledger_entries", "journal_id=?", retired.JournalID) != 1 {
+			t.Fatal("posting did not produce one entry after rejected retirement")
+		}
+		// A booked charge may still be settled or corrected under its own
+		// mapping. The historical guard must apply once the mapping is replaced.
+		err = db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Exec(`UPDATE finance.mappings SET status='retired',version=version+1 WHERE facility_id=? AND status='active'`, f.Facility).Error; err != nil {
+				return err
+			}
+			return tx.Exec(`UPDATE finance.accounts SET status='retired',retired_by=?,retired_at=now(),retire_reason='Synthetic historical retirement',version=version+1 WHERE id=?`, f.Maker, line[0].AccountID).Error
+		})
+		if !errors.As(err, &pg) || pg.ConstraintName != "finance_coa_historical_ar" {
+			t.Fatalf("expected historical AR guard: %v", err)
 		}
 	})
 	t.Run("runtime has no posting privileges", func(t *testing.T) {
@@ -461,7 +478,7 @@ func TestNativePostingIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer rawRuntime.Close()
-		runtimeWriter := New(runtimeDB)
+		runtimeWriter := fixtureService(runtimeDB)
 		in := input("other")
 		_, err = runtimeWriter.postNativeJournal(ctx(principal), in)
 		if err == nil {

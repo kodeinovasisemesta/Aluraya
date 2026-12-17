@@ -41,7 +41,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const RequiredSchemaVersion int64 = 44
+const RequiredSchemaVersion int64 = 99
 
 type governanceReferences struct{ masterapi.Resolver }
 
@@ -145,13 +145,18 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	emrService.RegisterSandboxConditions(router.Mux, access, ihsProvider, frontdeskService.SandboxConditionEncounter(ihsProvider, mpiService.CurrentSandboxIHS))
 	emrService.RegisterSandboxFinished(router.Mux, access, ihsProvider, frontdeskService.SandboxConditionEncounter(ihsProvider, mpiService.CurrentSandboxIHS), frontdeskService.SandboxFinishedEncounter(ihsProvider, mpiService.CurrentSandboxIHS))
 	emrService.RegisterSandboxDeparturePublication(router.Mux, access, ihsProvider, frontdeskService.SandboxConditionEncounter(ihsProvider, mpiService.CurrentSandboxIHS), frontdeskService.SandboxFinishedEncounter(ihsProvider, mpiService.CurrentSandboxIHS))
-	emrService.RegisterPerformedProcedures(router.Mux, access, emr.ProcedurePorts{Coverage: frontdeskService.LookupProcedureCoverage, Tariffs: revenueService.ListProcedureTariffs, Capture: revenueService.CaptureProcedure})
-	episodeService := frontdesk.NewEpisodes(gdb, frontdesk.EpisodePorts{Frontdesk: frontdeskService, ResolveClass: func(ctx context.Context, tx *gorm.DB, facility, id string) (json.RawMessage, error) {
+	emrService.RegisterPerformedProcedures(router.Mux, access, emr.ProcedurePorts{Coverage: frontdeskService.LookupProcedureCoverage, Tariffs: revenueService.ListProcedureTariffs, Preview: revenueService.PreviewProcedureTariff, Capture: revenueService.CaptureProcedure})
+	episodeService := frontdesk.NewEpisodes(gdb, frontdesk.EpisodePorts{Frontdesk: frontdeskService, ListReferences: func(ctx context.Context, tx *gorm.DB, facility, kind string, limit, offset int) ([]json.RawMessage, error) {
+		if kind == "doctor" {
+			return peopleapi.ListEpisodeDoctors(ctx, tx, facility, limit, offset)
+		}
+		return revenueService.ListEpisodePayers(ctx, tx, facility, kind, limit, offset)
+	}, ResolveClass: func(ctx context.Context, tx *gorm.DB, facility, id string) (json.RawMessage, error) {
 		v, e := masterapi.LookupPricingClass(ctx, tx, facility, id)
 		return v.Snapshot, e
 	}, LookupClinicalProof: emrService.LookupEpisodeClinicalProof})
 	episodeService.RegisterRoutes(router.Mux, access)
-	adtService := frontdesk.NewADT(gdb, frontdesk.ADTPorts{Episodes: episodeService,
+	adtService := frontdesk.NewADT(gdb, frontdesk.ADTPorts{Episodes: episodeService, ListRoomTariffs: revenueService.ListRoomTariffs,
 		ResolveBed: func(ctx context.Context, tx *gorm.DB, facility, id string) (frontdeskapi.ADTBedReference, error) {
 			v, e := masterapi.LookupADTBed(ctx, tx, facility, id)
 			return frontdeskapi.ADTBedReference{BedID: v.BedID, RoomID: v.RoomID, UnitID: v.UnitID, BedCode: v.BedCode, RoomCode: v.RoomCode, UnitCode: v.UnitCode, BedVersion: v.BedVersion, RoomVersion: v.RoomVersion, UnitVersion: v.UnitVersion, Snapshot: v.Snapshot}, e
@@ -339,6 +344,8 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	})
 	dispensingService.RegisterRoutes(router.Mux, access)
 	careService := registerCare(gdb, router.Mux, access, frontdeskService, emrService, mpiService, supplyService, dispensingService, episodeService, adtService)
+	registerDailyDemo(router.Mux, gdb, access, identityConfig)
+	registerWorkspaceTasks(router.Mux, gdb, access, careService, emrService)
 	episodeService.SetNurseTriageProof(careService.LookupNurseTriageProof)
 	billingPorts := revenue.BillingPorts{
 		MPIResolver: mpiService, MPIExactMRN: mpiService, MPIIdentitySnapshots: mpiService, MPIReferences: mpiService, MPIReferenceGroups: mpiService,
@@ -382,12 +389,13 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	billingService := revenue.NewBilling(gdb, revenueService, billingPorts)
 	billingService.RegisterRoutes(router.Mux, access)
+	financeService.RegisterPayerRemittances(router.Mux, access, billingService)
 	frontdeskService.RegisterVisitSummary(router.Mux, access, careService.LatestVisitNote, emrService.LatestVisitDocument, emrService.LatestOutpatientCompletion, billingService.LatestVisitInvoice, func(facility string) frontdesk.VisitIntegrations {
 		return frontdesk.VisitIntegrations{
 			VClaim: "not_configured", AntreanJKN: "not_configured",
 			SATUSEHAT: pilotConnectorFact("satusehat", ihsProvider.EncounterConfigured(facility)).Status,
 		}
-	})
+	}, visitJourney(emrService, billingService, financeService))
 	governance.NewPilot(gdb, governance.PilotPorts{ValidateUnit: masterService.ValidateUnit, RuntimeFacts: func(ctx context.Context, tx *gorm.DB, facility string) (governance.PilotRuntimeFacts, error) {
 		return pilotRuntimeFacts(ctx, tx, cfg.Environment, gateway != nil, ihsProvider.EncounterConfigured(facility))
 	}}).RegisterRoutes(router.Mux, access)

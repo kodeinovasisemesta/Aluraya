@@ -330,11 +330,20 @@ func (s *Service) getBankStatementGroup(w http.ResponseWriter, r *http.Request) 
 		failure(w, e)
 		return
 	}
+	var fee *bankGroupFeeSource
+	if g.FeeAccountID != nil && (g.Status == "approved" || g.Status == "voided") {
+		var e error
+		fee, e = groupFeeSource(s.db.WithContext(r.Context()), p.FacilityID, id)
+		if e != nil {
+			failure(w, e)
+			return
+		}
+	}
 	if e := groupAudit(r, s.db, p, "read", id); e != nil {
 		failure(w, e)
 		return
 	}
-	respond(w, 200, map[string]any{"item": g, "members": members})
+	respond(w, 200, map[string]any{"item": g, "members": members, "fee_source": fee})
 }
 func (s *Service) listBankGroupHistory(w http.ResponseWriter, r *http.Request) {
 	p, _ := identityapi.PrincipalFromContext(r.Context())

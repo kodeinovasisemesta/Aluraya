@@ -9,7 +9,7 @@ import type { JournalSource } from "./journals";
 
 type ActiveJournal = { id: string; status: string; version: number; accounting_date: string; period_id: string };
 type Snapshot = { source_kind: JournalSource["kind"]; source_id: string; checked_at: string; active_journal: ActiveJournal | null };
-const labels: Record<string, string> = { draft: "Draft", submitted: "Menunggu review", approved: "Disetujui untuk penelaahan", withdraw_pending: "Penarikan menunggu review" };
+const labels: Record<string, string> = { draft: "Draft", submitted: "Menunggu review", approved: "Menunggu pembukuan", posted: "Dibukukan", reversed: "Dibalik", withdraw_pending: "Penarikan menunggu review" };
 
 export function JournalSourceLink({ source, eligible, onOpen, onPrepare }: { source: JournalSource; eligible: boolean; onOpen?: (source: JournalSource, id: string) => void; onPrepare?: (source: JournalSource) => void }) {
   const session = useSession();

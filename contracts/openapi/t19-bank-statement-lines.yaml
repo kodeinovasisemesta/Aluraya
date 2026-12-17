@@ -69,6 +69,61 @@ paths:
       summary: Reviewer independen berbeda dari penyetuju mencabut dengan alasan
       requestBody: {$ref: '#/components/requestBodies/Action'}
       responses: {'200': {$ref: '#/components/responses/Line'}, '403': {description: Reviewer tidak independen}}
+  /api/v1/finance/cash-bank-accounts/{id}/statement-lines/{line_id}/payer-remittance-preview:
+    parameters: [{$ref: '#/components/parameters/Account'}, {$ref: '#/components/parameters/LineID'}]
+    post:
+      summary: Periksa pembagian satu mutasi masuk untuk invoice penjamin
+      description: Memerlukan finance.read, sesi dan CSRF. Hanya audit pembacaan yang dicatat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, guarantor_code, items]
+              properties:
+                version: {type: integer, minimum: 1}
+                guarantor_code: {type: string, maxLength: 64}
+                items:
+                  type: array
+                  minItems: 2
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [invoice_number, amount]
+                    properties:
+                      invoice_number: {type: string, maxLength: 64}
+                      amount: {type: string, description: Rupiah bulat positif}
+      responses:
+        '200':
+          description: Hasil per baris dan selisih mutasi dikurangi alokasi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [statement_amount, total, difference, matches, items]
+                properties:
+                  statement_amount: {type: string}
+                  total: {type: string}
+                  difference: {type: string}
+                  matches: {type: boolean}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [line, amount, status]
+                      properties:
+                        line: {type: integer, minimum: 1}
+                        amount: {type: string}
+                        available: {type: string}
+                        reserved: {type: string}
+                        claim_remaining: {type: string}
+                        claim_status: {type: string, enum: [none, unconfirmed, stale, accepted, paid]}
+                        status: {type: string, enum: [ineligible, check_claim, exceeds_due, exceeds_claim, within_limit]}
+        '403': {description: Akses ditolak}
+        '404': {description: Mutasi atau rekening tidak ditemukan}
+        '409': {description: Mutasi sudah terpakai atau tidak memenuhi syarat}
+        '422': {description: Isian tidak valid atau nomor invoice duplikat}
 components:
   parameters:
     Account: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -99,6 +154,8 @@ components:
         evidence_ref: {type: string}
         binding_kind: {type: string, enum: [none, receipt, refund]}
         binding_id: {type: string, format: uuid, nullable: true}
+        transfer_status: {type: string, enum: [submitted, confirmed], description: Mutasi terkunci untuk transfer penjamin}
+        supplier_status: {type: string, enum: [submitted, approved], description: Mutasi keluar terkunci untuk pembayaran pemasok}
         status: {type: string, enum: [draft, submitted, approved, cancelled, voided]}
         version: {type: integer, format: int64}
         created_by: {type: string, format: uuid}

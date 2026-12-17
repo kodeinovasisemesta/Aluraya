@@ -12,9 +12,10 @@ import { RegistrationIdentity } from "./registration-identity";
 import { emptyCoverage, payerLabels, referralLabels, RegistrationCoverage, verificationLabels } from "./registration-coverage";
 import { openSchedules, patientBookings, sameService, serviceDay } from "./registration-data";
 import { Confirmation, dateLabel, Datum, errorMessage, Panel, Status, timeLabel, useIdempotency } from "./shared";
+import type { DemoRegistration } from "./daily-demo";
 import type { Booking, Schedule } from "./types";
 
-type Props = { onBooked: (booking: Booking) => void; onCancel: () => void };
+type Props = { demo?: DemoRegistration; onBooked: (booking: Booking) => void; onCancel: () => void };
 const stepNames = ["Identitas", "Layanan", "Penjamin", "Periksa"];
 
 function Steps({ current }: { current: number }) {
@@ -40,13 +41,13 @@ function ExistingBookings({ bookings, onBooked }: { bookings: Booking[]; onBooke
   </Panel>;
 }
 
-function PatientRegistration({ patient, changePatient, onBooked, onCancel }: Props & { patient: Patient; changePatient: () => void }) {
+function PatientRegistration({ patient, changePatient, onBooked, onCancel, demo }: Props & { patient: Patient; changePatient: () => void }) {
   const session = useSession();
   const [step, setStep] = useState(1);
   const [date, setDate] = useState(() => serviceDay());
   const [availability, setAvailability] = useState<{ schedules: Schedule[]; bookings: Booking[] } | null>(null);
   const [revision, setRevision] = useState(0);
-  const [scheduleID, setScheduleID] = useState("");
+  const [scheduleID, setScheduleID] = useState(demo?.scheduleID ?? "");
   const [coverage, setCoverage] = useState(emptyCoverage);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -63,10 +64,12 @@ function PatientRegistration({ patient, changePatient, onBooked, onCancel }: Pro
       openSchedules(date, controller.signal),
       patientBookings(patient.id, date, session.csrf_token, controller.signal)
     ]).then(([schedules, bookings]) => {
-      if (!controller.signal.aborted) setAvailability({ schedules, bookings });
+      if (!controller.signal.aborted) setAvailability({
+        schedules: demo ? schedules.filter(row => row.id === demo.scheduleID) : schedules, bookings
+      });
     }).catch(cause => { if (!controller.signal.aborted) setError(errorMessage(cause)); });
     return () => controller.abort();
-  }, [patient.id, date, session.csrf_token, revision]);
+  }, [patient.id, date, session.csrf_token, revision, demo]);
 
   useEffect(() => {
     const unload = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -83,7 +86,7 @@ function PatientRegistration({ patient, changePatient, onBooked, onCancel }: Pro
     return () => { window.removeEventListener("beforeunload", unload); document.removeEventListener("click", link, true); };
   }, []);
 
-  function reload() { setDate(serviceDay()); setAvailability(null); setError(""); setRevision(v => v + 1); }
+  function reload() { setDate(serviceDay()); setScheduleID(demo?.scheduleID ?? ""); setAvailability(null); setError(""); setRevision(v => v + 1); }
   function showExisting(rows: Booking[], chosen: Schedule) {
     if (!rows.some(row => sameService(row, chosen))) return false;
     setAvailability(current => current && { ...current, bookings: rows });
@@ -185,15 +188,16 @@ function PatientRegistration({ patient, changePatient, onBooked, onCancel }: Pro
   </>;
 }
 
-export function Registration({ onBooked, onCancel }: Props) {
+export function Registration({ onBooked, onCancel, demo }: Props) {
   const session = useSession();
   const [patient, setPatient] = useState<Patient | null>(null);
   if (!session.permissions.includes("frontdesk.write") || !session.permissions.includes("mpi.read")) {
     return <Notice>Akses pendaftaran dan baca identitas pasien diperlukan.</Notice>;
   }
-  if (patient) return <PatientRegistration key={patient.id} patient={patient} onBooked={onBooked} onCancel={onCancel} changePatient={() => setPatient(null)} />;
+  if (demo && demo.date !== serviceDay()) return <Notice>Hari pelayanan sudah berganti. <Link href="/frontdesk" onClick={onCancel}><u>Siapkan ulang demo di loket</u></Link>.</Notice>;
+  if (patient) return <PatientRegistration demo={demo} key={patient.id} patient={patient} onBooked={onBooked} onCancel={onCancel} changePatient={() => setPatient(null)} />;
   return <>
     <Box mb="5"><Steps current={0} /></Box>
-    <RegistrationIdentity onSelect={setPatient} onCancel={onCancel} />
+    <RegistrationIdentity demoMRN={demo?.mrn} allowCreate={!demo} onSelect={setPatient} onCancel={onCancel} />
   </>;
 }

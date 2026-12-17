@@ -120,15 +120,11 @@ export async function exerciseReversalProposals({call,item,request,expect,sql,ma
     try {console.log(`REVERSAL_PROPOSALS_UI_READY ${origin}`); const deadline=Date.now()+15*60000;let completed=false;while(Date.now()<deadline){try{await access(done);completed=true;break;}catch{}await delay(1000);}if(!completed)throw Error('Synthetic proposal UI handoff timed out');}
     finally {await unlink(file).catch(()=>{});await unlink(done).catch(()=>{});setProposalFixtureCreated(false);}
   }
-  // Retire an actual account only after browser has finished: this database is
-  // disposable, and no subsequent UI scenario depends on active accounts.
-  let retiredProposal=await item('POST',base,fm,{...payload,idempotency_key:key(),reason:'Synthetic retired account proposal'},201);
+  // This ledger entry still references a code in the active mapping.
   const accountID=(await sql(`SELECT lines->0->>'account_id' FROM finance.native_ledger_entries WHERE id='${entry_unreversed_id}'::uuid;`)).trim();
   assert.match(accountID,/^[0-9a-f-]{36}$/);
   const account=await item('GET',`finance/accounts/${accountID}`,fr);
-  await call('POST',`finance/accounts/${accountID}/retire`,fr,{version:account.version,reason:'Synthetic retired account guard'});
-  await call('POST',`${base}/${retiredProposal.id}/submit`,fm,{version:retiredProposal.version},409);
-  await call('POST',`${base}/${retiredProposal.id}/cancel`,fm,{version:retiredProposal.version,reason:'Synthetic retired proposal cleanup'});
-  pass('inactive account blocks proposal submission');
-
+  await call('POST',`finance/accounts/${accountID}/retire`,fr,{version:account.version,reason:'Synthetic in-use account guard'},409);
+  assert.equal((await item('GET',`finance/accounts/${accountID}`,fr)).status,'active');
+  pass('active mapping protects proposal accounts against incompatible retirement');
 }

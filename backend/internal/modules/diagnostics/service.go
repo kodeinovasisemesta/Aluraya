@@ -178,6 +178,7 @@ type ContextInput struct {
 	IdentityConfirmed bool   `json:"identity_confirmed"`
 }
 type orderRef struct {
+	BaseTariffEligible   bool   `json:"base_tariff_eligible,omitempty"`
 	ID                   string `json:"id"`
 	EncounterID          string `json:"encounter_id"`
 	OriginalPatientID    string `json:"original_patient_id"`

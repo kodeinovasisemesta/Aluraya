@@ -234,6 +234,7 @@ func (s *EpisodeService) create(ctx context.Context, tx *gorm.DB, p identityapi.
 	if in.ParentVersion != nil && (in.ParentEncounterID == nil || in.Kind != "inpatient" || *in.ParentVersion < 1) {
 		return empty, fdInvalid("Versi episode asal hanya berlaku untuk permintaan rawat inap dari IGD.")
 	}
+	var emergencyParent string
 	if in.ParentEncounterID != nil {
 		if !fdUUID.MatchString(*in.ParentEncounterID) {
 			return empty, fdInvalid("Sumber episode wajib UUID.")
@@ -260,6 +261,7 @@ func (s *EpisodeService) create(ctx context.Context, tx *gorm.DB, p identityapi.
 			}
 		}
 		if in.Kind == "inpatient" && parent.EncounterKind == "emergency" {
+			emergencyParent = parent.ID
 			origin, e := s.episode(ctx, tx, p.FacilityID, parent.ID, false)
 			if e != nil {
 				return empty, e
@@ -287,12 +289,20 @@ func (s *EpisodeService) create(ctx context.Context, tx *gorm.DB, p identityapi.
 	}
 	now := s.now()
 	at := in.RegisteredAt.UTC().Truncate(time.Microsecond)
+	coverage, e := s.registrationCoverage(ctx, tx, p.FacilityID, emergencyParent, in.Coverage, at)
+	if e != nil {
+		return empty, e
+	}
+	ref, e := coverageReference(coverage)
+	if e != nil {
+		return empty, e
+	}
 	registrationName := "IGD tanpa jadwal"
 	if in.Kind == "inpatient" {
 		registrationName = "Admission rawat inap"
 	}
 	registrationSnapshot := map[string]any{"source_kind": in.Kind, "name": registrationName, "unit_id": unit.ID, "unit_snapshot": unit, "doctor_staff_id": doctor.ID, "doctor_snapshot": doctor, "action_code": in.ActionCode}
-	enc := Encounter{ID: id, EncounterKind: in.Kind, FacilityID: p.FacilityID, OriginalPatientID: patient.Original.ID, CanonicalPatientID: patient.Canonical.ID, UnitID: unit.ID, DoctorStaffID: doctor.ID, ServiceDate: wfDate(at), PatientSnapshot: epJSON(patient), ScheduleSnapshot: epJSON(registrationSnapshot), CoverageSnapshot: json.RawMessage(`{"pricing_status":"not_selected","external_verification":"not_configured"}`), Referral: Referral{Kind: "self"}, Verification: Verification{Status: "pending", Source: "acute_registration", AdapterStatus: "not_configured"}, AdministrativeStatus: "registered", ClinicalStatus: "not_documented", FinancialStatus: "not_invoiced", Version: 1, RegisteredBy: p.ID, UpdatedBy: p.ID, RegisteredAt: at, UpdatedAt: now}
+	enc := Encounter{ID: id, EncounterKind: in.Kind, FacilityID: p.FacilityID, OriginalPatientID: patient.Original.ID, CanonicalPatientID: patient.Canonical.ID, UnitID: unit.ID, DoctorStaffID: doctor.ID, ServiceDate: wfDate(at), PatientSnapshot: epJSON(patient), ScheduleSnapshot: epJSON(registrationSnapshot), CoverageSnapshot: coverage, Referral: Referral{Kind: "self"}, Verification: Verification{Status: "pending", Source: "acute_registration", AdapterStatus: "not_configured"}, AdministrativeStatus: "registered", ClinicalStatus: "not_documented", FinancialStatus: "not_invoiced", Version: 1, RegisteredBy: p.ID, UpdatedBy: p.ID, RegisteredAt: at, UpdatedAt: now}
 	if e := tx.Omit("booking_id", "schedule_id").Create(&enc).Error; e != nil {
 		return empty, e
 	}
@@ -300,7 +310,7 @@ func (s *EpisodeService) create(ctx context.Context, tx *gorm.DB, p identityapi.
 	if in.Kind == "inpatient" {
 		status = "waiting"
 	}
-	v := Episode{ID: id, FacilityID: p.FacilityID, Kind: in.Kind, ParentEncounterID: in.ParentEncounterID, OriginalPatientID: patient.Original.ID, CanonicalPatientID: patient.Canonical.ID, PatientSnapshot: epJSON(patient), UnitID: unit.ID, DoctorStaffID: doctor.ID, DoctorUserID: doctor.UserID, ActionCode: in.ActionCode, DoctorSnapshot: epJSON(doctor), Status: status, ClinicalOutcome: "pending", AdministrativeStatus: "registered", LocationEffectiveAt: at, Version: 1, RegisteredAt: at, CreatedBy: p.ID, UpdatedBy: p.ID, CreatedAt: now, UpdatedAt: now}
+	v := Episode{ID: id, FacilityID: p.FacilityID, Kind: in.Kind, ParentEncounterID: in.ParentEncounterID, ServiceClassID: ref.ServiceClassID, ServiceClassName: ref.ServiceClassName, OriginalPatientID: patient.Original.ID, CanonicalPatientID: patient.Canonical.ID, PatientSnapshot: epJSON(patient), UnitID: unit.ID, DoctorStaffID: doctor.ID, DoctorUserID: doctor.UserID, ActionCode: in.ActionCode, DoctorSnapshot: epJSON(doctor), Status: status, ClinicalOutcome: "pending", AdministrativeStatus: "registered", LocationEffectiveAt: at, Version: 1, RegisteredAt: at, CreatedBy: p.ID, UpdatedBy: p.ID, CreatedAt: now, UpdatedAt: now}
 	if e := tx.Create(&v).Error; e != nil {
 		return empty, e
 	}

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Box, Button, Flex, Grid, HStack, Text } from "@chakra-ui/react";
 import { ArrowRight, CalendarCheck, Check, Clock3, RefreshCw, Siren, TriangleAlert } from "lucide-react";
-import { navigationFor, useSession } from "@/components/platform/shell";
+import { navigationFor, useHydrated, useSession } from "@/components/platform/shell";
 import { SectionCard } from "@/components/platform/section-card";
 import { StatCard } from "@/components/platform/stat-card";
 import { StatusBadge } from "@/components/platform/status-badge";
@@ -13,6 +13,7 @@ import { countLabel } from "@/lib/count";
 import { roleLabel } from "@/lib/role-navigation";
 import { useDeskRead } from "@/features/frontdesk/desk-read";
 import { triageSummary } from "@/features/episodes/triage-summary";
+import { TaskDashboard } from "./task-panel";
 import { dashboardCards } from "./dashboard-cards";
 
 const hints: Record<string, string> = {
@@ -73,11 +74,11 @@ function TodayStats({ permissions }: { permissions: string[] }) {
 
 export function Overview({ initialReady }: { initialReady: boolean }) {
   const session = useSession();
-  const [ready, setReady] = useState(initialReady), [checking, setChecking] = useState(false), [hello, setHello] = useState(""), [today, setToday] = useState("");
-  useEffect(() => {
-    const t = setTimeout(() => { const now = new Date(); setHello(greeting(now)); setToday(now.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", year: "numeric" })); }, 0);
-    return () => clearTimeout(t);
-  }, []);
+  const [ready, setReady] = useState(initialReady), [checking, setChecking] = useState(false);
+  const hydrated = useHydrated();
+  const [date] = useState(() => new Date());
+  const hello = hydrated ? greeting(date) : "";
+  const today = hydrated ? date.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
   const admin = session.permissions.includes("identity.users.read");
   const sections = navigationFor(session).map(section => ({ ...section, items: section.items.filter(item => item.href !== "/workspace" && item.href !== "/security") })).filter(section => section.items.length);
   async function refresh() {
@@ -95,6 +96,7 @@ export function Overview({ initialReady }: { initialReady: boolean }) {
       {admin && <Button variant="outline" bg="white" size="sm" loading={checking} onClick={refresh}><RefreshCw size={14} />Periksa koneksi</Button>}
     </Flex>
     <TodayStats permissions={session.permissions} />
+    <TaskDashboard />
     <Grid templateColumns={{ base: "1fr", xl: admin ? "minmax(0,1fr) 340px" : "1fr" }} gap="5" alignItems="start">
       <Box minW="0">
         {sections.map(section => <SectionCard key={section.key} title={section.title}>
@@ -110,7 +112,7 @@ export function Overview({ initialReady }: { initialReady: boolean }) {
         </SectionCard>)}
       </Box>
       {admin && <SectionCard title="Status sistem" action={<StatusBadge tone={ready ? "success" : "danger"}>{ready ? "Normal" : "Perlu dicek"}</StatusBadge>}>
-        {[["API dan database", ready ? "Terhubung" : "Perlu pemeriksaan"], ["Lingkungan", "Development"], ["Autentikasi dua langkah", session.user.mfa_enabled ? "Aktif" : "Belum aktif"]].map(([label, value]) => <Flex key={label} justify="space-between" gap="3" py="2.5" borderBottom="1px solid" borderColor="border.line" _last={{ borderBottom: 0 }}><Text color="fg.muted" fontSize="13px">{label}</Text><Text fontSize="13px" fontWeight="600">{value}</Text></Flex>)}
+        {[["API dan database", ready ? "Terhubung" : "Perlu pemeriksaan"], ["Lingkungan", "Development"], ["Autentikasi dua langkah", session.local_demo_password_only ? "Tidak digunakan di sesi demo" : session.user.mfa_enabled ? "Aktif" : "Belum aktif"]].map(([label, value]) => <Flex key={label} justify="space-between" gap="3" py="2.5" borderBottom="1px solid" borderColor="border.line" _last={{ borderBottom: 0 }}><Text color="fg.muted" fontSize="13px">{label}</Text><Text fontSize="13px" fontWeight="600">{value}</Text></Flex>)}
       </SectionCard>}
     </Grid>
     <HStack gap="2" color="fg.muted" fontSize="12px" mt="2"><Check size={14} aria-hidden /><Text>Data development sintetis, tanpa data pasien nyata</Text></HStack>

@@ -170,6 +170,7 @@ func (s *ADTService) RegisterRoutes(mux *http.ServeMux, auth interface {
 			s.answer(w, raw, replay, e)
 		})
 	}
+	add("GET", "allocations/{id}/tariffs", "adt.write", s.roomTariffsHTTP)
 	add("POST", "allocations/{id}/room-charge", "adt.write", func(w http.ResponseWriter, r *http.Request) {
 		var in ADTChargeInput
 		if !fdDecode(w, r, &in) {

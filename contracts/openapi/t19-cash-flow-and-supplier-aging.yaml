@@ -1,0 +1,201 @@
+openapi: 3.0.3
+info:
+  title: Aluraya — Arus kas dan umur utang pemasok
+  version: 0.1.0
+  description: >-
+    Requires finance.read. Results are scoped to the session facility. Totals
+    cover the complete filtered set and do not depend on page size. Both reads
+    use a repeatable read transaction including an audit event.
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+paths:
+  /finance/cash-flow:
+    get:
+      operationId: cashFlow
+      description: >-
+        Native ledger only. Cash and bank dimensions are netted per document
+        and attributed to their own accounting dates, including reversals.
+        Administrative account openings and statement matches are excluded.
+        The operating category covers receipts, deposits, refunds, provider
+        fees and supplier payments. Other flows remain unclassified.
+      parameters:
+        - in: query
+          name: period_id
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Period totals including previous ledger opening and document page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item: { $ref: '#/components/schemas/CashFlowReport' }
+        '401': { description: Unauthenticated }
+        '403': { description: Access denied }
+        '404': { description: No such period in facility }
+        '409': { description: Not reportable or ledger validation failed }
+        '422': { description: Invalid period ID or pagination }
+  /finance/supplier-aging:
+    get:
+      operationId: supplierAging
+      description: >-
+        Outstanding invoices approved by the end of the requested WIB day.
+        Current day uses the database snapshot available when requested.
+        Deduct only payments approved by that cutoff, including partial payments.
+        Pending reservations are shown separately. Age is measured from due date.
+      parameters:
+        - in: query
+          name: as_of
+          description: Optional date up to today WIB. Defaults to today WIB.
+          schema: { type: string, format: date }
+        - in: query
+          name: supplier_code
+          description: Exact code, case-insensitive.
+          schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Outstanding invoices by due date and totals for all five age ranges.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item: { $ref: '#/components/schemas/SupplierAgingReport' }
+        '401': { description: Unauthenticated }
+        '403': { description: Access denied }
+        '409': { description: Payments exceed invoice }
+        '422': { description: Invalid date, supplier code or pagination }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: aluraya_session }
+  parameters:
+    Limit:
+      in: query
+      name: limit
+      description: Defaults to 20 for cash flow and 50 for supplier aging.
+      schema: { type: integer, minimum: 1, maximum: 100 }
+    Offset:
+      in: query
+      name: offset
+      schema: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+  schemas:
+    Money:
+      type: string
+      description: IDR, fixed point, four decimal places.
+      pattern: '^-?[0-9]+[.][0-9]{4}$'
+    Period:
+      type: object
+      required: [id, code, name, start_date, end_date, status]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        status: { type: string, enum: [open, closed] }
+    Movement:
+      type: object
+      required: [inflow, outflow, net]
+      properties:
+        inflow: { $ref: '#/components/schemas/Money' }
+        outflow: { $ref: '#/components/schemas/Money' }
+        net: { $ref: '#/components/schemas/Money' }
+    CashFlowReport:
+      type: object
+      required: [period, checked_at, document_count, transfer_count, unclassified_count, unposted_journals, totals, breakdown, documents]
+      properties:
+        period: { $ref: '#/components/schemas/Period' }
+        checked_at: { type: string, format: date-time }
+        document_count: { type: integer, format: int64, minimum: 0 }
+        transfer_count: { type: integer, format: int64, minimum: 0 }
+        unclassified_count: { type: integer, format: int64, minimum: 0 }
+        unposted_journals: { type: integer, format: int64, minimum: 0 }
+        totals:
+          allOf:
+            - $ref: '#/components/schemas/Movement'
+            - type: object
+              required: [opening, closing]
+              properties:
+                opening: { $ref: '#/components/schemas/Money' }
+                closing: { $ref: '#/components/schemas/Money' }
+        breakdown:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Movement'
+              - type: object
+                required: [activity, source_type, document_count]
+                properties:
+                  activity: { type: string, enum: [operating, unclassified] }
+                  source_type: { type: string }
+                  document_count: { type: integer, format: int64, minimum: 1 }
+        documents:
+          type: array
+          items:
+            type: object
+            required: [kind, accounting_date, entry_id, reversal_id, source_kind, source_id, journal_id, source_type, account_codes, net]
+            properties:
+              kind: { type: string, enum: [entry, reversal] }
+              accounting_date: { type: string, format: date }
+              entry_id: { type: string, format: uuid }
+              reversal_id: { type: string, format: uuid, nullable: true }
+              source_kind: { type: string, enum: [intent, settlement] }
+              source_id: { type: string, format: uuid }
+              journal_id: { type: string, format: uuid }
+              source_type: { type: string }
+              account_codes: { type: string }
+              net: { $ref: '#/components/schemas/Money' }
+    Bucket:
+      type: string
+      enum: [current, '1_30', '31_60', '61_90', over_90]
+    SupplierAgingReport:
+      type: object
+      required: [as_of, checked_at, invoice_count, supplier_count, outstanding, overdue, reserved, buckets, invoices]
+      properties:
+        as_of: { type: string, format: date }
+        checked_at: { type: string, format: date-time }
+        invoice_count: { type: integer, format: int64, minimum: 0 }
+        supplier_count: { type: integer, format: int64, minimum: 0 }
+        outstanding: { $ref: '#/components/schemas/Money' }
+        overdue: { $ref: '#/components/schemas/Money' }
+        reserved: { $ref: '#/components/schemas/Money' }
+        buckets:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items:
+            type: object
+            required: [bucket, invoice_count, outstanding, reserved]
+            properties:
+              bucket: { $ref: '#/components/schemas/Bucket' }
+              invoice_count: { type: integer, format: int64, minimum: 0 }
+              outstanding: { $ref: '#/components/schemas/Money' }
+              reserved: { $ref: '#/components/schemas/Money' }
+        invoices:
+          type: array
+          items:
+            type: object
+            required: [id, reference, supplier_code, supplier_name, invoice_date, due_date, overdue_days, bucket, amount, paid, reserved, outstanding]
+            properties:
+              id: { type: string, format: uuid }
+              reference: { type: string }
+              supplier_code: { type: string }
+              supplier_name: { type: string }
+              invoice_date: { type: string, format: date }
+              due_date: { type: string, format: date }
+              overdue_days: { type: integer, minimum: 0 }
+              bucket: { $ref: '#/components/schemas/Bucket' }
+              amount: { $ref: '#/components/schemas/Money' }
+              paid: { $ref: '#/components/schemas/Money' }
+              reserved: { $ref: '#/components/schemas/Money' }
+              outstanding: { $ref: '#/components/schemas/Money' }

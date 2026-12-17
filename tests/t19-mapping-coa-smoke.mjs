@@ -2,6 +2,7 @@
 // T19 mapping/COA review: real browser-origin Next proxy -> Go -> fresh PostgreSQL database.
 // All users, organization and clinical references are synthetic. No credentials
 // are logged, no existing database is reset/deleted, and no external API is used.
+import { ensureMappingAccounts } from "./finance-coa-fixture.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
@@ -143,19 +144,42 @@ ALTER DEFAULT PRIVILEGES FOR ROLE aluraya_migrator REVOKE EXECUTE ON FUNCTIONS F
   const draft=await createAccount("SYN_DRAFT", "draft");
   const submitted=await createAccount("SYN_SUBMITTED", "submitted", "liability", "credit");
   const retired=await createAccount("SYN_RETIRED", "retired", "expense", "debit");
-  let ar=await item("POST","finance/mappings",maker,{code:"SYN_AR_MAPPING",name:"Synthetic AR mapping",patient_ar_account:"syn_active",payer_ar_account:"SYN_SUBMITTED",unbilled_revenue_account:"SYN_MISSING_AR"},201);
-  ar=await item("POST",`finance/mappings/${ar.id}/submit`,maker,{version:ar.version});
-  ar=await item("POST",`finance/mappings/${ar.id}/approve`,checker,{version:ar.version});
-  let cash=await item("POST","finance/cash-mappings",maker,{code:"SYN_CASH_MAPPING",name:"Synthetic Cash mapping",cash_account:"SYN_ACTIVE",bank_account:"syn_draft",deposit_liability_account:"SYN_RETIRED",discount_account:"SYN_MISSING_CASH"},201);
-  cash=await item("POST",`finance/cash-mappings/${cash.id}/submit`,maker,{version:cash.version});
-  cash=await item("POST",`finance/cash-mappings/${cash.id}/approve`,checker,{version:cash.version});
-  assert.equal(ar.status,"active"); assert.equal(cash.status,"active");
+  async function activateMapping(resource, body) {
+    let row=await item("POST", resource, maker, body, 201);
+    const accounts=await ensureMappingAccounts({ item, call, maker, checker }, row);
+    const path=resource+"/"+row.id;
+    row=await item("POST", path+"/submit", maker, {version:row.version});
+    await call("POST", path+"/return", maker, {version:row.version}, 403);
+    row=await item("POST", path+"/return", checker, {version:row.version});
+    assert.equal(row.status, "draft");
+    row=await item("POST", path+"/submit", maker, {version:row.version});
+    row=await item("POST", path+"/approve", checker, {version:row.version});
+    assert.equal(row.status, "active");
+    for (const account of accounts.values()) {
+      await call("POST", "finance/accounts/"+account.id+"/retire", maker, {version:account.version, reason:"Synthetic active mapping dependency"}, 409);
+    }
+    return row;
+  }
+  const currentAR=await activateMapping("finance/mappings",{code:"SYN_CURRENT_AR",name:"Synthetic current AR",patient_ar_account:"SYN_PATIENT",payer_ar_account:"SYN_PAYER",unbilled_revenue_account:"SYN_REVENUE"});
+  await activateMapping("finance/cash-mappings",{code:"SYN_CURRENT_CASH",name:"Synthetic current cash",cash_account:"SYN_CASH",bank_account:"SYN_BANK",deposit_liability_account:"SYN_DEPOSIT",discount_account:"SYN_DISCOUNT"});
+  pass("independent review can return and approve both mappings, all seven active references block retirement");
+  const ar=await item("POST","finance/mappings",maker,{code:"SYN_AR_MAPPING",name:"Synthetic AR mapping",patient_ar_account:"syn_active",payer_ar_account:"SYN_SUBMITTED",unbilled_revenue_account:"SYN_MISSING_AR"},201);
+  const cash=await item("POST","finance/cash-mappings",maker,{code:"SYN_CASH_MAPPING",name:"Synthetic Cash mapping",cash_account:"SYN_ACTIVE",bank_account:"syn_draft",deposit_liability_account:"SYN_RETIRED",discount_account:"SYN_MISSING_CASH"},201);
+  await call("POST",`finance/mappings/${ar.id}/submit`,maker,{version:ar.version},409);
+  await call("POST",`finance/cash-mappings/${cash.id}/submit`,maker,{version:cash.version},409);
+  const candidate=await createAccount("SYN_CANDIDATE", "active");
+  let stale=await item("POST","finance/mappings",maker,{code:"SYN_STALE",name:"Synthetic stale AR",patient_ar_account:candidate.code,payer_ar_account:"SYN_PAYER",unbilled_revenue_account:"SYN_REVENUE"},201);
+  stale=await item("POST",`finance/mappings/${stale.id}/submit`,maker,{version:stale.version});
+  await item("POST",`finance/accounts/${candidate.id}/retire`,maker,{version:candidate.version,reason:"Synthetic retirement after submission"});
+  await call("POST",`finance/mappings/${stale.id}/approve`,checker,{version:stale.version},409);
+  assert.equal((await item("GET",`finance/mappings/${currentAR.id}`,maker)).status,"active");
+  pass("invalid drafts and stale approvals cannot replace active mappings");
   const arPath=`finance/mappings/${ar.id}/coa-review`,cashPath=`finance/cash-mappings/${cash.id}/coa-review`;
   // A valid synthetic immutable posting intent makes the no-mutation assertion
   // cover historical Finance data without involving a real patient or service.
   const intentID=randomUUID(),sourceID=randomUUID();
   await sql(`INSERT INTO finance.posting_intents(id,facility_id,source_key,source_type,source_id,payload_hash,currency,status,patient_amount,payer_amount,net_amount,total_dr,total_cr,mapping_id,mapping_snapshot,money_snapshot,lines,created_at)
-SELECT '${intentID}'::uuid,facility_id,'SYN_INTENT_REVIEW','charge','${sourceID}'::uuid,repeat('a',64),'IDR','native_pending',9,11,20,20,20,id,to_jsonb(m),'{}'::jsonb,'[{"account_code":"syn_active","dimension":"patient_ar","dr":"9.0000","cr":"0.0000"},{"account_code":"SYN_SUBMITTED","dimension":"payer_ar","dr":"11.0000","cr":"0.0000"},{"account_code":"SYN_MISSING_AR","dimension":"unbilled_revenue","dr":"0.0000","cr":"20.0000"}]'::jsonb,now() FROM finance.mappings AS m WHERE id='${ar.id}'::uuid;`);
+SELECT '${intentID}'::uuid,facility_id,'SYN_INTENT_REVIEW','charge','${sourceID}'::uuid,repeat('a',64),'IDR','native_pending',9,11,20,20,20,id,to_jsonb(m),'{}'::jsonb,'[{"account_code":"SYN_PATIENT","dimension":"patient_ar","dr":"9.0000","cr":"0.0000"},{"account_code":"SYN_PAYER","dimension":"payer_ar","dr":"11.0000","cr":"0.0000"},{"account_code":"SYN_REVENUE","dimension":"unbilled_revenue","dr":"0.0000","cr":"20.0000"}]'::jsonb,now() FROM finance.mappings AS m WHERE id='${currentAR.id}'::uuid;`);
   const snapshot=()=>sql(`SELECT md5(jsonb_build_object(
     'mappings',(SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM finance.mappings x WHERE facility_id='${facility}'::uuid),
     'cash',(SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM finance.cash_mappings x WHERE facility_id='${facility}'::uuid),
@@ -196,8 +220,9 @@ SELECT '${intentID}'::uuid,facility_id,'SYN_INTENT_REVIEW','charge','${sourceID}
   const readAfter=await call("GET",arPath,maker);
   assertField(readBefore,"payer_ar_account","submitted",submitted);assertField(readAfter,"payer_ar_account","active",activated);
   assert.equal(readAfter.mapping.version,ar.version);
+  assert.ok(readAfter.accounts.every(row=>row.issue), "mismatched case, category and missing code need correction");
   const historic=await item("GET",`finance/intents/${intentID}`,maker);
-  assert.equal(historic.status,"native_pending");assert.equal(historic.mapping_id,ar.id);assert.equal(historic.mapping_snapshot.payer_ar_account,"SYN_SUBMITTED");
+  assert.equal(historic.status,"native_pending");assert.equal(historic.mapping_id,currentAR.id);assert.equal(historic.mapping_snapshot.payer_ar_account,"SYN_PAYER");
   pass("new COA approval is visible only on a fresh read and leaves historical snapshot and pending status intact");
 
   const auditRows=JSON.parse(await sql(`SELECT coalesce(jsonb_agg(jsonb_build_object('actor',actor_id,'facility',facility_id,'action',action,'object_id',object_id,'details',details)),'[]'::jsonb)::text FROM audit.events WHERE facility_id='${facility}'::uuid AND action='finance.mapping.coa_review.read';`));

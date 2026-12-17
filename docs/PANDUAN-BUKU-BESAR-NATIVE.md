@@ -1,11 +1,11 @@
-# Panduan fondasi buku besar native
+# Panduan buku besar native
 
-Menu ini menampilkan catatan yang tersimpan dan keterkaitannya dengan jurnal serta sumber pada fasilitas yang sama. Pada tahap fondasi, sistem belum menyediakan pembuatan posting, saldo awal, reversal, rekonsiliasi atau laporan keuangan resmi. Jurnal disetujui tidak otomatis menjadi posting.
+Buku besar native menampilkan jurnal yang telah dibukukan pada fasilitas terkait. Persetujuan, pembukuan dan pembalikan merupakan tindakan terpisah. Lihat [urutan uji integrasi](AUDIT-INTEGRASI-AKUNTANSI-ALURAYA.md).
 
 1. Masuk dengan akun Finance berizin, lalu buka **Penjamin & tarif → Mapping & akuntansi → Buku besar native**.
 2. Pilih **Lihat catatan** untuk memeriksa tanggal akuntansi, sumber, jurnal, baris akun, debit dan kredit. Gunakan **Buka sumber** atau **Buka jurnal** untuk menelusuri asalnya.
 3. Gunakan halaman berikutnya atau muat ulang bila diperlukan. Jika belum ada catatan, layar menampilkan keadaan kosong; migrasi tidak membuat entri otomatis.
-4. Jika jurnal memiliki catatan ledger, penarikan persetujuan pra-posting tidak dapat dilakukan. Rincian memperlihatkan pembalikan terkait bila sudah ada. Pembuatan pembalikan untuk pengguna belum tersedia; penulis internal hanya diuji dengan data sintetis dan memerlukan prosedur Finance sebelum aktivasi.
+4. Jika jurnal sudah dibukukan, penarikan persetujuan ditolak. Pilih **Usulan pembalikan** untuk mengajukan koreksi dengan bukti dan review independen. Periksa dahulu apakah Billing sudah menerbitkan koreksi sumber.
 
 ## Mutasi akun per periode
 
@@ -29,4 +29,17 @@ Pada rincian catatan, pilih **Periksa rekonsiliasi**. Tinjau waktu pemeriksaan d
 
 Pemeriksaan hanya mencakup entri yang dipilih pada waktu tersebut; bukan saldo atau laporan resmi, bukti kelengkapan seluruh fasilitas, rekonsiliasi kas/bank/ERP maupun izin posting. Lihat [ADR-0024](adr/0024-t19-ledger-reconciliation.md).
 
-Pembuatan posting operasional harus menulis entri, ikatan pemilik, dan audit secara atomik setelah validasi ulang. Keputusan pemilik, kebijakan akuntansi, reversal dan rekonsiliasi harus disepakati sebelum fungsi tersebut diaktifkan. Lihat [ADR-0021](adr/0021-t19-native-ledger-foundation.md).
+Perintah pembukuan menyimpan entri, ikatan pemilik, bukti permintaan dan audit dalam satu transaksi. Peran aplikasi tidak memiliki hak menulis langsung ke tabel buku besar. [Kontrak buku besar](../contracts/openapi/t19-native-ledger.yaml) menjelaskan bentuk permintaan dan hasilnya.
+
+## Membukukan jurnal
+
+1. Tetapkan pemilik **Aluraya native** dan siapkan periode terbuka. Setelah jurnal disetujui, masuk sebagai petugas pembukuan dengan MFA. Pelaksana harus berbeda dari pembuat, editor terakhir, pengaju dan pemeriksa dokumen.
+2. Buka **Rekonsiliasi jurnal**, pilih **Menunggu pembukuan** lalu buka jurnal. Periksa kondisi, tanggal WIB, sumber, bukti dan keseimbangan akun. Tanggal mendatang ditolak.
+3. Centang konfirmasi setelah mencocokkan dokumen. Pilih **Bukukan jurnal**. Jika respons terputus, periksa entri terkait sebelum mencoba kembali. Pengiriman ulang dari formulir yang sama menggunakan kunci yang sama.
+4. Pilih **Buka entri buku besar** untuk menelusuri entri dan koreksi. Untuk kasus yang sudah dikoreksi oleh Billing, gunakan jurnal koreksi sumber agar transaksi tidak dikurangi dua kali.
+
+## Neraca saldo
+
+Pilih periode terbuka. Saldo awal merupakan nilai neto entri dan pembalikan periode terdahulu per akun. Mutasi mengikuti tanggal akuntansi dalam periode pilihan. Total mencakup semua halaman. Saldo awal administratif pada Kas & Bank tidak membuat entri buku besar.
+
+Cocokkan kedua sisi neraca, periksa jurnal yang belum dibukukan dan telusuri sumber yang belum memiliki jurnal melalui **Rekonsiliasi fasilitas**. Periode tertutup tetap dapat dibaca. Hasil kumulatif belum dipindahkan ke ekuitas oleh [penutupan periode](PANDUAN-PERIODE-AKUNTANSI.md). Bandingkan dengan **Umur piutang** pada tanggal yang sesuai karena laporan tersebut memakai saldo Billing terkini.

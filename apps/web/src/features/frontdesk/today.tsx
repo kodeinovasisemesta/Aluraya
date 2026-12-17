@@ -10,6 +10,9 @@ import { usePrivacy } from "@/components/platform/privacy";
 import { StatCard } from "@/components/platform/stat-card";
 import { countLabel } from "@/lib/count";
 import type { Patient } from "@/features/mpi/types";
+import { DailyDemoPanel } from "./daily-demo-panel";
+import { canPrepareDemo, type DemoRegistration } from "./daily-demo";
+import { WalkInPage } from "./walk-in-page";
 import { RegistrationIdentity } from "./registration-identity";
 import { useDeskClock, useDeskRead } from "./desk-read";
 import { FrontdeskGate, FrontdeskNav, jakartaInput, Pagination, SelectField, Status } from "./shared";
@@ -47,7 +50,7 @@ function TodayBookings({ date, canCheckIn, findBooking, closeSearch }: { date: s
       <Button size="sm" variant="ghost" onClick={closeSearch}>Tutup pencarian</Button>
     </Box>}
     {patient && <HStack mb="4" flexWrap="wrap" gap="3">
-      <Text fontSize="sm">Booking untuk <strong>{patient.name}</strong> · RM {patient.mrn}</Text>
+      <Text fontSize="sm">Booking untuk <strong>{display(patient.name)}</strong> · RM {patient.mrn}</Text>
       <Button size="xs" variant="outline" onClick={() => { setPatient(null); setOffset(0); }}>Tampilkan semua pasien</Button>
     </HStack>}
     {worklist.error && <Notice error>{worklist.error}</Notice>}
@@ -71,7 +74,10 @@ function TodayBookings({ date, canCheckIn, findBooking, closeSearch }: { date: s
           <Table.Cell display={{ base: "none", md: "table-cell" }}>{destination}</Table.Cell>
           <Table.Cell display={{ base: "none", md: "table-cell" }}><Status value={row.status} /></Table.Cell>
           <Table.Cell textAlign="end" px={{ base: "0", md: "3" }}>
-            {row.encounter_id ? <Link prefetch={false} href={`/frontdesk/encounters/${row.encounter_id}/tiket`}><u>Lihat nomor antrean</u></Link>
+            {row.encounter_id ? <Flex direction="column" align="end" gap="2" overflowWrap="anywhere">
+              {session.permissions.includes("scope.read") && <Link prefetch={false} href={`/frontdesk/encounters/${row.encounter_id}`}><strong>Perjalanan pasien</strong></Link>}
+              <Link prefetch={false} href={`/frontdesk/encounters/${row.encounter_id}/tiket`}><u>Lihat nomor antrean</u></Link>
+            </Flex>
               : active && canCheckIn ? <Button asChild size="sm" variant="outline" colorPalette="brand"><Link prefetch={false} href={`/frontdesk/bookings/${row.id}/check-in`}>Check-in</Link></Button>
               : <Text fontSize="xs" color="fg.muted">{row.status === "needs_reschedule" ? "Tinjau di Kelola booking" : "—"}</Text>}
           </Table.Cell>
@@ -97,10 +103,13 @@ function DeskStats({ date }: { date: string }) {
 }
 
 function Desk() {
-  const { permissions } = useSession();
+  const session = useSession();
+  const { permissions } = session;
+  const [demo, setDemo] = useState<DemoRegistration>();
   const canCheckIn = permissions.includes("frontdesk.write") && permissions.includes("mpi.read");
   const [findBooking, setFindBooking] = useState(false);
   const date = jakartaInput(useDeskClock()).slice(0, 10);
+  if (demo && canPrepareDemo(session)) return <WalkInPage demo={demo} cancelDemo={() => setDemo(undefined)} />;
   return <>
     <PageIntro title="Loket hari ini" description={`${displayDay.format(new Date(date + "T12:00:00+07:00"))} · pilih pasien yang datang, periksa identitas, lalu terbitkan nomor antrean.`} action={<>
       <Button asChild size="sm" variant="outline" bg="white"><a href="#booking-hari-ini" onClick={() => setFindBooking(permissions.includes("mpi.read"))}><CalendarDays size={15} />{canCheckIn ? "Check-in booking" : "Lihat booking"}</a></Button>
@@ -108,6 +117,7 @@ function Desk() {
     </>} />
     <FrontdeskNav />
     <DeskStats key={`stats-${date}`} date={date} />
+    <DailyDemoPanel key={`demo-${date}`} date={date} register={setDemo} />
     <TodayBookings key={date} date={date} canCheckIn={canCheckIn} findBooking={findBooking} closeSearch={() => setFindBooking(false)} />
   </>;
 }

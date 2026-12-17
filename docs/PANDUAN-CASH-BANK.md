@@ -1,4 +1,4 @@
-# Panduan Cash & Bank: master dan saldo awal
+# Panduan Cash & Bank
 
 Halaman **Finance → Cash & Bank** menyiapkan daftar kas dan rekening beserta catatan saldo awal. Pencatatan ini belum menambah saldo buku besar, menghubungkan rekening bank atau membuktikan dana tersedia. Gunakan data simulasi untuk pengujian dan tetapkan data resmi melalui Finance rumah sakit.
 
@@ -8,7 +8,7 @@ Halaman **Finance → Cash & Bank** menyiapkan daftar kas dan rekening beserta c
 4. Reviewer yang berbeda dari pembuat, editor terakhir dan pengaju memeriksa sumber bukti dan akun COA. Reviewer dapat menyetujui atau mengembalikan dengan alasan. Keadaan COA diperiksa kembali saat pengajuan dan persetujuan; jika akun berubah, tindak lanjuti terlebih dahulu.
 5. Lihat status dan riwayat untuk menelusuri keputusan. Periksa kemungkinan duplikasi rekening secara manual: empat digit terakhir tidak cukup untuk membuktikan identitas rekening.
 
-Persetujuan menyimpan master dan catatan saldo awal sebagai fondasi. Ia belum melakukan posting jurnal, menghasilkan saldo berjalan, menerima mutasi bank, membayar dana, atau merekonsiliasi rekening koran. Penyesuaian data yang sudah disetujui, mutasi, transfer, dan rekonsiliasi memerlukan pengembangan serta kebijakan Finance selanjutnya. Pengguna harus memiliki akses Finance dan autentikasi yang diwajibkan.
+Persetujuan master menyimpan saldo awal administratif. Untuk melihat saldo tertaut, tetapkan cutoff dan periksa penerimaan, pengembalian serta pembukuan pada bagian berikut. Saldo awal ini tidak membuat jurnal. Gunakan akun Finance dengan autentikasi dua langkah.
 
 ## Menautkan penerimaan invoice tunai
 
@@ -47,13 +47,36 @@ Penggunaan deposit untuk membayar invoice bukan penerimaan uang kedua. Kaitan, p
 
 Pada rincian rekening bank aktif, Finance meninjau kandidat digital yang telah dikonfirmasi Billing, lalu memeriksa bukti dan memilih rekening tujuan atau pengeluaran secara eksplisit. Kode COA yang sama tidak membuktikan rekening bank yang digunakan. Penerimaan dan refund deposit juga ditampilkan jika sumbernya valid; penggunaan deposit pada invoice tidak menjadi penerimaan kedua. Reviewer berbeda dapat membatalkan kaitan keliru dengan alasan dan histori tersimpan.
 
-Konfirmasi provider bukan bukti dana telah masuk rekening koran. Cutoff rekening bank dapat ditetapkan dan ditinjau secara terpisah dari kas; saldo berjalan, settlement bank, posting dan rekonsiliasi belum tersedia. Provider produksi perlu dikonfigurasi dan diverifikasi terpisah. Lihat [ADR-0035](adr/0035-t19-bank-digital-links.md).
+Konfirmasi provider bukan bukti dana telah masuk rekening koran. Tetapkan cutoff rekening bank secara terpisah dari kas. Penautan dan pembukuan merupakan dua langkah terpisah. Provider produksi perlu dikonfigurasi dan diverifikasi terpisah. Lihat [ADR-0035](adr/0035-t19-bank-digital-links.md).
 
 ## Cutoff saldo awal rekening bank
 
 Pada rincian rekening aktif, petugas Finance menetapkan waktu dalam WIB pada tanggal saldo awal dan referensi bukti, kemudian mengajukan kepada reviewer berbeda. Reviewer dapat menyetujui atau mengembalikan usulan. Cutoff yang disetujui belum dapat diubah atau dicabut; periksa waktu dan bukti sebelum persetujuan.
 
-Aktivitas tertaut dan pemeriksaan sumber membandingkan cutoff dengan waktu kejadian yang dicatat sumber provider: lebih awal ditandai **sebelum**, sedangkan waktu yang sama atau lebih lambat ditandai **pada/setelah**. Waktu provider bukan waktu mutasi rekening koran, dan label ini tidak membuktikan dana sudah masuk atau keluar dari rekening bank. Tidak ada perhitungan saldo atau posting otomatis. Rincian: [ADR-0036](adr/0036-t19-bank-opening-cutoff.md).
+Aktivitas tertaut dan pemeriksaan sumber membandingkan cutoff dengan waktu kejadian yang dicatat sumber provider: lebih awal ditandai **sebelum**, sedangkan waktu yang sama atau lebih lambat ditandai **pada/setelah**. Waktu provider bukan waktu mutasi rekening koran, dan label ini tidak membuktikan dana sudah masuk atau keluar dari rekening bank. Untuk transfer penjamin, waktu penerimaan berasal dari bukti mutasi yang diperiksa. Perhitungan saldo tertaut memerlukan pembukuan. Rincian: [ADR-0036](adr/0036-t19-bank-opening-cutoff.md).
+
+## Transfer penjamin untuk beberapa invoice
+
+Gunakan **Cash & Bank → rekening bank aktif → Transfer penjamin** untuk memeriksa rincian satu transfer masuk dari penjamin. Akses memerlukan `finance.read`. Hasil mencerminkan data saat diperiksa. Sistem hanya mencatat audit pembacaan. Saldo, kuitansi, pembayaran, jurnal dan status klaim tetap sama.
+
+1. Pilih **Cocokkan invoice**, lalu pilih satu mutasi masuk yang sudah disetujui tanpa kaitan langsung. Gunakan halaman mutasi berikutnya bila perlu. Mutasi yang sudah dipakai dalam grup draf, diajukan atau disetujui akan ditolak saat pemeriksaan.
+2. Isi kode penjamin sesuai master fasilitas dan 2–50 nomor invoice terbit yang berbeda. Semua invoice harus milik penjamin itu. Masukkan alokasi rupiah bulat positif tanpa pemisah ribuan. Gunakan nomor invoice dari rincian pembayaran, tanpa menyalin identitas atau data medis pasien.
+3. Pilih **Periksa alokasi**. Total harus sama persis dengan mutasi. Selisih positif berarti masih ada dana yang belum dibagi. Selisih negatif berarti pembagian melebihi mutasi. Setiap baris dibandingkan dengan sisa bagian penjamin setelah kredit, pembayaran, pengembalian terkonfirmasi dan dana yang dicadangkan untuk pembayaran tertunda.
+4. Jika ada klaim, periksa sisa nominal yang disetujui. Klaim yang masih menunggu, pernah direkonsiliasi, atau berbeda dari isi invoice terkini perlu ditelaah melalui menu Klaim. Hasil cocok juga memungkinkan alokasi sebagian dan tidak berarti semua invoice lunas.
+
+Contoh uji menggunakan mutasi Rp100.000 dan dua invoice dengan sisa yang tersedia Rp70.000 dan Rp40.000. Alokasi Rp60.000 dan Rp40.000 cocok. Alokasi Rp71.000 dan Rp29.000 melampaui sisa invoice pertama meskipun totalnya sama. Ulangi pemeriksaan setelah perubahan data. Pratinjau tidak mencadangkan mutasi atau menggantikan bukti penerimaan.
+
+### Mengajukan dan memeriksa transfer
+
+1. Pastikan rekening yang dipilih memakai COA bank pada **Mapping kas** aktif. Cocokkan bukti, waktu aktual penerimaan dalam WIB, tanggal buku dan nomor invoice. Jangan gunakan penerimaan digital yang sudah pernah dicatat.
+2. Setelah semua baris sesuai, petugas dengan izin `finance.write` mengisi waktu dan referensi bukti sepanjang 10–200 karakter. Centang konfirmasi dan pilih **Ajukan transfer**. Gunakan referensi dokumen internal tanpa data medis atau nomor rekening lengkap.
+3. Pengajuan mengunci mutasi untuk satu transfer. Porsi piutang belum berubah. Jika terjadi gangguan, periksa **Riwayat transfer** sebelum mencoba lagi. Permintaan yang sama dapat diulang tanpa membuat penerimaan kedua.
+4. Petugas berbeda dengan izin `finance.review` membuka **Riwayat transfer → Lihat rincian**. Periksa penjamin, masing-masing invoice, waktu dan jumlah terhadap bukti. Pilih **Setujui transfer**, masukkan referensi pemeriksaan, centang konfirmasi dan pilih **Konfirmasi penerimaan**.
+5. Bila ada selisih atau perubahan tagihan, pilih **Tolak transfer**, isi alasan dan pilih **Konfirmasi penolakan**. Bukti dapat dipakai kembali untuk pengajuan baru. Alasan penolakan tetap tercatat.
+6. Setelah dikonfirmasi, cocokkan nomor kuitansi dan sumber jurnal per invoice. Akses invoice dan kuitansi lengkap memerlukan `billing.read`. Periksa sisa piutang penjamin. Porsi pasien tetap. Untuk klaim, lakukan rekonsiliasi tersendiri di **Klaim**.
+7. Buka **Akuntansi → Antrean posting** dan proses setiap sumber penerimaan sesuai [panduan buku besar](PANDUAN-BUKU-BESAR-NATIVE.md). Untuk transfer Rp1.000.000 yang dialokasikan Rp600.000 dan Rp400.000, periksa dua kuitansi serta total debit bank dan kredit piutang penjamin masing-masing Rp1.000.000. Jangan menambahkan mutasi Rp1.000.000 sebagai penerimaan ketiga.
+
+**Batas koreksi.** Pengajuan mewajibkan seluruh nilai mutasi terbagi. Sisa tagihan per invoice boleh tetap ada. Transfer yang sudah dikonfirmasi tidak dapat dibatalkan melalui kasir, pengembalian digital atau pencabutan mutasi. Jika ada kekeliruan, hentikan pencatatan ulang dan serahkan bukti ke penanggung jawab Finance untuk rekonsiliasi. Pembalikan jurnal saja tidak mengembalikan piutang Billing. Fitur ini hanya mencatat dana yang sudah diterima.
 
 ## Mencatat bukti mutasi rekening koran
 
@@ -80,4 +103,21 @@ Transaksi tidak dapat digunakan sekaligus pada pencocokan satu-ke-satu dan grup 
 
 Pada grup penerimaan masuk, jika bukti menunjukkan ada biaya provider, pilih opsi biaya, masukkan jumlah dan referensi bukti, lalu pilih akun COA beban aktif bersaldo normal debit. Jumlah sumber bruto dikurangi biaya harus tepat sama dengan nominal bukti rekening koran. Sistem tidak menetapkan biaya otomatis dari selisih.
 
-Tinjau bersama sumber dan bukti lalu ajukan kepada reviewer berbeda. Data grup dan biaya tidak dapat diubah setelah dibuat; batalkan atau cabut grup sesuai kewenangan dan buat ulang jika keliru. Fitur ini belum mendukung biaya untuk grup refund, pajak, atau selisih lainnya, dan belum memposting biaya ke buku besar. Rincian: [ADR-0040](adr/0040-t19-bank-provider-fee.md).
+1. Cocokkan nilai bruto seluruh penerimaan, biaya dan mutasi bersih. Misalnya penerimaan bruto Rp1.000.000 dengan biaya Rp10.000 harus cocok dengan mutasi masuk Rp990.000. Penjamin yang mentransfer dana langsung mengikuti alur **Transfer penjamin**.
+2. Ajukan grup untuk pemeriksaan petugas lain. Persetujuan menghasilkan satu sumber biaya per grup. Buka sumber jurnal dari rincian grup dan periksa debit beban penyedia serta kredit bank. Sumber penerimaan bruto tetap utuh.
+3. Siapkan, tinjau dan bukukan jurnal sesuai kewenangan. Sesudah semua penerimaan dan biaya dibukukan, cocokkan saldo tertaut dengan bukti. Jika transaksi berada setelah cutoff, kenaikan bersih untuk contoh di atas sebesar Rp990.000.
+4. Jika salah, selesaikan pembatalan draf atau penarikan jurnal yang masih aktif. Jika biaya sudah dibukukan, selesaikan persetujuan dan pelaksanaan pembalikan terlebih dahulu. Setelah itu cabut grup dengan alasan. Riwayat jurnal yang dibalik tetap tersimpan.
+
+Biaya untuk grup refund, pajak dan selisih lain berada di luar alur ini. Lihat [keputusan desain biaya penyedia](adr/0040-t19-bank-provider-fee.md).
+
+## Menelusuri pembayaran pemasok
+
+Catat pembayaran dari **Akuntansi → Utang pemasok → Catat pembayaran** pada faktur yang disetujui. Untuk bank, siapkan mutasi keluar tanpa kaitan yang sudah disetujui. Pengajuan pembayaran menahan mutasi selama pemeriksaan. Pengembalian melepas mutasi, sedangkan persetujuan menetapkan kaitan ke sumber jurnal. Buka daftar rekonsiliasi bank atau rincian mutasi untuk menelusuri dokumen pemasok. Untuk kas, gunakan bukti kas keluar dan waktu pembayaran. Ikuti [panduan utang pemasok](PANDUAN-UTANG-PEMASOK.md).
+
+## Memeriksa saldo tertaut
+
+Buka **Pemeriksaan sumber kas** atau **Pemeriksaan sumber bank**. Saldo muncul bila COA aktif, sumber yang diperiksa sesuai dan cutoff yang disetujui telah berlaku. Perhitungan menggunakan seluruh halaman meski daftar difilter.
+
+Mulai dari saldo awal administratif, tambahkan penerimaan yang sudah dibukukan lalu kurangi refund yang sudah dibukukan, **Biaya diperhitungkan** dan **Pembayaran pemasok dibukukan**. Angka pembayaran pemasok disetujui mencakup dokumen yang masih menunggu pembukuan. Hanya kaitan aktif ke kas atau rekening tersebut dengan waktu sumber tepat pada atau sesudah cutoff yang dihitung. Entri yang dibalik, transaksi yang belum dibukukan dan penerapan deposit ke invoice tidak ditambahkan. Perubahan kaitan aktif dapat mengubah hasil.
+
+Tinjau jumlah sumber yang belum tertaut dan cocokkan bukti rekening koran. Biaya penyedia untuk semua grup disetujui pada rekening itu ditampilkan terpisah tanpa filter tanggal. Biaya baru mengurangi saldo sekali jika jurnal biayanya serta seluruh penerimaan grup sudah dibukukan, belum dibalik, dan waktu sumbernya termasuk sejak cutoff. Waktu sumber biaya mengikuti persetujuan grup. Saldo tertaut tidak mencakup pengeluaran di luar alur ini dan tidak menggantikan saldo buku besar, kas fisik atau saldo bank.

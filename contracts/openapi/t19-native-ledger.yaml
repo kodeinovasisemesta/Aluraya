@@ -1,16 +1,130 @@
 openapi: 3.0.3
 info:
-  title: Aluraya Finance native ledger read-only foundation
-  version: 0.1.0
+  title: Aluraya Finance native ledger and trial balance
+  version: 0.2.0
   description: >-
-    Read-only technical foundation; no operational writer, posting endpoint, ERP integration,
-    balances, operational reversal or automatic ledger entries are available. Finance access and facility
-    scope are required; reads are audited and fail closed.
+    Finance reads and ledger commands are scoped to one facility. Writing requires
+    the independent finance_poster role, MFA, finance.read, the command permission,
+    an approved native GL owner, an approved document and an open period. Amounts
+    and accounts are derived server-side. Each command and its audit are atomic.
 servers:
   - url: /
 security:
   - sessionCookie: []
 paths:
+  /api/v1/finance/journals/{id}/post:
+    post:
+      operationId: postApprovedJournal
+      description: Requires finance.post and CSRF. Retrying the same document version and request key as the same actor returns the original receipt.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LedgerCommand'}
+      responses:
+        '200':
+          description: Committed receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry_id, replayed]
+                properties:
+                  entry_id: {type: string, format: uuid}
+                  replayed: {type: boolean}
+        '401': {description: Authentication required}
+        '403': {description: Invalid session, permission, separation of duties or CSRF}
+        '404': {description: Document not found in facility}
+        '409': {description: Changed version, duplicate source, conflicting correction, scope or state}
+        '422': {description: Invalid document version or request key}
+        '503': {description: Database or audit unavailable}
+  /api/v1/finance/reversal-proposals/{id}/execute:
+    post:
+      operationId: executeApprovedReversal
+      description: Requires finance.reverse and CSRF. Retrying the same document version and request key as the same actor returns the original receipt.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LedgerCommand'}
+      responses:
+        '200':
+          description: Committed receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reversal_id, replayed]
+                properties:
+                  reversal_id: {type: string, format: uuid}
+                  replayed: {type: boolean}
+        '401': {description: Authentication required}
+        '403': {description: Invalid session, permission, separation of duties or CSRF}
+        '404': {description: Document not found in facility}
+        '409': {description: Changed version, duplicate source, conflicting correction, scope or state}
+        '422': {description: Invalid document version or request key}
+        '503': {description: Database or audit unavailable}
+  /api/v1/finance/trial-balance:
+    get:
+      operationId: readNativeTrialBalance
+      description: Requires finance.read. Posted amounts only. Earlier balances, totals and counts cover the full facility scope through the selected period.
+      parameters:
+        - {in: query, name: period_id, required: true, schema: {type: string, format: uuid}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+      responses:
+        '200':
+          description: Opening, movement and closing amounts per account and totals as exact decimal IDR strings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    type: object
+                    required: [period, checked_at, balanced, document_count, account_count, unposted_journals, accounts, totals]
+                    properties:
+                      period: {type: object}
+                      checked_at: {type: string, format: date-time}
+                      balanced: {type: boolean}
+                      document_count: {type: integer}
+                      account_count: {type: integer}
+                      unposted_journals: {type: integer}
+                      accounts:
+                        type: array
+                        items:
+                          allOf:
+                            - {$ref: '#/components/schemas/BalanceAmounts'}
+                            - type: object
+                              properties:
+                                account_id: {type: string, format: uuid}
+                                account_code: {type: string}
+                                account_name: {type: string}
+                                category: {type: string}
+                      totals:
+                        allOf:
+                          - {$ref: '#/components/schemas/BalanceAmounts'}
+                          - type: object
+                            properties:
+                              revenue: {type: string}
+                              expense: {type: string}
+                              net_income: {type: string}
+                              assets: {type: string}
+                              liabilities: {type: string}
+                              equity: {type: string}
+                              unclosed_income: {type: string}
+        '403': {description: Finance read access required}
+        '404': {description: Period not found in facility}
+        '409': {description: Period not open or ledger inconsistency}
+        '422': {description: Invalid period or pagination}
+        '503': {description: Database or audit unavailable}
   /api/v1/finance/ledger-reconciliation:
     get:
       operationId: facilityLedgerReconciliation
@@ -143,7 +257,7 @@ paths:
       description: >-
         Returns the full reversal for an existing original entry in the current facility, or null
         when none exists. Reads are audited; failure to record audit aborts the response.
-        No operational posting or reversal writer is exposed.
+        Use the approved journal or reversal proposal for changes.
       parameters:
         - name: id
           in: path
@@ -219,6 +333,23 @@ components:
   securitySchemes:
     sessionCookie: {type: apiKey, in: cookie, name: aluraya_session}
   schemas:
+    LedgerCommand:
+      type: object
+      additionalProperties: false
+      required: [version, request_key]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        request_key: {type: string, format: uuid}
+    BalanceAmounts:
+      type: object
+      required: [opening_dr, opening_cr, total_dr, total_cr, closing_dr, closing_cr]
+      properties:
+        opening_dr: {type: string}
+        opening_cr: {type: string}
+        total_dr: {type: string}
+        total_cr: {type: string}
+        closing_dr: {type: string}
+        closing_cr: {type: string}
     LedgerEntry:
       type: object
       required: [id, journal_id, source_kind, source_id, accounting_date, currency, total_dr, total_cr, created_at]

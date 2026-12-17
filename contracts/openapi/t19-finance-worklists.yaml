@@ -1,0 +1,146 @@
+openapi: 3.1.0
+info:
+  title: Aluraya Finance — klasifikasi pemakaian stok unit
+  version: 0.1.0
+  description: >-
+    Klasifikasi finansial pengeluaran obat unit setelah retur. Persetujuan tidak
+    membuat biaya, invoice, penerimaan atau jurnal. Laporan umur piutang tersedia
+    pada t19-coa-mapping-review.yaml.
+security: [{sessionCookie: []}]
+paths:
+  /api/v1/finance/floor-stock:
+    get:
+      operationId: listFloorStock
+      summary: Baca stok unit dengan jumlah neto positif pada fasilitas saat ini
+      description: Memerlukan finance.read. Filter open mengecualikan approved. Filter billable hanya memuat keputusan billable yang disetujui.
+      parameters:
+        - name: status
+          in: query
+          schema: {type: string, enum: [open, pending, submitted, returned, approved, adjusted, billable], default: open}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+      responses:
+        '200':
+          description: Diurutkan menurut waktu dan ID mutasi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset, has_more]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Item'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  has_more: {type: boolean}
+        '403': {description: Akses ditolak}
+        '422': {description: Filter atau halaman tidak valid}
+  /api/v1/finance/floor-stock/{id}/submit:
+    post:
+      operationId: submitFloorStock
+      summary: Ajukan klasifikasi untuk status pending, returned atau adjusted
+      description: Memerlukan finance.read dan finance.write.
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Evidence'}
+                - type: object
+                  required: [decision]
+                  properties: {decision: {$ref: '#/components/schemas/Decision'}}
+              unevaluatedProperties: false
+      responses:
+        '200': {$ref: '#/components/responses/Version'}
+        '403': {description: Akses ditolak}
+        '404': {description: Mutasi tidak tersedia pada fasilitas ini}
+        '409': {description: Versi, jumlah neto atau status berubah}
+        '422': {description: Isian tidak sah}
+  /api/v1/finance/floor-stock/{id}/approve:
+    post:
+      operationId: approveFloorStock
+      summary: Setujui usulan petugas lain
+      description: Memerlukan finance.read dan finance.review.
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: '#/components/schemas/Evidence'}]
+              unevaluatedProperties: false
+      responses:
+        '200': {$ref: '#/components/responses/Version'}
+        '403': {description: Akses ditolak atau penelaah adalah pengusul}
+        '404': {description: Mutasi tidak tersedia pada fasilitas ini}
+        '409': {description: Versi, jumlah neto atau status berubah}
+        '422': {description: Isian tidak sah}
+  /api/v1/finance/floor-stock/{id}/return:
+    post:
+      operationId: returnFloorStock
+      summary: Kembalikan usulan petugas lain untuk perbaikan
+      description: Memerlukan finance.read dan finance.review.
+      parameters: [{$ref: '#/components/parameters/ID'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Evidence'}
+                - type: object
+                  required: [correction]
+                  properties: {correction: {$ref: '#/components/schemas/Correction'}}
+              unevaluatedProperties: false
+      responses:
+        '200': {$ref: '#/components/responses/Version'}
+        '403': {description: Akses ditolak atau penelaah adalah pengusul}
+        '404': {description: Mutasi tidak tersedia pada fasilitas ini}
+        '409': {description: Versi, jumlah neto atau status berubah}
+        '422': {description: Isian tidak sah}
+components:
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: aluraya_session}
+  parameters:
+    ID: {name: id, in: path, required: true, schema: {type: string, format: uuid}, description: ID mutasi pengeluaran}
+    CSRF: {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+  responses:
+    Version:
+      description: Versi klasifikasi setelah aksi
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version]
+            properties: {version: {type: integer, minimum: 1}}
+  schemas:
+    Decision: {type: string, enum: [billable, bundled, unit_expense]}
+    Correction: {type: string, enum: [evidence, decision, both]}
+    Evidence:
+      type: object
+      required: [version, quantity, evidence_ref]
+      properties:
+        version: {type: integer, minimum: 0}
+        quantity: {type: string, description: Salin persis jumlah neto terkini dari daftar}
+        evidence_ref: {type: string, pattern: '^[A-Za-z][A-Za-z0-9_./-]{2,79}$'}
+    Item:
+      type: object
+      required: [movement_id, occurred_at, item_code, base_unit, location_code, batch_code, quantity, status, version, mine]
+      properties:
+        movement_id: {type: string, format: uuid}
+        occurred_at: {type: string, format: date-time}
+        item_code: {type: string}
+        base_unit: {type: string}
+        location_code: {type: string}
+        batch_code: {type: string}
+        quantity: {type: string}
+        status: {type: string, enum: [pending, submitted, returned, approved, adjusted]}
+        version: {type: integer, minimum: 0}
+        mine: {type: boolean}
+        decision: {$ref: '#/components/schemas/Decision'}
+        evidence_ref: {type: string}
+        submitted_at: {type: string, format: date-time}
+        review_ref: {type: string}
+        reviewed_at: {type: string, format: date-time}
+        correction: {$ref: '#/components/schemas/Correction'}

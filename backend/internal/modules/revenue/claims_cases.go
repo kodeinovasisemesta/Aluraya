@@ -28,20 +28,35 @@ type ClaimProfileInput struct {
 func clDocumentKind(k string) bool {
 	return k == "clinical_summary" || k == "service_detail" || k == "payer_authorization" || k == "grouper_output" || k == "supporting_evidence"
 }
-func (s *ClaimsService) createProfile(ctx context.Context, tx *gorm.DB, p identityapi.Principal, in ClaimProfileInput) (any, error) {
-	in.Code = strings.ToUpper(strings.TrimSpace(in.Code))
-	if !revCode.MatchString(in.Code) || !clText(in.Name, 2, 200) || (in.PayerKind != "bpjs" && in.PayerKind != "insurance" && in.PayerKind != "corporate") || !clText(in.SchemaVersion, 1, 100) || !clText(in.GrouperVersion, 1, 100) || (in.VClaimAdapter != "disabled" && in.VClaimAdapter != "manual_reference") || (in.EKlaimAdapter != "disabled" && in.EKlaimAdapter != "manual_handoff") || in.ManualTransport != "manual_handoff" || !clText(in.Instructions, 10, 4000) || len(in.RequiredDocuments) < 2 || len(in.RequiredDocuments) > 5 {
-		return nil, clInvalid("Profil, versi skema/grouper dan mode manual eksplisit wajib valid.")
+
+// Validate the same adapter modes and packet requirements on creation and revision.
+func (in ClaimProfileInput) validate() error {
+	if !revCode.MatchString(in.Code) || !clText(in.Name, 2, 200) ||
+		(in.PayerKind != "bpjs" && in.PayerKind != "insurance" && in.PayerKind != "corporate") ||
+		!clText(in.SchemaVersion, 1, 100) || !clText(in.GrouperVersion, 1, 100) ||
+		(in.VClaimAdapter != "disabled" && in.VClaimAdapter != "manual_reference") ||
+		(in.EKlaimAdapter != "disabled" && in.EKlaimAdapter != "manual_handoff") ||
+		in.ManualTransport != "manual_handoff" || !clText(in.Instructions, 10, 4000) ||
+		len(in.RequiredDocuments) < 2 || len(in.RequiredDocuments) > 5 {
+		return clInvalid("Profil, versi skema/grouper dan mode manual eksplisit wajib valid.")
 	}
 	seen := map[string]bool{}
 	for _, k := range in.RequiredDocuments {
 		if !clDocumentKind(k) || seen[k] {
-			return nil, clInvalid("Checklist dokumen tidak sah atau duplikat.")
+			return clInvalid("Checklist dokumen tidak sah atau duplikat.")
 		}
 		seen[k] = true
 	}
 	if !seen["clinical_summary"] || !seen["service_detail"] {
-		return nil, clInvalid("Checklist minimal clinical_summary dan service_detail diperlukan.")
+		return clInvalid("Checklist minimal clinical_summary dan service_detail diperlukan.")
+	}
+	return nil
+}
+
+func (s *ClaimsService) createProfile(ctx context.Context, tx *gorm.DB, p identityapi.Principal, in ClaimProfileInput) (any, error) {
+	in.Code = strings.ToUpper(strings.TrimSpace(in.Code))
+	if err := in.validate(); err != nil {
+		return nil, err
 	}
 	var n int64
 	if e := tx.Model(&ClaimProfile{}).Where("facility_id=? AND code=?", p.FacilityID, in.Code).Count(&n).Error; e != nil {

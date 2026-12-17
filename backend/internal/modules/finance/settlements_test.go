@@ -3,8 +3,11 @@ package finance
 import (
 	financeapi "aluraya/backend/internal/modules/finance/api"
 	"aluraya/backend/internal/platform/audit"
+	"aluraya/backend/internal/testutil"
 	"context"
 	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -106,6 +109,7 @@ func TestSettlementPostgresIntegration(t *testing.T) {
 	for _, a := range []string{actor, reviewer} {
 		must(db.Exec("INSERT INTO iam.users(id,email,name,password_hash,role,facility_id,unit_id) VALUES(?,?,'Synthetic Finance Actor','unused','admin',?,?)", a, a+"@example.test", fac, id()).Error)
 	}
+	testutil.Chart{Patient: "SYN_PATIENT_AR", Payer: "SYN_PAYER_AR", Revenue: "SYN_UNBILLED", Cash: "SYN_CASH", Bank: "SYN_BANK", Deposit: "SYN_DEPOSIT", Discount: "SYN_DISCOUNT"}.Activate(t, db, fac, actor, reviewer)
 	ar := Mapping{ID: id(), FacilityID: fac, Code: "SYN_AR", Name: "Synthetic AR Mapping", PatientARAccount: "SYN_PATIENT_AR", PayerARAccount: "SYN_PAYER_AR", UnbilledRevenueAccount: "SYN_UNBILLED", EffectiveAt: now.Add(-time.Hour), Revision: 1, Version: 1, Status: "active", CreatedBy: actor, LastEditedBy: actor, SubmittedBy: &actor, ReviewedBy: &reviewer, ReviewedAt: &now, CreatedAt: now, UpdatedAt: now}
 	ar.LineageID = ar.ID
 	must(db.Create(&ar).Error)
@@ -194,6 +198,7 @@ func TestSettlementPostgresIntegration(t *testing.T) {
 		depositIn := financeapi.SettlementInput{FacilityID: fac, SourceKey: "t11:deposit:" + depositID, SourceID: depositID, Kind: "deposit_receipt", Method: "cash", Party: "patient", PatientID: in.PatientID, PaymentID: depositID, Amount: "100", PatientAmount: "100", PayerAmount: "0", OccurredAt: now, ActorID: actor}
 		must(db.Transaction(func(tx *gorm.DB) error { _, e := s.RecordSettlement(ctx, tx, depositIn); return e }))
 		must(db.Model(&cash).Updates(map[string]any{"status": "retired", "version": 2, "updated_at": time.Now().UTC()}).Error)
+		testutil.Chart{Patient: "SYN_NEW_PATIENT_AR", Payer: "SYN_NEW_PAYER_AR", Revenue: "SYN_NEW_UNBILLED", Cash: "SYN_NEW_CASH", Bank: "SYN_NEW_BANK", Deposit: "SYN_NEW_DEPOSIT", Discount: "SYN_NEW_DISCOUNT"}.Activate(t, db, fac, actor, reviewer)
 		cashNext := cash
 		cashNext.ID = id()
 		cashNext.Revision = 2
@@ -239,6 +244,25 @@ func TestSettlementPostgresIntegration(t *testing.T) {
 		if result.DepositMappingID != cash.ID || !strings.Contains(string(result.Lines), cash.DepositLiabilityAccount) || strings.Contains(string(result.Lines), cashNext.DepositLiabilityAccount) {
 			t.Fatal("old deposit liability silently moved to current mapping")
 		}
+		checkRetire := func(expected string) {
+			t.Helper()
+			err := db.Exec(`UPDATE finance.accounts SET status='retired', version=version+1, retired_by=?, retired_at=now(), retire_reason='Synthetic historical deposit' WHERE facility_id=? AND code=?`, reviewer, fac, cash.DepositLiabilityAccount).Error
+			var pg *pgconn.PgError
+			if !errors.As(err, &pg) || pg.ConstraintName != expected {
+				t.Fatalf("expected %s: %v", expected, err)
+			}
+		}
+		// After applying 20 of the original 100, the old liability is needed
+		// even if all original journal lines were already posted.
+		checkRetire("finance_coa_historical_deposit")
+		refund := depositIn
+		refund.Kind = "deposit_refund"
+		refund.SourceID = id()
+		refund.SourceKey = "t11:historical-refund:" + refund.SourceID
+		refund.Amount, refund.PatientAmount = "80", "80"
+		must(db.Transaction(func(tx *gorm.DB) error { _, e := s.RecordSettlement(ctx, tx, refund); return e }))
+		// The obligation is closed, but the resulting entries still await posting.
+		checkRetire("finance_coa_unposted_reference")
 		reverse := packageIn
 		reverse.SourceID = id()
 		reverse.SourceKey = "billing:package_adjustment:" + reverse.SourceID + ":" + packageIn.SourceID
