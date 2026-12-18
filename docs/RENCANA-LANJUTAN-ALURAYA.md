@@ -9,7 +9,7 @@ Semua butir di sini bisa dikerjakan tanpa keputusan RS. Butir yang menunggu kepu
 | Kode | Fitur | Hasil yang dilihat pengguna |
 |---|---|---|
 | A0 | Commit perbaikan papan; tombol "Kembali ke papan" di check-in | Kembali dari check-in membuka papan yang sama |
-| G0 | Uji perjalanan IGD dari daftar sampai kasir | Daftar bagian IGD yang sudah tersambung dan yang putus |
+| G0 | Uji perjalanan IGD dari daftar sampai kasir | ✅ Selesai 19 Desember: [laporan](UJI-G0-PERJALANAN-IGD.md) |
 | A1 | Menu aksi (>) di kartu papan | Detail, check-in, panggil, ringkasan kunjungan dari satu tombol, sesuai hak akses |
 | A2 | Jejak perjalanan pasien di kartu | Daftar → Asesmen → Periksa → Penunjang → Farmasi → Bayar menyala sesuai tahap |
 
@@ -42,13 +42,18 @@ Semua butir di sini bisa dikerjakan tanpa keputusan RS. Butir yang menunggu kepu
 
 ## Sprint 5 · IGD
 
-Isinya akan disesuaikan dengan hasil G0.
+Disusun ulang dari hasil [uji G0](UJI-G0-PERJALANAN-IGD.md): sisi klinis IGD sudah tersambung, yang putus ada di tarif, ringkasan biaya dan tugas dokter.
 
 | Kode | Fitur | Hasil |
 |---|---|---|
-| G1 | Dokter jaga mengambil dan mendelegasikan pasien | Nama dokter penanggung jawab terlihat di papan IGD |
-| G2 | Perawat mencatat tindakan, BHP dan alkes | Langsung menjadi biaya dari master tarif |
-| G3 | Unggah dokumen pendukung ke episode | Memakai modul berkas yang ada, dengan pemindaian virus |
+| G1 | Tarif otomatis untuk IGD dan rawat inap | Tarif terisi sesuai penjamin dan kelas, tidak dipilih manual setiap order |
+| G2 | Ringkasan kunjungan untuk episode | Layanan, biaya, invoice dan status bayar per episode IGD/rawat inap |
+| G3 | Daftar tugas dokter IGD dan rawat inap | Pasien baru dan hasil penunjang muncul di tugas dokter |
+| G4 | Akun demo kasir dan uji bayar IGD | Langkah terakhir uji perjalanan IGD |
+| G5 | Dokter jaga mengambil dan mendelegasikan pasien | Nama dokter penanggung jawab terlihat di papan IGD |
+| G6 | Perawat mencatat tindakan, BHP dan alkes | Langsung menjadi biaya dari master tarif |
+| G7 | Unggah dokumen pendukung ke episode | Memakai modul berkas yang ada, dengan pemindaian virus |
+| G8 | Kirim diagnosis IGD ke SATUSEHAT | Mode uji |
 
 ## Sprint 6 · Rawat inap
 
