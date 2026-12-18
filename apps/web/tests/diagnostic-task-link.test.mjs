@@ -25,6 +25,14 @@ test("accepted, started, completed or cancelled diagnostics tasks link to their 
   }
 });
 
+test("a modality-specific grant opens only its own cases, even with unrelated write or review grants", () => {
+  for (const [kind, other] of [["lab", "radiology"], ["radiology", "lab"]]) {
+    const permissions = ["emr.read", `${kind}.read`, `${other}.write`, `${other}.review`];
+    assert.equal(diagnosticCaseHref(task(kind), permissions), `/diagnostics/cases/${id}?kind=${kind}&tab=cases`);
+    assert.equal(diagnosticCaseHref(task(other), permissions), null);
+  }
+});
+
 test("missing permission, pending task, wrong domain or unsafe IDs never produce a case link", () => {
   assert.equal(diagnosticCaseHref(task(), ["emr.read"]), null);
   for (const overrides of [

@@ -4,12 +4,12 @@ import { useState, type FormEvent } from "react";
 import { Box, Button, Grid, HStack, Text } from "@chakra-ui/react";
 import { Notice, useSession } from "@/components/platform/shell";
 import { BaseHint, batchLabel, Confirmation, Datum, Feedback, FormButtons, fv, gridColumns, itemLabel, jakartaInput, messageOf, ObjectContext, Pagination, Panel, quantity, Reason, Select, Status, TextField, useList, useMutation, utcInput, dateLabel } from "./shared";
-import { balanceIssue } from "./warehouse";
+import { balanceIssue, stockAccess } from "./warehouse";
 import type { Balance, ReferenceData } from "./types";
 
 export type StockAction = "receipt" | "transfer" | "reservation" | "count" | "disposal";
 export function Balances({ refs, navigate }: { refs: ReferenceData; navigate: (action: StockAction, balance: Balance) => void }) {
-  const session = useSession(), canWrite = session.permissions.includes("supply.write"), [filterItem, setFilterItem] = useState("");
+  const session = useSession(), canWrite = stockAccess(session.permissions).write, [filterItem, setFilterItem] = useState("");
   const list = useList<Balance>("balances", filterItem ? `&item_id=${encodeURIComponent(filterItem)}` : "");
   return <><Feedback error={list.error} /><Panel title="Saldo per item, batch dan lokasi"><HStack align="end" justify="space-between" gap="4" flexWrap="wrap" mb="5"><Box w={{ base: "full", md: "360px" }}><Select name="filter_item" label="Filter item" required={false} options={refs.items.map(row => ({ value: row.id, label: `${row.code} · ${row.name}` }))} value={filterItem} onChange={value => { setFilterItem(value); list.setOffset(0); }} /></Box><Button size="sm" variant="outline" onClick={list.reload}>Muat ulang saldo</Button></HStack><Text fontSize="12px" color="fg.muted" mb="5">Tersedia memperhitungkan reservasi serta kelayakan batch, item, lokasi dan gudang. Reservasi pada batch yang kemudian diblokir tetap terlihat dan dapat dilepas.</Text>
       {list.loading ? <Text fontSize="13px">Memuat saldo…</Text> : list.items.map(row => <Box key={row.id} p={{ base: "4", md: "5" }} border="1px solid #DAE1E7" borderRadius="lg" mb="4"><HStack justify="space-between" align="start" flexWrap="wrap" mb="4"><Box minW="0"><Text fontWeight="600" fontSize="15px">{row.item_name}</Text><Text fontSize="12px" color="fg.muted" overflowWrap="anywhere">{row.item_code} · batch {row.batch_code} · {row.location_code}{row.serial_number && " · Seri " + row.serial_number}</Text></Box><Status value={row.blocked && row.batch_status === "released" ? "blocked" : row.batch_status} /></HStack><Grid templateColumns={{ base: "repeat(2,minmax(0,1fr))", md: "repeat(4,minmax(0,1fr))" }} gap="4"><Datum label={`Fisik / ${row.base_unit}`} value={row.on_hand} /><Box><Text fontSize="10px" color="fg.muted" mb="1">Tersedia / {row.base_unit}</Text><Text fontSize="22px" color="brand.700" fontWeight="600">{row.available}</Text></Box><Datum label={`Direservasi / ${row.base_unit}`} value={row.reserved} /><Datum label={`Diblokir / ${row.base_unit}`} value={typeof row.blocked === "string" ? row.blocked : row.blocked ? row.on_hand : "0"} /></Grid><HStack justify="space-between" flexWrap="wrap" gap="3" mt="4"><Text fontSize="11px" color="fg.muted">Kedaluwarsa {dateLabel(row.expires_on)} · versi saldo {row.version}</Text>{canWrite && <HStack flexWrap="wrap" gap="2">{([["receipt", "Terima"], ["transfer", "Minta transfer"], ["reservation", "Reservasi"], ["count", "Stok opname"], ["disposal", "Pemusnahan"]] as [StockAction, string][]).filter(([action]) => {
@@ -22,7 +22,7 @@ export function Balances({ refs, navigate }: { refs: ReferenceData; navigate: (a
 }
 
 export function StockTransactions({ refs, initial, refresh }: { refs: ReferenceData; initial: Balance | null; refresh: () => void }) {
-  const session = useSession(), canWrite = session.permissions.includes("supply.write"), [kind, setKind] = useState("receipt"), [batchID, setBatchID] = useState(initial?.batch_id ?? ""), [locationID, setLocationID] = useState(initial?.location_id ?? ""), [formKey, setFormKey] = useState(0);
+  const session = useSession(), canWrite = stockAccess(session.permissions).write, [kind, setKind] = useState("receipt"), [batchID, setBatchID] = useState(initial?.batch_id ?? ""), [locationID, setLocationID] = useState(initial?.location_id ?? ""), [formKey, setFormKey] = useState(0);
   const command = useMutation(refresh), batch = refs.batches.find(row => row.id === batchID), item = refs.items.find(row => row.id === batch?.item_id);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const data = new FormData(event.currentTarget); command.setError("");

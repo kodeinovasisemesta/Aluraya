@@ -28,14 +28,21 @@ func New(db *gorm.DB) *Service {
 }
 
 type mpiProblem struct {
-	Status        int
-	Code, Message string
+	Status               int
+	Code, Message, Field string
 }
 
-func (e *mpiProblem) Error() string           { return e.Code }
-func mpiInvalid(message string) error         { return &mpiProblem{422, "INVALID_MPI_DATA", message} }
-func mpiConflict(message string) error        { return &mpiProblem{409, "MPI_CONFLICT", message} }
-func mpiForbidden(code, message string) error { return &mpiProblem{403, code, message} }
+func (e *mpiProblem) Error() string   { return e.Code }
+func mpiInvalid(message string) error { return mpiInvalidField("", message) }
+func mpiInvalidField(field, message string) error {
+	return &mpiProblem{Status: 422, Code: "INVALID_MPI_DATA", Message: message, Field: field}
+}
+func mpiConflict(message string) error {
+	return &mpiProblem{Status: 409, Code: "MPI_CONFLICT", Message: message}
+}
+func mpiForbidden(code, message string) error {
+	return &mpiProblem{Status: 403, Code: code, Message: message}
+}
 
 var mpiUUID = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 var identifierSystem = regexp.MustCompile(`^[a-z][a-z0-9:./_-]{0,99}$`)
@@ -61,19 +68,55 @@ func dateValid(v *string, now time.Time) bool {
 	d, e := time.Parse("2006-01-02", *v)
 	return e == nil && *v <= now.In(time.FixedZone("Asia/Jakarta", 7*60*60)).Format("2006-01-02") && d.Year() >= 1800
 }
-func contactValid(phone, email, address string) bool {
-	if len(phone) > 40 || len(email) > 254 || len(address) > 2000 {
-		return false
+
+// Search allows partial demographics. Registration requires a name and sex.
+func validateDemographics(name string, birthDate *string, sex string, required bool, now time.Time) error {
+	if (required || name != "") && !bounded(name, 2, 200) {
+		return mpiInvalidField("name", "Isi nama atau label pasien sepanjang 2–200 karakter.")
+	}
+	if !dateValid(birthDate, now) {
+		return mpiInvalidField("birth_date", "Pilih tanggal lahir yang valid dari 1 Januari 1800 sampai hari ini (WIB).")
+	}
+	if (required || sex != "") && sex != "male" && sex != "female" && sex != "other" && sex != "unknown" {
+		return mpiInvalidField("sex", "Pilih jenis kelamin pasien.")
+	}
+	return nil
+}
+
+func validateContact(prefix, phone, email string) error {
+	if len(phone) > 40 {
+		return mpiInvalidField(prefix+"phone", "Nomor telepon maksimal 40 karakter.")
 	}
 	if phone != "" && len(normalizedPhone(phone)) < 5 {
-		return false
+		return mpiInvalidField(prefix+"phone", "Nomor telepon harus memuat minimal 5 digit.")
+	}
+	if len(email) > 254 {
+		return mpiInvalidField(prefix+"email", "Alamat email maksimal 254 karakter.")
 	}
 	if email != "" {
-		v, e := mail.ParseAddress(email)
-		return e == nil && v.Address == email
+		v, err := mail.ParseAddress(email)
+		if err != nil || v.Address != email {
+			return mpiInvalidField(prefix+"email", "Masukkan alamat email yang valid.")
+		}
 	}
-	return true
+	return nil
 }
+
+func normalizeIdentifier(v *IdentifierInput, path string) error {
+	v.System = strings.ToLower(strings.TrimSpace(v.System))
+	v.Value = strings.TrimSpace(v.Value)
+	if !identifierSystem.MatchString(v.System) {
+		return mpiInvalidField(path+".system", "Isi jenis identifier yang valid dan diawali huruf.")
+	}
+	if v.System == "nik" && !nikPattern.MatchString(v.Value) {
+		return mpiInvalidField(path+".value", "NIK harus terdiri dari 16 digit tanpa spasi.")
+	}
+	if !bounded(v.Value, 1, 160) {
+		return mpiInvalidField(path+".value", "Isi nilai identifier sepanjang 1–160 karakter.")
+	}
+	return nil
+}
+
 func normalizeInput(in *PatientInput, now time.Time) error {
 	in.Name = strings.Join(strings.Fields(in.Name), " ")
 	in.Phone = strings.TrimSpace(in.Phone)
@@ -89,54 +132,90 @@ func normalizeInput(in *PatientInput, now time.Time) error {
 	if in.VerificationSource == "" {
 		in.VerificationSource = "unknown"
 	}
-	if !bounded(in.Name, 2, 200) || !dateValid(in.BirthDate, now) || !contactValid(in.Phone, in.Email, in.Address) || !sourceValid(in.VerificationSource) || len(in.EvidenceNote) > 500 {
-		return mpiInvalid("Nama, tanggal lahir, kontak atau provenance tidak valid.")
-	}
-	if in.Sex != "male" && in.Sex != "female" && in.Sex != "other" && in.Sex != "unknown" {
-		return mpiInvalid("Jenis kelamin wajib dipilih.")
-	}
-	if in.IdentityStatus != "temporary" && in.IdentityStatus != "unverified" && in.IdentityStatus != "verified" {
-		return mpiInvalid("Status identitas tidak valid.")
+	if err := validateDemographics(in.Name, in.BirthDate, in.Sex, true, now); err != nil {
+		return err
 	}
 	if in.IdentityKind != "known" && in.IdentityKind != "unknown" && in.IdentityKind != "infant" {
-		return mpiInvalid("Jenis identitas tidak valid.")
+		return mpiInvalidField("identity_kind", "Pilih jenis identitas pasien.")
+	}
+	if in.IdentityStatus != "temporary" && in.IdentityStatus != "unverified" && in.IdentityStatus != "verified" {
+		return mpiInvalidField("identity_status", "Pilih status verifikasi pasien.")
 	}
 	if in.IdentityKind == "unknown" && in.IdentityStatus != "temporary" {
-		return mpiInvalid("Identitas tidak dikenal harus berstatus sementara.")
+		return mpiInvalidField("identity_status", "Pilih status sementara untuk pasien dengan identitas tidak dikenal.")
 	}
 	if in.InfantOfPatientID != nil && (in.IdentityKind != "infant" || !mpiUUID.MatchString(*in.InfantOfPatientID)) {
-		return mpiInvalid("Relasi ibu hanya untuk identitas bayi dan memakai UUID pasien.")
+		return mpiInvalidField("infant_of_patient_id", "Pilih data ibu yang valid hanya untuk identitas bayi.")
 	}
-	if in.IdentityStatus == "verified" && (in.VerificationSource == "unknown" || !bounded(in.EvidenceNote, 5, 500)) {
-		return mpiInvalid("Identitas terverifikasi memerlukan sumber dan catatan bukti verifikasi.")
+	if !sourceValid(in.VerificationSource) || (in.IdentityStatus == "verified" && in.VerificationSource == "unknown") {
+		return mpiInvalidField("verification_source", "Pilih sumber verifikasi identitas yang valid.")
 	}
-	if len(in.Identifiers) > 20 || len(in.RelatedPeople) > 20 {
-		return mpiInvalid("Maksimum 20 identifier dan 20 relasi.")
+	if len(in.EvidenceNote) > 500 {
+		return mpiInvalidField("evidence_note", "Catatan bukti maksimal 500 karakter.")
+	}
+	if in.IdentityStatus == "verified" && !bounded(in.EvidenceNote, 5, 500) {
+		return mpiInvalidField("evidence_note", "Isi catatan bukti verifikasi minimal 5 karakter.")
+	}
+	if err := validateContact("", in.Phone, in.Email); err != nil {
+		return err
+	}
+	if len(in.Address) > 2000 {
+		return mpiInvalidField("address", "Alamat maksimal 2000 karakter.")
+	}
+	if len(in.Identifiers) > 20 {
+		return mpiInvalidField("identifiers", "Gunakan maksimal 20 identifier.")
+	}
+	if len(in.RelatedPeople) > 20 {
+		return mpiInvalidField("related_people", "Tambahkan maksimal 20 anggota keluarga atau wali.")
 	}
 	seen := map[string]bool{}
 	for i := range in.Identifiers {
 		r := &in.Identifiers[i]
-		r.System = strings.ToLower(strings.TrimSpace(r.System))
-		r.Value = strings.TrimSpace(r.Value)
+		path := fmt.Sprintf("identifiers.%d", i)
+		if err := normalizeIdentifier(r, path); err != nil {
+			return err
+		}
 		key := r.System + "\x00" + normalizeValue(r.Value)
-		if !identifierSystem.MatchString(r.System) || !bounded(r.Value, 1, 160) || (r.System == "nik" && !nikPattern.MatchString(r.Value)) || seen[key] {
-			return mpiInvalid("Identifier tidak valid, NIK bukan 16 digit, atau terdapat duplikat input.")
+		if seen[key] {
+			return mpiInvalidField(path+".value", "Identifier ini sudah diisi pada baris sebelumnya.")
 		}
 		seen[key] = true
 	}
 	for i := range in.RelatedPeople {
 		r := &in.RelatedPeople[i]
+		prefix := fmt.Sprintf("related_people.%d.", i)
 		r.Name = strings.TrimSpace(r.Name)
 		r.Relationship = strings.TrimSpace(r.Relationship)
-		if !bounded(r.Name, 2, 200) || !bounded(r.Relationship, 2, 80) || !bounded(r.EvidenceType, 2, 80) || !bounded(r.EvidenceReference, 2, 500) || !contactValid(r.Phone, r.Email, "") || (r.RelatedPatientID != nil && !mpiUUID.MatchString(*r.RelatedPatientID)) {
-			return mpiInvalid("Relasi keluarga/wali memerlukan nama, hubungan, kontak dan bukti dasar yang valid.")
+		if !bounded(r.Name, 2, 200) {
+			return mpiInvalidField(prefix+"name", "Isi nama anggota keluarga atau wali sepanjang 2–200 karakter.")
+		}
+		if !bounded(r.Relationship, 2, 80) {
+			return mpiInvalidField(prefix+"relationship", "Isi hubungan dengan pasien sepanjang 2–80 karakter.")
+		}
+		if !bounded(r.EvidenceType, 2, 80) {
+			return mpiInvalidField(prefix+"evidence_type", "Isi jenis bukti hubungan sepanjang 2–80 karakter.")
+		}
+		if !bounded(r.EvidenceReference, 2, 500) {
+			return mpiInvalidField(prefix+"evidence_reference", "Isi referensi bukti hubungan sepanjang 2–500 karakter.")
+		}
+		if err := validateContact(prefix, r.Phone, r.Email); err != nil {
+			return err
+		}
+		if r.RelatedPatientID != nil && !mpiUUID.MatchString(*r.RelatedPatientID) {
+			return mpiInvalidField(prefix+"related_patient_id", "Periksa ID pasien yang terhubung.")
 		}
 		from := now
 		if r.ValidFrom != nil {
 			from = *r.ValidFrom
 		}
-		if from.IsZero() || (r.ValidUntil != nil && !r.ValidUntil.After(from)) {
-			return mpiInvalid("Masa relasi tidak valid.")
+		if from.IsZero() {
+			return mpiInvalidField(prefix+"valid_from", "Masukkan waktu mulai hubungan yang valid.")
+		}
+		if r.ValidUntil != nil && !r.ValidUntil.After(from) {
+			if r.ValidFrom == nil {
+				return mpiInvalidField(prefix+"valid_until", "Tanpa waktu mulai, waktu berakhir harus setelah waktu saat ini.")
+			}
+			return mpiInvalidField(prefix+"valid_until", "Waktu berakhir harus setelah waktu mulai hubungan.")
 		}
 	}
 	return nil

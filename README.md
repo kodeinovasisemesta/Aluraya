@@ -41,6 +41,10 @@ Setelah migrasi 100–101, jalankan `make demo-finance` pada fasilitas demo loka
 - `make test-finance-cycle` menjalankan skenario empat layanan, dua jurnal aset nonkas, pemeriksaan saldo, penutupan dan pembukaan kembali di basis data sementara. Untuk uji tampilan, gunakan prasyarat di atas dan `node --env-file=.env tests/outpatient-journey.mjs --finance --ui`.
 - `make test-integrations-offline` memeriksa jalur BPJS manual, SATUSEHAT dan pembayaran tanpa menghubungi mitra. Lihat [batas pengujian dan opsi konfigurasi](docs/PANDUAN-UJI-INTEGRASI-EKSTERNAL.md).
 
+### Audit hak akses staf
+
+Lihat [audit RBAC Aluraya](docs/AUDIT-RBAC-ALURAYA.md) untuk hasil pemeriksaan 22 akun demo, batas pengujian dan rekomendasi per peran. Dengan prasyarat uji tampilan di atas, jalankan `npm run web:build` lalu `make test-rbac`. Uji memakai fasilitas dan basis data sementara.
+
 ### Sprint 8 · SDM, payroll dan pembayaran gaji
 
 Mulai dari [Roster & presensi](http://localhost:3100/people/attendance), lanjut ke [Payroll & slip](http://localhost:3100/people/payroll), lalu cocokkan total di [Akuntansi → Penggajian](http://localhost:3100/revenue/accounting?tab=payroll). Migrasi 115–117 menyediakan empat peran SDM dan payroll dengan verifikasi dua langkah. [Panduan dua staf](docs/PANDUAN-SDM-PAYROLL.md) mencakup koreksi lembur, jasa medis dari rekap manual dan pembukuan satu mutasi bank. Aplikasi hanya mencatat bukti pembayaran. Gunakan `make test-payroll` untuk menguji alur di database sementara.

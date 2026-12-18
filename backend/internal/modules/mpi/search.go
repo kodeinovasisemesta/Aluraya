@@ -1,6 +1,7 @@
 package mpi
 
 import (
+	"fmt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"net/http"
@@ -31,28 +32,44 @@ func (in *SearchInput) valid(now time.Time) error {
 	if in.Limit == 0 {
 		in.Limit = 50
 	}
-	if in.Limit < 1 || in.Limit > 100 || in.Offset < 0 || in.Offset > 100000 {
-		return mpiInvalid("Limit 1–100 dan offset 0–100000.")
+	if in.Limit < 1 || in.Limit > 100 {
+		return mpiInvalidField("limit", "Jumlah hasil per halaman harus antara 1 dan 100.")
 	}
-	if (in.Query != "" && !bounded(in.Query, 2, 160)) || (in.Name != "" && !bounded(in.Name, 2, 200)) || (in.MRN != "" && !bounded(in.MRN, 2, 80)) || !dateValid(in.BirthDate, now) || (in.Phone != "" && (len(normalizedPhone(in.Phone)) < 5 || len(in.Phone) > 40)) || (in.Sex != "" && in.Sex != "male" && in.Sex != "female" && in.Sex != "other" && in.Sex != "unknown") || (in.ExcludePatientID != "" && !mpiUUID.MatchString(in.ExcludePatientID)) {
-		return mpiInvalid("Kriteria pencarian tidak valid; nama/pencarian minimal dua karakter.")
+	if in.Offset < 0 || in.Offset > 100000 {
+		return mpiInvalidField("offset", "Posisi awal pencarian harus antara 0 dan 100000.")
+	}
+	if in.Query != "" && !bounded(in.Query, 2, 160) {
+		return mpiInvalidField("query", "Isi kata pencarian sepanjang 2–160 karakter.")
+	}
+	if in.MRN != "" && !bounded(in.MRN, 2, 80) {
+		return mpiInvalidField("mrn", "Isi nomor rekam medis sepanjang 2–80 karakter.")
+	}
+	if err := validateDemographics(in.Name, in.BirthDate, in.Sex, false, now); err != nil {
+		return err
+	}
+	if err := validateContact("", in.Phone, ""); err != nil {
+		return err
+	}
+	if in.ExcludePatientID != "" && !mpiUUID.MatchString(in.ExcludePatientID) {
+		return mpiInvalidField("exclude_patient_id", "Periksa ID pasien yang dikecualikan.")
 	}
 	if in.Identifier != nil {
 		in.Identifiers = append(in.Identifiers, *in.Identifier)
 	}
 	if len(in.Identifiers) > 20 {
-		return mpiInvalid("Terlalu banyak identifier pencarian.")
+		return mpiInvalidField("identifiers", "Gunakan maksimal 20 identifier pencarian.")
 	}
 	for i := range in.Identifiers {
-		v := &in.Identifiers[i]
-		v.System = strings.ToLower(strings.TrimSpace(v.System))
-		v.Value = strings.TrimSpace(v.Value)
-		if !identifierSystem.MatchString(v.System) || !bounded(v.Value, 1, 160) || (v.System == "nik" && !nikPattern.MatchString(v.Value)) {
-			return mpiInvalid("Identifier pencarian tidak valid.")
+		path := fmt.Sprintf("identifiers.%d", i)
+		if in.Identifier != nil && i == len(in.Identifiers)-1 {
+			path = "identifier"
+		}
+		if err := normalizeIdentifier(&in.Identifiers[i], path); err != nil {
+			return err
 		}
 	}
 	if in.Query == "" && in.MRN == "" && in.Name == "" && in.BirthDate == nil && in.Phone == "" && len(in.Identifiers) == 0 {
-		return mpiInvalid("Isi minimal satu kriteria identitas; jenis kelamin saja tidak cukup.")
+		return mpiInvalidField("query", "Isi minimal satu kriteria identitas selain jenis kelamin.")
 	}
 	return nil
 }

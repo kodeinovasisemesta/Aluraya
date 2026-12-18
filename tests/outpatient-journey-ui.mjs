@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import path from "node:path";
 
 // Only called by the isolated, fully synthetic journey test.
-export async function verifyBrowser({dir,port,webPort,adminCred,complete,withClosing,exercise}) {
+export async function verifyBrowser({dir,port,webPort,adminCred,complete,withClosing,exercise,auditRoles}) {
   assert.ok(process.env.PLAYWRIGHT_MODULE_URL?.startsWith("file://"),"Supply the local Playwright module URL");
   const {chromium} = await import(process.env.PLAYWRIGHT_MODULE_URL);
   const web = path.join(dir,"standalone/apps/web");
@@ -24,6 +24,7 @@ export async function verifyBrowser({dir,port,webPort,adminCred,complete,withClo
       if (await fetch(root+"/health").then(r=>r.ok).catch(()=>false)) break;
       await delay(100);
     }
+    if (auditRoles) return await auditRoles(browser,root);
     await mkdir("work",{recursive:true});
     // Open each form before its transaction using a separate authenticated
     // context for the disposable professional who will actually confirm it.
@@ -41,7 +42,7 @@ export async function verifyBrowser({dir,port,webPort,adminCred,complete,withClo
         }
         await form.goto(root+path+id,{waitUntil:"networkidle"});
         if(kind==="procedure") {
-          await click("Order & e-resep");
+          await form.getByRole("tab",{name:"Order",exact:true}).click();
           await click("Rincian order");
           await click("Catat tindakan terlaksana");
         } else if(kind==="drug") {
@@ -73,13 +74,15 @@ export async function verifyBrowser({dir,port,webPort,adminCred,complete,withClo
         await ctx.close();
       }
     });
-    const page = await browser.newPage({locale:"id-ID",timezoneId:"Asia/Jakarta",viewport:{width:1440,height:1040}});
+    const page = await browser.newPage({locale:"id-ID",timezoneId:"Asia/Jakarta",reducedMotion:"reduce",viewport:{width:1440,height:1040}});
     const errors = [];
     page.on("pageerror",err=>errors.push(err.name));
     page.setDefaultTimeout(12000);
     const button = name => page.getByRole("button",{name,exact:true});
     const capture = async (selector,file) => {
       const panel = page.locator(selector);
+      // A desktop-to-phone resize animates the sidebar margin. Check the final layout.
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
       assert.ok(await panel.evaluate(node => node.scrollWidth <= node.clientWidth+1),file + " horizontal overflow");
       // Include the entire timeline without the sticky navigation covering its first rows.
       const viewport = page.viewportSize();

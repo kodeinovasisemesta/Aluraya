@@ -3,11 +3,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { Box, Button, Input, Table, Text } from "@chakra-ui/react";
 import { RefreshCw } from "lucide-react";
-import { Notice, PageIntro } from "@/components/platform/shell";
+import { Notice, PageIntro, useSession } from "@/components/platform/shell";
 import { apiRequest } from "@/lib/api/client";
 import type { AuditEvent } from "@/lib/api/types";
 
 export function AuditPanel() {
+  const session = useSession();
+  if (session.mfa_setup_required || !session.permissions.includes("audit.read")) {
+    return <Notice>Akses jejak audit belum tersedia untuk sesi ini.</Notice>;
+  }
+  return <AuditEvents key={session.user.id} />;
+}
+
+function AuditEvents() {
   const [events,setEvents]=useState<AuditEvent[]>([]);
   const [error,setError]=useState("");
   const [query,setQuery]=useState("");

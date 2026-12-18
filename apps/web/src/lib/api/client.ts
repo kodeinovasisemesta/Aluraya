@@ -12,7 +12,8 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}, csr
     const message = typeof data?.error === "string" ? data.error
       : data?.error?.message ?? data?.message ?? (response.status === 401 ? "Sesi berakhir. Silakan masuk kembali." : "Permintaan belum berhasil. Coba lagi.");
     const code = typeof data?.error?.code === "string" ? data.error.code : undefined;
-    throw new ApiError(response.status, message, code);
+    const field = typeof data?.error?.field === "string" ? data.error.field : undefined;
+    throw new ApiError(response.status, message, code, field);
   }
   return data as T;
 }

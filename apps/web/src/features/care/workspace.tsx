@@ -5,14 +5,14 @@ import { useState } from "react";
 import { Box, Button, Grid, HStack, Text } from "@chakra-ui/react";
 import { Notice, PageIntro, useSession } from "@/components/platform/shell";
 import { Datum, Details, Feedback, Pagination, Panel, Select, TextField, timeLabel, useDetail, useList, useMutation, useWorkspaceNavigation, WorkspaceState, utcInput } from "@/features/billing/shared";
-import { CareCard, careBase, CareForm, CareLinks, CareStatus, uuid } from "./shared";
+import { CareCard, careBase, CareForm, CareGate, CareLinks, CareStatus, uuid } from "./shared";
 import { referenceOptions, type Assignment, type Reference, type WorklistItem } from "./types";
 
-export function CareWorkspace() { return <WorkspaceState>{() => <Workspace />}</WorkspaceState>; }
+export function CareWorkspace() { return <CareGate><WorkspaceState>{() => <Workspace />}</WorkspaceState></CareGate>; }
 function Workspace() {
   const session = useSession(), navigation = useWorkspaceNavigation(), [tab, setTab] = useState("worklist");
   const canManage = session.permissions.includes("care.assign");
-  return <><PageIntro eyebrow="CARE / KEPERAWATAN DAN EMAR" title="Asuhan tercatat, pemberian tetap dibuktikan." description="Telaah pasien dan penugasan saat ini, catat observasi serta handover, lalu dokumentasikan pemberian obat dari sumber instruksi yang sesuai." /><CareLinks /><HStack as="nav" aria-label="Ruang kerja keperawatan" gap="3" flexWrap="wrap" mb="6">{[["worklist", "Pasien & tugas"], ...(canManage ? [["assignments", "Penugasan shift"]] : [])].map(([value, label]) => <Button key={value} size="sm" colorPalette="brand" variant={tab === value ? "solid" : "outline"} disabled={navigation.busy} onClick={() => { if (navigation.canLeave()) { navigation.clearDirty(); setTab(value); } }}>{label}</Button>)}</HStack>{tab === "worklist" ? <Worklist /> : <Assignments />}<Text fontSize="11px" color="fg.muted" lineHeight="1.8" mt="6">Ruang kerja memakai penugasan dan kewenangan yang berlaku saat ini. Instruksi, telaah farmasi, penyerahan obat, pelaksanaan serta review kejadian dicatat terpisah.</Text></>;
+  return <><PageIntro eyebrow="CARE / KEPERAWATAN DAN EMAR" title="Asuhan tercatat, pemberian tetap dibuktikan." description="Telaah pasien dan penugasan saat ini, catat observasi serta handover, lalu dokumentasikan pemberian obat dari sumber instruksi yang sesuai." /><CareLinks /><HStack as="nav" aria-label="Ruang kerja keperawatan" gap="3" flexWrap="wrap" mb="6">{[["worklist", "Pasien & tugas"], ...(canManage ? [["assignments", "Penugasan shift"]] : [])].map(([value, label]) => <Button key={value} size="sm" colorPalette="brand" variant={tab === value ? "solid" : "outline"} disabled={navigation.busy} onClick={() => { if (navigation.canLeave()) { navigation.clearDirty(); setTab(value); } }}>{label}</Button>)}</HStack>{canManage && tab === "assignments" ? <Assignments /> : <Worklist />}<Text fontSize="11px" color="fg.muted" lineHeight="1.8" mt="6">Ruang kerja memakai penugasan dan kewenangan yang berlaku saat ini. Instruksi, telaah farmasi, penyerahan obat, pelaksanaan serta review kejadian dicatat terpisah.</Text></>;
 }
 function Worklist() {
   const session = useSession(), [unit, setUnit] = useState(session.user.unit_id), [lookup, setLookup] = useState(""), rows = useList<WorklistItem>(`${careBase}/worklist`, unit ? `&unit_id=${encodeURIComponent(unit)}` : "", uuid(unit)), units = useDetail<{ items: Reference[] }>(`${careBase}/references/unit?limit=100&offset=0`);

@@ -4,11 +4,11 @@ import { useState } from "react";
 import { Button, Grid, Text } from "@chakra-ui/react";
 import { Notice, PageIntro } from "@/components/platform/shell";
 import { Datum, Details, Feedback, Panel, TextField, timeLabel, useDetail, useMutation, useWorkspaceNavigation, WorkspaceState } from "@/features/billing/shared";
-import { CareCard, CareForm, CareLinks, marBase, uuid } from "./shared";
+import { CareCard, CareForm, CareGate, CareLinks, marBase, uuid } from "./shared";
 import { contextInput, type CareContext } from "./types";
 import type { MedicationEvent, MedicationReview } from "./medication-types";
 
-export function MedicationReviewWorkspace() { return <WorkspaceState>{() => <Review />}</WorkspaceState>; }
+export function MedicationReviewWorkspace() { return <CareGate permission="care.mar.review"><WorkspaceState>{() => <Review />}</WorkspaceState></CareGate>; }
 function Review() {
   const navigation = useWorkspaceNavigation(), [eventID, setEventID] = useState(""), [staffID, setStaffID] = useState(""), [actionCode, setActionCode] = useState(""), [query, setQuery] = useState<{ event: string; staff: string; action: string } | null>(null), [revision, setRevision] = useState(0), [open, setOpen] = useState(false);
   const detail = useDetail<{ item: MedicationEvent; reviews: MedicationReview[]; context: CareContext }>(`${marBase}/events/${query?.event ?? ""}/review-source?pharmacist_staff_id=${query?.staff ?? ""}&action_code=${encodeURIComponent(query?.action ?? "")}`, revision, !!query), command = useMutation(() => { setOpen(false); setRevision(value => value + 1); });

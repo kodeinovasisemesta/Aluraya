@@ -70,7 +70,7 @@ test("ADT routes keep bed movement, inspection and occupied-room billing explici
 });
 test("MPI routes stay within explicit identity and review contracts",()=>{
   for(const path of [
-    ["mpi","patients"],["mpi","patients","search"],["mpi","patients","matches"],
+    ["mpi","patients"],["mpi","patients","recent"],["mpi","patients","search"],["mpi","patients","matches"],
     ["mpi","patients","resolve"],["mpi","patients","id"],["mpi","patients","id","corrections"],
     ["mpi","patients","id","snapshots"],["mpi","patients","id","ihs"],["mpi","corrections"],["mpi","corrections","id","approve"],
     ["mpi","merges","id","recoveries"],["mpi","recoveries","id","reject"]

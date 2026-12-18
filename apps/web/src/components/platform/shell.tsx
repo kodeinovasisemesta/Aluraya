@@ -54,12 +54,12 @@ const sections: NavSection[] = [
     { href: "/people/payroll", label: "Payroll & slip", icon: ReceiptText, permission: "people.payroll.read", keywords: "penggajian gaji remunerasi jasa medis potongan" },
   ] },
   { key: "mutu", title: "Mutu & regulasi", items: [
-    { href: "/quality", label: "Laporan mutu & insiden", icon: ClipboardList, permission: "quality.read", keywords: "keselamatan pasien ikp" },
+    { href: "/quality", label: "Laporan mutu & insiden", icon: ClipboardList, permission: ["quality.read", "quality.report"], keywords: "keselamatan pasien ikp" },
     { href: "/governance", label: "SOP & template", icon: BookOpen, permission: "governance.read", keywords: "protokol dokumen kebijakan" },
   ] },
   { key: "admin", title: "Administrasi sistem", items: [
     { href: "/masters", label: "Master & formularium", icon: Building2, permission: "master.write", keywords: "unit kamar katalog obat" },
-    { href: "/people", label: "Staf & kewenangan", icon: UserCheck, permission: "people.read", keywords: "sip str privilege pegawai" },
+    { href: "/people", label: "Staf & kewenangan", icon: UserCheck, permission: ["people.read", "clinical.privilege.check"], keywords: "sip str privilege pegawai" },
     { href: "/access", label: "Pengguna & role", icon: UsersRound, permission: "identity.users.read", keywords: "akun user login" },
     { href: "/audit", label: "Jejak audit", icon: Fingerprint, permission: "audit.read", keywords: "log" },
     { href: "/files", label: "Berkas privat", icon: FileLock2, permission: "files.read", keywords: "dokumen upload" },

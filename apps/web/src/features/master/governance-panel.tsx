@@ -18,9 +18,47 @@ export function GovernancePanel(){
   return <><PageIntro eyebrow="QUALITY / KONTROL DOKUMEN" title="Standar kerja yang terlacak." description="Simpan SOP, template dan konfigurasi dalam alur draft, review, persetujuan dan publikasi. Template belum menjadi formulir rekam medis pasien pada tahap ini."/><HStack mb="7" flexWrap="wrap">{Object.entries(labels).map(([value,label])=><Button key={value} colorPalette="brand" size="sm" variant={kind===value?"solid":"outline"} onClick={()=>setKind(value)}>{label}</Button>)}</HStack><Workbench key={kind} definition={definition}/></>;
 }
 
-export function QualityPanel(){
-  const session=useSession(),canManage=session.permissions.includes("quality.manage");
-  const refs=useReferences({units:"master/organization/units?limit=100",...(canManage?{users:"admin/users"}:{})});
-  const definition:Definition={title:"Laporan & keluhan",description:canManage?"Laporan baru berstatus open. Tetapkan PIC aktif pada fasilitas yang sama, kemudian tutup setelah tindak lanjut selesai. Setiap perubahan memeriksa versi dan dicatat di audit.":"Anda dapat mengirim dan melihat laporan yang Anda buat. Tim mutu mengelola PIC dan tindak lanjutnya.",endpoint:"quality/cases",fields:[{name:"type",label:"Jenis",type:"select",required:true,options:[{value:"incident",label:"Insiden"},{value:"complaint",label:"Keluhan"}]},{name:"unit_id",label:"Unit terkait",type:"select",required:true,options:choices(refs.units)},{name:"title",label:"Judul",required:true},{name:"priority",label:"Prioritas",type:"select",required:true,defaultValue:"normal",options:[{value:"low",label:"Rendah"},{value:"normal",label:"Normal"},{value:"high",label:"Tinggi"}]},{name:"occurred_at",label:"Waktu kejadian",type:"datetime-local",required:true},{name:"description",label:"Uraian kejadian / keluhan",type:"textarea",required:true}],columns:[{key:"title",label:"Laporan"},{key:"type",label:"Jenis"},{key:"priority",label:"Prioritas"},{key:"assigned_to",label:"PIC",references:mapping(refs.users)}],edit:false,readPermission:"quality.read",writePermission:"quality.report",transitions:[{action:"assign",label:"Tetapkan PIC",states:["open","assigned"],permission:"quality.manage",fields:[{name:"assigned_to",label:"Penanggung jawab",required:true,type:"select",options:choices(refs.users?.filter(r=>r.active!==false))}]},{action:"",label:"Tutup laporan",states:["assigned"],permission:"quality.manage",method:"PATCH",payload:{status:"closed"}}]};
-  return <><PageIntro eyebrow="QUALITY / INTAKE" title="Tindak lanjut dimulai dari laporan." description="Intake awal untuk insiden dan keluhan operasional, dengan penanggung jawab, status dan jejak perubahan. Analisis insiden, PPI dan indikator mutu dikembangkan pada tahap Quality lanjutan."/><Workbench definition={definition}/></>;
+export function QualityPanel() {
+  const { permissions, mfa_setup_required, user } = useSession();
+  const can = (permission: string) => !mfa_setup_required && permissions.includes(permission);
+  const read = can("quality.read"), report = can("quality.report");
+  const assign = read && can("quality.manage") && can("identity.users.read");
+  const refs = useReferences({
+    ...(report && can("master.read") ? { units: "master/organization/units?limit=100" } : {}),
+    ...(assign ? { users: "admin/users" } : {}),
+  });
+  const description = !read
+    ? "Anda dapat mengirim laporan ke tim mutu. Daftar laporan hanya tersedia bagi petugas dengan izin baca."
+    : can("quality.manage")
+      ? "Tetapkan penanggung jawab dan tutup laporan setelah tindak lanjut selesai. Setiap perubahan dicatat di audit."
+      : "Tinjau laporan sesuai hak akses Anda. Tim mutu mengelola penanggung jawab dan tindak lanjut.";
+  const definition: Definition = {
+    title: "Laporan & keluhan", description, endpoint: "quality/cases",
+    edit: false, readPermission: "quality.read", writePermission: "quality.report", allowCreateWithoutList: true,
+    fields: [
+      { name: "type", label: "Jenis", type: "select", required: true,
+        options: [{ value: "incident", label: "Insiden" }, { value: "complaint", label: "Keluhan" }] },
+      { name: "unit_id", label: "Unit terkait", type: "select", required: true,
+        options: can("master.read") ? choices(refs.units) : [{ value: user.unit_id, label: "Unit saya" }] },
+      { name: "title", label: "Judul", required: true },
+      { name: "priority", label: "Prioritas", type: "select", required: true, defaultValue: "normal",
+        options: [{ value: "low", label: "Rendah" }, { value: "normal", label: "Normal" }, { value: "high", label: "Tinggi" }] },
+      { name: "occurred_at", label: "Waktu kejadian", type: "datetime-local", required: true },
+      { name: "description", label: "Uraian kejadian / keluhan", type: "textarea", required: true },
+    ],
+    columns: [
+      { key: "title", label: "Laporan" }, { key: "type", label: "Jenis" },
+      { key: "priority", label: "Prioritas" }, { key: "assigned_to", label: "PIC", references: mapping(refs.users) },
+    ],
+    transitions: [
+      ...(assign ? [{ action: "assign", label: "Tetapkan PIC", states: ["open", "assigned"], permission: "quality.manage",
+        fields: [{ name: "assigned_to", label: "Penanggung jawab", required: true, type: "select" as const,
+          options: choices(refs.users?.filter(r => r.active !== false)) }] }] : []),
+      { action: "", label: "Tutup laporan", states: ["assigned"], permission: "quality.manage", method: "PATCH", payload: { status: "closed" } },
+    ],
+  };
+  return <>
+    <PageIntro title="Laporan mutu dan insiden" description="Catat insiden atau keluhan operasional untuk ditindaklanjuti oleh tim mutu." />
+    <Workbench key={user.id} definition={definition} />
+  </>;
 }

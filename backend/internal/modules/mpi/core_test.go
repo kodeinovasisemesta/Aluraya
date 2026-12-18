@@ -182,6 +182,53 @@ func TestMPICoreIntegration(t *testing.T) {
 		t.Fatal("unknown identity invented a birth date")
 	}
 	foreignPatient := patient(call("POST", "/api/v1/mpi/patients", map[string]any{"name": "Synthetic Foreign Mother", "sex": "female"}, outside, ""), 201)
+	t.Run("recent patient pages", func(t *testing.T) {
+		const route = "/api/v1/mpi/patients/recent"
+		object(call("GET", route, nil, nil, ""), 401)
+		object(call("GET", route, nil, c, ""), 403)
+		object(call("GET", route+"?facility_id="+facility, nil, outside, ""), 422)
+
+		// Other-facility patients are newer than the tied records. The merged
+		// alias is newer still. Neither may displace a canonical preview.
+		tied := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+		lo, hi := id(), id()
+		if hi < lo {
+			lo, hi = hi, lo
+		}
+		patientRow := func(pid string) Patient {
+			return Patient{ID: pid, FacilityID: foreignFacility, MRN: "SYN-" + pid, Name: "Synthetic Recent", Sex: "unknown", BirthDate: &dob, IdentityStatus: "unverified", IdentityKind: "known", VerificationSource: "unknown", Status: "active", Version: 1, CreatedBy: foreign, UpdatedBy: foreign, CreatedAt: tied, UpdatedAt: tied}
+		}
+		alias := patientRow(id())
+		alias.Status, alias.MergedInto, alias.CreatedAt = "merged", &lo, time.Now().UTC()
+		alias.UpdatedAt = alias.CreatedAt
+		rows := []Patient{patientRow(lo), patientRow(hi), alias}
+		if err := db.Create(&rows).Error; err != nil {
+			t.Fatal(err)
+		}
+		firstPage := call("GET", route+"?limit=2", nil, outside, "")
+		page := object(firstPage, 200)
+		items := page["items"].([]any)
+		if firstPage.Header().Get("Cache-Control") != "private, no-store" || page["has_more"] != true || page["limit"] != float64(2) || page["offset"] != float64(0) || len(items) != 2 {
+			t.Fatal("unexpected first page metadata")
+		}
+		newest, tiedHigh := items[0].(map[string]any), items[1].(map[string]any)
+		if newest["id"] != foreignPatient["id"] || newest["birth_date"] != nil || len(newest) != 7 || tiedHigh["id"] != hi || tiedHigh["birth_date"] != dob {
+			t.Fatal("recent patients not scoped, ordered or projected correctly")
+		}
+		last := object(call("GET", route+"?limit=2&offset=2", nil, outside, ""), 200)
+		items = last["items"].([]any)
+		if last["has_more"] != false || last["offset"] != float64(2) || len(items) != 1 || items[0].(map[string]any)["id"] != lo {
+			t.Fatal("unexpected final page")
+		}
+		empty := object(call("GET", route+"?offset=3", nil, outside, ""), 200)
+		if empty["has_more"] != false || len(empty["items"].([]any)) != 0 {
+			t.Fatal("expected an empty array beyond the last patient")
+		}
+		var count int64
+		if err := db.Table("audit.events").Where("facility_id=? AND actor_id=? AND action=?", foreignFacility, foreign, "mpi.patient.recent").Count(&count).Error; err != nil || count != 3 {
+			t.Fatal("expected one audit event per successful page", err)
+		}
+	})
 	object(call("POST", "/api/v1/mpi/patients", map[string]any{"name": "Synthetic Infant", "sex": "unknown", "identity_kind": "infant", "identity_status": "temporary", "infant_of_patient_id": foreignPatient["id"]}, a, ""), 422)
 	infant := patient(call("POST", "/api/v1/mpi/patients", map[string]any{"name": "Synthetic Infant 01", "sex": "unknown", "identity_kind": "infant", "identity_status": "temporary", "infant_of_patient_id": firstID, "related_people": []any{map[string]any{"name": "Synthetic Guardian", "relationship": "guardian", "related_patient_id": firstID, "evidence_type": "patient_statement", "evidence_reference": "Synthetic relation statement"}}}, a, ""), 201)
 	if len(infant["related_people"].([]any)) != 1 {
