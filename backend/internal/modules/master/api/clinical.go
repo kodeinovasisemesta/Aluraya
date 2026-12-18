@@ -21,7 +21,7 @@ func clinicalQuery(ctx context.Context, tx *gorm.DB, facility, kind string, at t
 	}
 	q := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"})
 	if kind == "unit" {
-		return q.Table("master.organization_nodes").Where("facility_id=? AND kind='unit' AND active=true", facility).Select("jsonb_build_object('id',id,'kind',kind,'code',code,'name',name,'version',version) AS snapshot"), nil
+		return q.Table("master.organization_nodes").Where("facility_id=? AND kind='unit' AND active=true", facility).Select("jsonb_strip_nulls(jsonb_build_object('id',id,'kind',kind,'code',code,'name',name,'version',version,'service_setting',attributes->>'service_setting')) AS snapshot"), nil
 	}
 	if kind != "diagnosis" && kind != "procedure" && kind != "examination" {
 		return nil, gorm.ErrRecordNotFound

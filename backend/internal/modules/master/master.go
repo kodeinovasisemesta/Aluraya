@@ -71,6 +71,29 @@ func pagination(r *http.Request) (int, int, error) {
 	}
 	return limit, offset, nil
 }
+
+// ServiceSettings are the care settings a unit can serve. ICU/HCU count as
+// inpatient; supporting services use "other".
+var ServiceSettings = map[string]bool{"outpatient": true, "emergency": true, "inpatient": true, "other": true}
+
+// nodeAttributesOK checks the attributes the system itself reads. Other keys
+// stay free-form configuration.
+func nodeAttributesOK(kind string, v json.RawMessage) bool {
+	if !object(v) {
+		return false
+	}
+	var attrs map[string]json.RawMessage
+	if json.Unmarshal(v, &attrs) != nil {
+		return false
+	}
+	raw, ok := attrs["service_setting"]
+	if !ok {
+		return true
+	}
+	var setting string
+	return kind == "unit" && json.Unmarshal(raw, &setting) == nil && ServiceSettings[setting]
+}
+
 func object(v json.RawMessage) bool {
 	var data map[string]any
 	return len(v) <= 8192 && json.Unmarshal(v, &data) == nil && data != nil
@@ -204,7 +227,7 @@ func (s *Service) createNode(w http.ResponseWriter, r *http.Request) {
 	if len(in.Attributes) == 0 {
 		in.Attributes = json.RawMessage(`{}`)
 	}
-	if !code.MatchString(in.Code) || !textOK(in.Name, 2, 200) || !object(in.Attributes) {
+	if !code.MatchString(in.Code) || !textOK(in.Name, 2, 200) || !nodeAttributesOK(kind, in.Attributes) {
 		fail(w, invalid)
 		return
 	}
@@ -260,7 +283,7 @@ func (s *Service) patchNode(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.Version < 1 || (in.Name != nil && !textOK(*in.Name, 2, 200)) || (len(in.Attributes) > 0 && !object(in.Attributes)) {
+	if in.Version < 1 || (in.Name != nil && !textOK(*in.Name, 2, 200)) || (len(in.Attributes) > 0 && !nodeAttributesOK(kind, in.Attributes)) {
 		fail(w, invalid)
 		return
 	}

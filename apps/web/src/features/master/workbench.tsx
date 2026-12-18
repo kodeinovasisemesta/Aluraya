@@ -5,6 +5,7 @@ import { Box, Button, Field, Flex, Grid, HStack, Input, NativeSelect, Table, Tex
 import { ChevronLeft, ChevronRight, Plus, RefreshCw, X } from "lucide-react";
 import { Notice, useSession } from "@/components/platform/shell";
 import { apiRequest } from "@/lib/api/client";
+import { setNestedField } from "@/lib/service-settings";
 
 export type Row = { id: string; version: number; status?: string; active?: boolean; [key: string]: unknown };
 export type Choice = { value: string; label: string };
@@ -58,9 +59,11 @@ export function Workbench({ definition:d }: { definition:Definition }) {
     const data=new FormData(event.currentTarget), payload:Record<string,unknown>={};
     setError("");setMessage("");setBusy(true);
     try{
-      for(const f of d.fields){
+      // Kolom bertitik (mis. "attributes.service_setting") diproses terakhir agar tidak tertimpa kolom JSON induknya.
+      for(const f of [...d.fields.filter(x=>!x.name.includes(".")),...d.fields.filter(x=>x.name.includes("."))]){
         const value=String(form!=="new"&&f.lockOnEdit?form[f.name]??"":data.get(f.name)??"").trim();
         if(form!=="new"&&f.immutable)continue;
+        if(f.name.includes(".")){setNestedField(payload,form==="new"?null:form,f.name,value);continue;}
         if(!value&&!f.required){if(f.nullable)payload[f.name]=null;continue;}
         payload[f.name]=f.type==="json"?JSON.parse(value||"{}"):f.type==="number"?Number(value):f.type==="datetime-local"?new Date(value).toISOString():value;
       }
@@ -97,7 +100,7 @@ export function Workbench({ definition:d }: { definition:Definition }) {
     {canRead&&d.search!==false&&<form onSubmit={e=>{e.preventDefault();setOffset(0);setQuery(String(new FormData(e.currentTarget).get("q")??"").trim());}}><HStack mb="5"><Input name="q" aria-label="Cari kode atau nama" placeholder="Cari kode / nama…" bg="white" maxW="340px"/><Button type="submit" size="sm" variant="outline">Cari</Button></HStack></form>}
     {form&&(form==="new" ? canCreate : canRead && canWrite)&&<Box key={form==="new"?"new":form.id} bg="white" border="1px solid #D3DDE3" borderRadius="xl" p="6" mb="6"><HStack justify="space-between" mb="5"><Text fontWeight="600">{form==="new"?"Tambah data":"Ubah draft / master"}</Text><Button size="xs" variant="ghost" aria-label="Tutup formulir" onClick={()=>setForm(null)}><X size={16}/></Button></HStack><form onSubmit={save}><Grid templateColumns={{base:"1fr",md:"1fr 1fr"}} gap="5">{d.fields.map(f=>{
       if(form!=="new"&&f.immutable)return null;
-      let value=form==="new"?(f.defaultValue??""):display(form[f.name]);if(value==="—")value="";
+      let value=form==="new"?(f.defaultValue??""):display(cellValue(form,f.name));if(value==="—")value="";
       if(f.type==="json"&&form!=="new")value=JSON.stringify(form[f.name]??{},null,2);
       if(f.type==="date"&&value)value=value.slice(0,10);
       if(f.type==="datetime-local"&&value){const date=new Date(value);if(!Number.isNaN(date.getTime()))value=new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);}

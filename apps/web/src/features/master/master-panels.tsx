@@ -6,6 +6,7 @@ import { Box, Button, HStack, Text } from "@chakra-ui/react";
 import { usePathname } from "next/navigation";
 import { PageIntro, useSession } from "@/components/platform/shell";
 import { Workbench, useReferences, choices, mapping, type Definition, type FormField } from "./workbench";
+import { serviceSettingLabels } from "@/lib/service-settings";
 
 export function MasterNav(){const path=usePathname();return <HStack mb="7" gap="2" flexWrap="wrap">{[["/masters/organization","Organisasi & lokasi"],["/masters/catalogs","Katalog klinis"],["/masters/formulary","Formularium"]].map(([href,label])=><Button key={href} asChild size="sm" colorPalette="brand" variant={path===href?"solid":"outline"}><Link href={href}>{label}</Link></Button>)}</HStack>;}
 
@@ -20,13 +21,14 @@ export function OrganizationPanel(){
   const refs=useReferences({facilities:"master/organization/facilities?limit=100",units:"master/organization/units?limit=100",rooms:"master/organization/rooms?limit=100"});
   const names:Record<string,string>={facilities:"Fasilitas",units:"Unit / poli",rooms:"Ruang",beds:"Bed",warehouses:"Lokasi gudang","service-classes":"Kelas layanan"};
   const fields:FormField[]=[{name:"code",label:"Kode",required:true,immutable:true},{name:"name",label:"Nama",required:true},{name:"attributes",label:"Atribut (JSON)",type:"json",defaultValue:"{}",hint:"Contoh konfigurasi lokasi atau zona waktu. Tidak menyimpan data pasien."}];
+  if(kind==="units")fields.splice(2,0,{name:"attributes.service_setting",label:"Jenis layanan",type:"select",options:Object.entries(serviceSettingLabels).map(([value,label])=>({value,label})),hint:"Menentukan pasien layanan apa yang ditangani di unit ini. ICU/HCU termasuk rawat inap."});
   if(kind==="units")fields.unshift({name:"id",label:"Adopsi ID unit akun (opsional)",immutable:true,hint:`Untuk unit awal, gunakan ${session.user.unit_id}. Kosongkan untuk membuat unit tambahan.`});
   if(["units","rooms","beds","warehouses","service-classes"].includes(kind)){
     const facilityParent=kind==="units"||kind==="service-classes";
     const parents=kind==="warehouses"?[...(refs.facilities??[]),...(refs.units??[])]:refs[kind==="beds"?"rooms":facilityParent?"facilities":"units"];
     fields.splice(kind==="units"?3:2,0,{name:"parent_id",label:kind==="beds"?"Ruang induk":facilityParent?"Fasilitas induk":kind==="warehouses"?"Fasilitas / unit induk":"Unit induk",type:"select",options:choices(parents?.filter(r=>r.active!==false)),required:true,immutable:true,defaultValue:facilityParent?session.user.facility_id:undefined});
   }
-  const definition:Definition={title:names[kind],description:"Kode unik pada fasilitas, lokasi induk yang sesuai dan penonaktifan terkontrol. Data yang sudah digunakan dipertahankan beserta historinya.",endpoint:`master/organization/${kind}`,fields,columns:[{key:"code",label:"Kode"},{key:"name",label:"Nama"},{key:"parent_id",label:"Induk",references:mapping([...(refs.facilities??[]),...(refs.units??[]),...(refs.rooms??[])])}],disable:true,readPermission:"master.read",writePermission:"master.write"};
+  const definition:Definition={title:names[kind],description:"Kode unik pada fasilitas, lokasi induk yang sesuai dan penonaktifan terkontrol. Data yang sudah digunakan dipertahankan beserta historinya.",endpoint:`master/organization/${kind}`,fields,columns:[{key:"code",label:"Kode"},{key:"name",label:"Nama"},...(kind==="units"?[{key:"attributes.service_setting",label:"Jenis layanan",references:serviceSettingLabels}]:[]),{key:"parent_id",label:"Induk",references:mapping([...(refs.facilities??[]),...(refs.units??[]),...(refs.rooms??[])])}],disable:true,readPermission:"master.read",writePermission:"master.write"};
   return <><PageIntro eyebrow="CORE / MASTER DATA" title="Susun fondasi layanan." description="Daftarkan profil fasilitas, unit dan lokasi sebelum membuat penugasan staf atau data layanan. Identitas fasilitas mengikuti scope akun Anda."/><MasterNav/><HStack mb="6" flexWrap="wrap">{Object.entries(names).map(([value,label])=><Button key={value} size="xs" variant={kind===value?"subtle":"ghost"} colorPalette="brand" onClick={()=>setKind(value)}>{label}</Button>)}</HStack><Workbench key={kind} definition={definition}/><Text mt="6" fontSize="11px" color="fg.muted">Muat ulang halaman setelah menambah induk baru agar pilihan unit/ruang pada formulir ikut diperbarui.</Text></>;
 }
 

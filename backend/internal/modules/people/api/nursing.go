@@ -91,11 +91,35 @@ func ListCareStaff(ctx context.Context, tx *gorm.DB, facility string, limit, off
 		if !user.Active {
 			continue
 		}
-		raw, err := json.Marshal(map[string]any{"id": s.ID, "name": s.Name, "user_id": user.ID, "version": s.Version, "profession": s.Profession})
+		authorities, err := careAuthorities(ctx, tx, facility, s.ID, time.Now().UTC())
+		if err != nil {
+			return nil, err
+		}
+		raw, err := json.Marshal(map[string]any{"id": s.ID, "name": s.Name, "user_id": user.ID, "version": s.Version, "profession": s.Profession, "authorities": authorities})
 		if err != nil {
 			return nil, err
 		}
 		items = append(items, raw)
 	}
 	return items, nil
+}
+
+// CareAuthority is one unit and action a nurse may be put on shift for right
+// now: an approved privilege backed by an approved credential and an active
+// People assignment on that unit, the same checks ValidateCareNurse applies.
+type CareAuthority struct {
+	UnitID     string    `json:"unit_id"`
+	ActionCode string    `json:"action_code"`
+	Until      time.Time `json:"until"`
+}
+
+func careAuthorities(ctx context.Context, tx *gorm.DB, facility, staffID string, at time.Time) ([]CareAuthority, error) {
+	items := []CareAuthority{}
+	err := tx.WithContext(ctx).Raw(`SELECT p.unit_id::text AS unit_id, p.action_code, min(LEAST(p.effective_until, c.valid_until)) AS until
+		FROM people.privileges p
+		JOIN people.credentials c ON c.facility_id=p.facility_id AND c.staff_id=p.staff_id AND c.id=p.credential_id AND c.status='approved' AND c.valid_from<=? AND c.valid_until>?
+		WHERE p.facility_id=? AND p.staff_id=? AND p.status='approved' AND p.effective_from<=? AND p.effective_until>?
+		AND EXISTS (SELECT 1 FROM people.assignments a WHERE a.facility_id=p.facility_id AND a.staff_id=p.staff_id AND a.unit_id=p.unit_id AND a.active=true AND a.effective_from<=? AND (a.effective_until IS NULL OR a.effective_until>?))
+		GROUP BY p.unit_id, p.action_code ORDER BY p.unit_id, p.action_code`, at, at, facility, staffID, at, at, at, at).Scan(&items).Error
+	return items, err
 }

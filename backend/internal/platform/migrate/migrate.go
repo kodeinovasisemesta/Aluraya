@@ -2,6 +2,7 @@
 package migrate
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -21,6 +22,10 @@ const advisoryLockID int64 = 518996319032
 type Migration struct {
 	Version             int64
 	Name, Checksum, SQL string
+	// LineEndingChecksums are the checksums of the same file with LF and with
+	// CRLF line endings. A migration applied from a Windows checkout (CRLF) is
+	// not "modified" when the file is later read with LF; any other change is.
+	LineEndingChecksums []string
 }
 type Applied struct {
 	Version        int64
@@ -57,13 +62,32 @@ func Read(dir string) ([]Migration, error) {
 			return nil, fmt.Errorf("migration %s is empty", e.Name())
 		}
 		hash := sha256.Sum256(data)
-		result = append(result, Migration{Version: version, Name: e.Name(), Checksum: hex.EncodeToString(hash[:]), SQL: string(data)})
+		result = append(result, Migration{Version: version, Name: e.Name(), Checksum: hex.EncodeToString(hash[:]), SQL: string(data), LineEndingChecksums: lineEndingChecksums(data)})
 	}
 	if len(result) == 0 {
 		return nil, errors.New("no versioned .up.sql migrations found")
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Version < result[j].Version })
 	return result, nil
+}
+
+func lineEndingChecksums(data []byte) []string {
+	lf := bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+	crlf := bytes.ReplaceAll(lf, []byte("\n"), []byte("\r\n"))
+	a, b := sha256.Sum256(lf), sha256.Sum256(crlf)
+	return []string{hex.EncodeToString(a[:]), hex.EncodeToString(b[:])}
+}
+
+func sameMigration(applied string, f Migration) bool {
+	if applied == f.Checksum {
+		return true
+	}
+	for _, c := range f.LineEndingChecksums {
+		if applied == c {
+			return true
+		}
+	}
+	return false
 }
 
 func Validate(applied []Applied, files []Migration) error {
@@ -76,7 +100,7 @@ func Validate(applied []Applied, files []Migration) error {
 		if !ok {
 			return fmt.Errorf("applied migration version %d is missing from source", a.Version)
 		}
-		if a.Name != f.Name || a.Checksum != f.Checksum {
+		if a.Name != f.Name || !sameMigration(a.Checksum, f) {
 			return fmt.Errorf("applied migration version %d was modified", a.Version)
 		}
 		if i >= len(files) || files[i].Version != a.Version {

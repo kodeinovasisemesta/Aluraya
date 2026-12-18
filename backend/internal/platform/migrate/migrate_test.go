@@ -1,6 +1,8 @@
 package migrate
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"testing"
@@ -48,5 +50,24 @@ func TestAppliedHistoryCannotHaveAGap(t *testing.T) {
 	files := []Migration{{Version: 1, Name: "one", Checksum: "one"}, {Version: 2, Name: "two", Checksum: "two"}, {Version: 3, Name: "three", Checksum: "three"}}
 	if err := Validate([]Applied{{Version: 1, Name: "one", Checksum: "one"}, {Version: 3, Name: "three", Checksum: "three"}}, files); err == nil {
 		t.Fatal("history gap was accepted")
+	}
+}
+
+func TestLineEndingOnlyDifferenceIsNotAModification(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "000001_one.up.sql"), []byte("SELECT 1;\nSELECT 2;\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	crlf := sha256.Sum256([]byte("SELECT 1;\r\nSELECT 2;\r\n"))
+	if err := Validate([]Applied{{Version: 1, Name: "000001_one.up.sql", Checksum: hex.EncodeToString(crlf[:])}}, files); err != nil {
+		t.Fatalf("migration applied from a CRLF checkout rejected: %v", err)
+	}
+	changed := sha256.Sum256([]byte("SELECT 1;\r\nSELECT 3;\r\n"))
+	if err := Validate([]Applied{{Version: 1, Name: "000001_one.up.sql", Checksum: hex.EncodeToString(changed[:])}}, files); err == nil {
+		t.Fatal("a real content change was accepted")
 	}
 }
