@@ -81,6 +81,13 @@ func composeComplaint(a *NursingAssessment) error {
 	return nil
 }
 
+// NoteScreening is a re-screening recorded in an observation note during the
+// visit. It uses the same instrument rules as the initial assessment.
+type NoteScreening struct {
+	AssessmentScreening
+	RecordedByName string `json:"recorded_by_name,omitempty"`
+}
+
 // validateScreenings resolves each published instrument, checks its hash and
 // recomputes the score and category on the server.
 func (s *Service) validateScreenings(ctx context.Context, tx *gorm.DB, facility, encounterKind string, a *NursingAssessment) error {
@@ -89,46 +96,55 @@ func (s *Service) validateScreenings(ctx context.Context, tx *gorm.DB, facility,
 	}
 	domains := map[string]bool{}
 	for i := range a.Screenings {
-		sc := &a.Screenings[i]
-		sc.InstrumentDocumentID = strings.ToLower(sc.InstrumentDocumentID)
-		if !validID(sc.InstrumentDocumentID) || len(sc.InstrumentHash) != 64 || sc.InstrumentTitle != "" || sc.Result != nil || s.ports.ResolveTemplate == nil {
-			return invalid("Skrining memerlukan instrumen terbit; skor dan kategori ditetapkan server.")
-		}
-		raw, e := s.ports.ResolveTemplate(ctx, tx, facility, sc.InstrumentDocumentID)
+		domain, e := s.validateScreening(ctx, tx, facility, encounterKind, &a.Screenings[i])
 		if e != nil {
-			return conflict("Instrumen skrining tidak aktif atau tidak tersedia.")
-		}
-		var template struct {
-			ID          string `json:"id"`
-			Title       string `json:"title"`
-			ContentHash string `json:"content_hash"`
-			ContentType string `json:"content_type"`
-			Body        string `json:"body"`
-		}
-		if e = json.Unmarshal(raw, &template); e != nil {
 			return e
 		}
-		if !strings.EqualFold(template.ID, sc.InstrumentDocumentID) || template.ContentHash != sc.InstrumentHash || template.ContentType != "application/json" {
-			return conflict("Versi/hash instrumen skrining berubah. Muat ulang formulir.")
-		}
-		inst, ok, e := governanceapi.ParseScreeningInstrument(template.Body)
-		if !ok || e != nil {
-			return conflict("Dokumen terpilih bukan instrumen skrining yang sah.")
-		}
-		if !governanceapi.ScreeningAppliesTo(inst, encounterKind) {
-			return conflict("Instrumen skrining ini tidak disahkan untuk jenis layanan kunjungan pasien.")
-		}
-		if domains[inst.Domain] {
+		if domains[domain] {
 			return invalid("Satu jenis skrining hanya dicatat sekali per asesmen.")
 		}
-		domains[inst.Domain] = true
-		result, e := governanceapi.ScoreScreening(inst, sc.Answers)
-		if e != nil {
-			return invalid("Setiap butir skrining wajib dijawab tepat satu kali dengan pilihan dari instrumen.")
-		}
-		sc.InstrumentTitle, sc.Result = template.Title, &result
+		domains[domain] = true
 	}
 	return nil
+}
+
+// validateScreening checks one screening against its published instrument and
+// fills in the title and server-computed result. It returns the domain.
+func (s *Service) validateScreening(ctx context.Context, tx *gorm.DB, facility, encounterKind string, sc *AssessmentScreening) (string, error) {
+	sc.InstrumentDocumentID = strings.ToLower(sc.InstrumentDocumentID)
+	if !validID(sc.InstrumentDocumentID) || len(sc.InstrumentHash) != 64 || sc.InstrumentTitle != "" || sc.Result != nil || s.ports.ResolveTemplate == nil {
+		return "", invalid("Skrining memerlukan instrumen terbit; skor dan kategori ditetapkan server.")
+	}
+	raw, e := s.ports.ResolveTemplate(ctx, tx, facility, sc.InstrumentDocumentID)
+	if e != nil {
+		return "", conflict("Instrumen skrining tidak aktif atau tidak tersedia.")
+	}
+	var template struct {
+		ID          string `json:"id"`
+		Title       string `json:"title"`
+		ContentHash string `json:"content_hash"`
+		ContentType string `json:"content_type"`
+		Body        string `json:"body"`
+	}
+	if e = json.Unmarshal(raw, &template); e != nil {
+		return "", e
+	}
+	if !strings.EqualFold(template.ID, sc.InstrumentDocumentID) || template.ContentHash != sc.InstrumentHash || template.ContentType != "application/json" {
+		return "", conflict("Versi/hash instrumen skrining berubah. Muat ulang formulir.")
+	}
+	inst, ok, e := governanceapi.ParseScreeningInstrument(template.Body)
+	if !ok || e != nil {
+		return "", conflict("Dokumen terpilih bukan instrumen skrining yang sah.")
+	}
+	if !governanceapi.ScreeningAppliesTo(inst, encounterKind) {
+		return "", conflict("Instrumen skrining ini tidak disahkan untuk jenis layanan kunjungan pasien.")
+	}
+	result, e := governanceapi.ScoreScreening(inst, sc.Answers)
+	if e != nil {
+		return "", invalid("Setiap butir skrining wajib dijawab tepat satu kali dengan pilihan dari instrumen.")
+	}
+	sc.InstrumentTitle, sc.Result = template.Title, &result
+	return inst.Domain, nil
 }
 
 var vitalNumber = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,3})(?:\.[0-9]{1,2})?$`)

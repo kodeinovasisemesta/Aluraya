@@ -74,6 +74,12 @@ Tersedia dokumen **"UJI SINTETIS · Skrining risiko jatuh"** (kode `UJI-SKRINING
 
 Untuk IGD: asesmen awal dicatat **sebagai catatan terpisah setelah triase**. Triase tetap memakai formulir triase, dan server menolak satu catatan yang berisi triase sekaligus asesmen. Perawat IGD membukanya dari tombol "Asesmen awal keperawatan (setelah triase)" di halaman episode atau langsung dari Keperawatan & eMAR. Dokter penanggung jawab melihat ringkasannya di tab Keadaan episode. Pasien sintetis uji: **Ny. Y Nyeri Dada 1301**.
 
+**Skrining ulang.** Selama kunjungan masih berjalan, perawat atau bidan yang bertugas di unit pasien dapat mengulang skrining lewat tombol **Skrining ulang** di Keperawatan & eMAR. Setiap skrining ulang menjadi satu catatan observasi berisi satu instrumen; skor dan kategori dihitung server dari instrumen terbit. Catatan final terkunci, dan koreksi memakai addendum. Jadwal skrining ulang belum diatur sistem; jarak waktunya mengikuti SOP unit sampai komite menetapkannya di instrumen.
+
+**Riwayat skrining.** Di Keperawatan, RME dokter dan halaman episode IGD tampil riwayat skor per jenis skrining, terbaru di atas. Riwayat menggabungkan skrining dari asesmen awal dan skrining ulang. Perubahan skor ("naik dari", "turun dari", "sama dengan sebelumnya") hanya dibandingkan dengan skrining sebelumnya yang memakai **instrumen yang sama**, tanpa tafsiran tambahan; artinya mengikuti kategori dan tindak lanjut di instrumen. Perawat juga melihat draft (berlabel Draft); dokter hanya melihat yang final.
+
+**Daftar tugas perawat.** Di Ringkasan, tugas "Asesmen awal belum selesai" mencantumkan pasien di unit tempat perawat sedang bertugas yang belum punya asesmen awal final: kunjungan rawat jalan, serta episode IGD dan rawat inap yang masih terbuka. Asesmen yang masih draft tetap dihitung sebagai tugas. Pasien sintetis uji: **DEMO Pasien Tugas Asesmen IGD**.
+
 Untuk rawat inap: pasien sintetis **Mr. X Kecelakaan 1812** di DEMO Bangsal Bedah. Akun **perawat.rj@aluraya.local** juga diberi penugasan, kewenangan dan shift 12 jam di bangsal ini untuk pengujian.
 
 Poli sintetis untuk mencoba formulir: **DEMO Poli Umum (rawat jalan)** dengan akun **perawat.rj@aluraya.local** (perawat) dan **dokter.rj@aluraya.local** (dokter). Sandinya ada di `akun-demo-lokal.txt`. Shift perawat dibuat 12 jam; buat penugasan baru di Care bila sudah berakhir.

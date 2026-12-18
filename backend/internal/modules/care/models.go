@@ -74,6 +74,7 @@ type AssignmentInput struct {
 type Note struct {
 	Assessment        *NursingAssessment `json:"assessment,omitempty" gorm:"serializer:json;type:jsonb"`
 	Triage            *NurseTriage       `json:"triage,omitempty" gorm:"serializer:json;type:jsonb"`
+	Screening         *NoteScreening     `json:"screening,omitempty" gorm:"serializer:json;type:jsonb"`
 	ID                string             `json:"id"`
 	FacilityID        string             `json:"-"`
 	EncounterID       string             `json:"encounter_id"`
@@ -99,6 +100,7 @@ func (Note) TableName() string { return "care.notes" }
 type NoteInput struct {
 	Assessment *NursingAssessment `json:"assessment,omitempty"`
 	Triage     *NurseTriage       `json:"triage,omitempty"`
+	Screening  *NoteScreening     `json:"screening,omitempty"`
 	Action
 	Kind       string    `json:"kind"`
 	Title      string    `json:"title"`

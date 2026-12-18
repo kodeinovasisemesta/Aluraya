@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Box, Button, Field, Grid, HStack, NativeSelect, Text, Textarea } from "@chakra-ui/react";
 import { Datum, Details, timeLabel, useDetail, useMutation } from "@/features/billing/shared";
 import { CareForm, careBase, type CareField } from "./shared";
-import { contextInput, type CareContext, type NursingAssessment, type Reference } from "./types";
+import { contextInput, type AssessmentScreening, type CareContext, type NursingAssessment, type Reference } from "./types";
 import { utcInput } from "@/features/billing/shared";
 import { complaintOptions, complaintText, previewScreening, screeningAppliesTo, screeningDomains, screeningInstruments, screeningSettingsInline, settingLabels, type InstrumentRef } from "./screening-rules";
 
@@ -31,12 +31,7 @@ export function AssessmentDetails({ assessment }: { assessment: NursingAssessmen
     </>}
     <Datum label="Pencatat" value={assessment.recorded_by_name} />
   </Details>
-  {assessment.screenings?.map(screening => screening.result && <Box key={screening.instrument_document_id} mt="4" p="3" borderWidth="1px" borderRadius="md" data-testid="screening-result">
-    <Text fontWeight="600" fontSize="sm">{screeningDomains[screening.result.domain] ?? screening.result.domain} · {screening.instrument_title}</Text>
-    <Text fontSize="13px" mt="1">Skor {screening.result.total} · <b>{screening.result.band_label}</b>{screening.result.follow_up ? ` · Tindak lanjut: ${screening.result.follow_up}` : ""}</Text>
-    <Text fontSize="12px" color="fg.muted" mt="1">{screening.result.answers.map(answer => `${answer.item_label}: ${answer.option_label} (${answer.score})`).join("; ")}</Text>
-    <Text fontSize="11px" color="fg.muted" mt="1">Acuan: {screening.result.source} · hash {screening.instrument_hash.slice(0, 12)}…</Text>
-  </Box>)}
+  {assessment.screenings?.map(screening => <ScreeningResultCard key={screening.instrument_document_id} screening={screening} />)}
   <Text fontWeight="600" fontSize="sm" mt="4" mb="2">Tanda vital</Text>
   {assessment.vitals.length ? <Grid templateColumns={{ base: "1fr", md: "repeat(2,minmax(0,1fr))" }} gap="3">
     {assessment.vitals.map(vital => <Datum key={vital.code} label={vitalFields.find(field => field.code === vital.code)?.label ?? vital.code} value={`${vital.value} ${vital.unit} · ${timeLabel(vital.occurred_at)}`} />)}
@@ -44,11 +39,21 @@ export function AssessmentDetails({ assessment }: { assessment: NursingAssessmen
   </Box>;
 }
 
-function Chip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+export function ScreeningResultCard({ screening }: { screening: AssessmentScreening }) {
+  if (!screening.result) return null;
+  return <Box mt="4" p="3" borderWidth="1px" borderRadius="md" data-testid="screening-result">
+    <Text fontWeight="600" fontSize="sm">{screeningDomains[screening.result.domain] ?? screening.result.domain} · {screening.instrument_title}</Text>
+    <Text fontSize="13px" mt="1">Skor {screening.result.total} · <b>{screening.result.band_label}</b>{screening.result.follow_up ? ` · Tindak lanjut: ${screening.result.follow_up}` : ""}</Text>
+    <Text fontSize="12px" color="fg.muted" mt="1">{screening.result.answers.map(answer => `${answer.item_label}: ${answer.option_label} (${answer.score})`).join("; ")}</Text>
+    <Text fontSize="11px" color="fg.muted" mt="1">Acuan: {screening.result.source} · hash {screening.instrument_hash.slice(0, 12)}…</Text>
+  </Box>;
+}
+
+export function Chip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return <Button type="button" size="xs" minH="32px" px="3" borderRadius="full" whiteSpace="normal" textAlign="left" variant={active ? "solid" : "outline"} colorPalette="brand" onClick={onClick} aria-pressed={active}>{active ? "✓ " : ""}{label}</Button>;
 }
 
-function ScreeningBlock({ item, answers, setAnswers, remove }: { item: InstrumentRef; answers: Record<string, string>; setAnswers: (next: Record<string, string>) => void; remove: () => void }) {
+export function ScreeningBlock({ item, answers, setAnswers, remove }: { item: InstrumentRef; answers: Record<string, string>; setAnswers: (next: Record<string, string>) => void; remove: () => void }) {
   const preview = previewScreening(item.instrument, answers);
   return <Box p="3" borderWidth="1px" borderRadius="md" data-testid="screening-block">
     <HStack justify="space-between" align="start" gap="2" flexWrap="wrap"><Box minW="0"><Text fontWeight="600" fontSize="sm">{screeningDomains[item.instrument.domain]} · {item.title}</Text><Text fontSize="11px" color="fg.muted">Acuan: {item.instrument.source} · Layanan: {settingLabels(item.instrument)}{item.instrument.applies_to ? ` · Untuk: ${item.instrument.applies_to}` : ""}</Text></Box><Button type="button" size="xs" variant="ghost" onClick={remove}>Batalkan skrining ini</Button></HStack>

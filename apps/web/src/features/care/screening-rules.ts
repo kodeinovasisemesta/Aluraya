@@ -102,3 +102,42 @@ export function complaintText(options: string[], note: string) {
   const trimmed = note.trim();
   return options.join(", ") + (trimmed ? `. Catatan: ${trimmed}` : "");
 }
+
+// Riwayat skrining: gabungan skrining di asesmen awal dan skrining ulang.
+type HistoryEntry = { instrument_document_id: string; instrument_title?: string; recorded_by_name?: string; result?: { domain: string; total: number; band_label: string; follow_up?: string } | null };
+export type HistoryNote = { id: string; status: string; event_at: string; created_at?: string; assessment?: { screenings?: HistoryEntry[]; recorded_by_name?: string } | null; screening?: HistoryEntry | null };
+export type HistoryRow = { note_id: string; at: string; status: string; source: "assessment" | "rescreen"; instrument_id: string; instrument_title: string; total: number; band_label: string; follow_up?: string; recorded_by?: string; previous: number | null };
+export type HistoryGroup = { domain: string; label: string; rows: HistoryRow[] };
+
+// Skor hanya dibandingkan dengan skrining sebelumnya yang memakai instrumen yang sama,
+// karena instrumen berbeda punya rentang skor berbeda. Tidak ada tafsiran klinis di sini.
+export function screeningHistory(notes: HistoryNote[], finalOnly: boolean): HistoryGroup[] {
+  const rows: (HistoryRow & { domain: string; created: string })[] = [];
+  for (const note of notes) {
+    if (finalOnly && note.status !== "final") continue;
+    const add = (entry: HistoryEntry, source: HistoryRow["source"], by?: string) => {
+      if (!entry.result) return;
+      rows.push({ note_id: note.id, at: note.event_at, created: note.created_at ?? "", status: note.status, source, domain: entry.result.domain, instrument_id: entry.instrument_document_id, instrument_title: entry.instrument_title ?? "", total: entry.result.total, band_label: entry.result.band_label, follow_up: entry.result.follow_up, recorded_by: by, previous: null });
+    };
+    note.assessment?.screenings?.forEach(entry => add(entry, "assessment", note.assessment?.recorded_by_name));
+    if (note.screening) add(note.screening, "rescreen", note.screening.recorded_by_name);
+  }
+  rows.sort((a, b) => a.at.localeCompare(b.at) || a.created.localeCompare(b.created) || a.note_id.localeCompare(b.note_id));
+  const last = new Map<string, number>();
+  for (const row of rows) {
+    row.previous = last.get(row.instrument_id) ?? null;
+    last.set(row.instrument_id, row.total);
+  }
+  const order = Object.keys(screeningDomains);
+  const domains = [...new Set(rows.map(row => row.domain))].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+  return domains.map(domain => ({
+    domain, label: screeningDomains[domain] ?? domain,
+    rows: rows.filter(row => row.domain === domain).reverse().map(row => ({ note_id: row.note_id, at: row.at, status: row.status, source: row.source, instrument_id: row.instrument_id, instrument_title: row.instrument_title, total: row.total, band_label: row.band_label, follow_up: row.follow_up, recorded_by: row.recorded_by, previous: row.previous })),
+  }));
+}
+
+export function scoreChange(row: Pick<HistoryRow, "total" | "previous">) {
+  if (row.previous === null) return "";
+  if (row.total === row.previous) return `sama dengan sebelumnya (${row.previous})`;
+  return row.total > row.previous ? `naik dari ${row.previous}` : `turun dari ${row.previous}`;
+}

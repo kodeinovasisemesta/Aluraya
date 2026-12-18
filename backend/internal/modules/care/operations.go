@@ -89,6 +89,25 @@ func (s *Service) CreateNote(ctx context.Context, p identityapi.Principal, encou
 			}
 			in.Assessment.RecordedByName = user.Name
 		}
+		if in.Screening != nil {
+			if in.Kind != "observation" || in.Assessment != nil || in.Triage != nil || in.Screening.RecordedByName != "" {
+				return nil, invalid("Skrining ulang dicatat sebagai catatan observasi tersendiri.")
+			}
+			if !structuredAssessmentAllowed(c.Encounter.EncounterKind) {
+				return nil, invalid("Skrining ulang tersedia untuk rawat jalan, IGD dan rawat inap.")
+			}
+			if c.Profession != "nurse" && c.Profession != "midwife" {
+				return nil, forbidden("Skrining ulang memerlukan penugasan perawat atau bidan.")
+			}
+			if _, e := s.validateScreening(ctx, tx, p.FacilityID, c.Encounter.EncounterKind, &in.Screening.AssessmentScreening); e != nil {
+				return nil, e
+			}
+			user, e := identityapi.LookupUser(ctx, tx, p.FacilityID, p.ID)
+			if e != nil {
+				return nil, e
+			}
+			in.Screening.RecordedByName = user.Name
+		}
 		if in.Triage != nil {
 			if in.Kind != "assessment" || c.Encounter.EncounterKind != "emergency" {
 				return nil, invalid("Triase perawat hanya untuk asesmen pada kunjungan IGD.")
@@ -106,7 +125,7 @@ func (s *Service) CreateNote(ctx context.Context, p identityapi.Principal, encou
 		if in.EventAt.Before(c.Encounter.RegisteredAt) {
 			return nil, invalid("Kejadian Care mendahului registrasi encounter.")
 		}
-		v := Note{Assessment: in.Assessment, Triage: in.Triage, ID: newID(), FacilityID: p.FacilityID, EncounterID: encounter, OriginalPatientID: c.Patient.Original.ID, UnitID: c.Encounter.UnitID, Kind: in.Kind, Title: in.Title, Text: in.Text, Status: "draft", Version: 1, EventAt: in.EventAt.UTC(), LateReason: in.LateReason, AuthorID: p.ID, AuthorStaffID: c.StaffID, ContextSnapshot: c.Snapshot, CreatedAt: s.now()}
+		v := Note{Assessment: in.Assessment, Triage: in.Triage, Screening: in.Screening, ID: newID(), FacilityID: p.FacilityID, EncounterID: encounter, OriginalPatientID: c.Patient.Original.ID, UnitID: c.Encounter.UnitID, Kind: in.Kind, Title: in.Title, Text: in.Text, Status: "draft", Version: 1, EventAt: in.EventAt.UTC(), LateReason: in.LateReason, AuthorID: p.ID, AuthorStaffID: c.StaffID, ContextSnapshot: c.Snapshot, CreatedAt: s.now()}
 		if e := tx.Create(&v).Error; e != nil {
 			return nil, e
 		}
@@ -139,6 +158,9 @@ func noteHash(v Note) string {
 	}
 	if v.Triage != nil {
 		fields["triage"] = v.Triage
+	}
+	if v.Screening != nil {
+		fields["screening"] = v.Screening
 	}
 	return digest(fields)
 }

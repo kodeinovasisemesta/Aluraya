@@ -3,8 +3,10 @@ package care
 import (
 	careapi "aluraya/backend/internal/modules/care/api"
 	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
+	governanceapi "aluraya/backend/internal/modules/governance/api"
 	identityapi "aluraya/backend/internal/modules/identity/api"
 	"aluraya/backend/internal/modules/mpi"
+	"aluraya/backend/internal/platform/worklist"
 	"context"
 	"encoding/json"
 	"errors"
@@ -91,6 +93,10 @@ func TestCarePostgresIntegration(t *testing.T) {
 		}
 		return raw(map[string]any{"profession": "doctor"}), nil
 	}, ResolveTemplate: func(_ context.Context, _ *gorm.DB, f, id string) (json.RawMessage, error) {
+		if f == fac && id == synthInstrumentID {
+			body := strings.Replace(synthInstrumentBody, `"source":`, `"settings":["emergency"],"source":`, 1)
+			return raw(map[string]any{"id": id, "title": "Instrumen sintetis", "content_hash": synthHash, "content_type": "application/json", "body": body}), nil
+		}
 		if f != fac || id != templateID {
 			return nil, gorm.ErrRecordNotFound
 		}
@@ -199,6 +205,24 @@ func TestCarePostgresIntegration(t *testing.T) {
 			t.Fatal("owner failure persisted note")
 		}
 	})
+	pendingAssessments := func() worklist.List {
+		var list worklist.List
+		reader := nurse
+		reader.Permissions = []string{"care.read", "care.write"}
+		must(db.Transaction(func(tx *gorm.DB) error { return svc.AssessmentTasks(tx, reader, now, &list) }))
+		return list
+	}
+	t.Run("open_emergency_episode_without_final_assessment_is_a_nurse_task", func(t *testing.T) {
+		if got := pendingAssessments(); len(got) != 0 {
+			t.Fatalf("task listed before the episode exists: %+v", got)
+		}
+		must(db.Exec(`INSERT INTO frontdesk.episodes(id,facility_id,kind,original_patient_id,canonical_patient_id,patient_snapshot,unit_id,doctor_staff_id,doctor_user_id,action_code,doctor_snapshot,status,administrative_status,location_effective_at,version,registered_at,created_by,updated_by,created_at,updated_at)
+			VALUES(?,?,'emergency',?,?,'{}',?,?,?,'SYN_CARE','{}','active','registered',?,1,?,?,?,?,?)`, enc, fac, patient, patient, unit, doctorStaff, doctorID, now.Add(-2*time.Hour), now.Add(-2*time.Hour), adminID, adminID, now, now).Error)
+		got := pendingAssessments()
+		if len(got) != 1 || got[0].Key != "assessment" || got[0].TargetID != enc || got[0].Count != 1 {
+			t.Fatalf("open emergency episode not listed: %+v", got)
+		}
+	})
 	t.Run("emergency_structured_assessment_is_separate_from_triage", func(t *testing.T) {
 		assessment := func() *NursingAssessment {
 			return &NursingAssessment{ComplaintOptions: []string{"Nyeri dada"}, Vitals: []AssessmentVital{}, Allergy: AssessmentAllergy{Status: "unknown", Source: "Synthetic family"}}
@@ -213,6 +237,59 @@ func TestCarePostgresIntegration(t *testing.T) {
 		combined := NoteInput{Action: action(0), Kind: "assessment", Title: "Synthetic combined", Text: "Synthetic combined", EventAt: now, Assessment: assessment(), Triage: &NurseTriage{}}
 		if _, _, e := svc.CreateNote(ctx, nurse, enc, combined); e == nil {
 			t.Fatal("triage and assessment accepted in one note")
+		}
+		if len(pendingAssessments()) != 1 {
+			t.Fatal("a draft assessment must not clear the task")
+		}
+		_, _, e = svc.FinalizeNote(ctx, nurse, v.Item.ID, action(1))
+		must(e)
+		if got := pendingAssessments(); len(got) != 0 {
+			t.Fatalf("task still listed after final assessment: %+v", got)
+		}
+	})
+	t.Run("rescreening_is_an_observation_note_scored_by_server_and_locked_when_final", func(t *testing.T) {
+		screening := func(q1, q2 string) *NoteScreening {
+			return &NoteScreening{AssessmentScreening: AssessmentScreening{InstrumentDocumentID: synthInstrumentID, InstrumentHash: synthHash, Answers: []governanceapi.ScreeningAnswer{{ItemCode: "Q1", OptionCode: q1}, {ItemCode: "Q2", OptionCode: q2}}}}
+		}
+		in := func(kind string, sc *NoteScreening) NoteInput {
+			return NoteInput{Action: action(0), Kind: kind, Title: "Skrining ulang sintetis", Text: "Skrining ulang sintetis", EventAt: now, Screening: sc}
+		}
+		d, _, e := svc.CreateNote(ctx, nurse, enc, in("observation", screening("B", "B")))
+		must(e)
+		var v struct{ Item Note }
+		must(json.Unmarshal(d, &v))
+		r := v.Item.Screening
+		if r == nil || r.Result == nil || r.Result.Total != 5 || r.Result.BandCode != "HIGH" || r.InstrumentTitle != "Instrumen sintetis" || r.RecordedByName != "Synthetic Care Actor" {
+			t.Fatalf("server did not score the re-screening: %+v", r)
+		}
+		forged := screening("A", "A")
+		forged.Result = &governanceapi.ScreeningResult{Total: 0, BandCode: "LOW"}
+		for name, bad := range map[string]NoteInput{
+			"wrong kind":    in("care_note", screening("A", "A")),
+			"client result": in("observation", forged),
+			"with assessment": func() NoteInput {
+				x := in("observation", screening("A", "A"))
+				x.Assessment = &NursingAssessment{}
+				return x
+			}(),
+			"incomplete answers": in("observation", &NoteScreening{AssessmentScreening: AssessmentScreening{InstrumentDocumentID: synthInstrumentID, InstrumentHash: synthHash, Answers: []governanceapi.ScreeningAnswer{{ItemCode: "Q1", OptionCode: "A"}}}}),
+			"stale hash":         in("observation", &NoteScreening{AssessmentScreening: AssessmentScreening{InstrumentDocumentID: synthInstrumentID, InstrumentHash: strings.Repeat("b", 64), Answers: screening("A", "A").Answers}}),
+		} {
+			if _, _, e := svc.CreateNote(ctx, nurse, enc, bad); e == nil {
+				t.Fatalf("%s accepted", name)
+			}
+		}
+		if _, _, e := svc.CreateNote(ctx, doctor, enc, in("observation", screening("A", "A"))); e == nil {
+			t.Fatal("doctor recorded a nursing re-screening")
+		}
+		err := db.Exec(`INSERT INTO care.notes SELECT (jsonb_populate_record(NULL::care.notes, to_jsonb(n) || jsonb_build_object('id', ?::text, 'kind', 'care_note'))).* FROM care.notes n WHERE n.id=?`, newID(), v.Item.ID).Error
+		if err == nil || !strings.Contains(err.Error(), "care_note_screening_object") {
+			t.Fatalf("database accepted a screening outside an observation note: %v", err)
+		}
+		d, _, e = svc.FinalizeNote(ctx, nurse, v.Item.ID, action(1))
+		must(e)
+		if e := db.Exec(`UPDATE care.notes SET screening=jsonb_set(screening,'{result,total}','0'), version=version+1 WHERE id=?`, v.Item.ID).Error; e == nil {
+			t.Fatal("final re-screening score changed")
 		}
 	})
 	t.Run("late_and_future_events_are_explicit_and_finalization_author_only", func(t *testing.T) {

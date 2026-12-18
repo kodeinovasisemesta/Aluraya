@@ -7,6 +7,8 @@ import { apiRequest } from "@/lib/api/client";
 import { Datum, errorMessage, Panel, Status, timeLabel } from "./shared";
 import type { AssessmentScreening } from "@/features/care/types";
 import { screeningDomains } from "@/features/care/screening-rules";
+import { ScreeningHistory } from "@/features/care/screening-history";
+import type { NoteScreening } from "@/features/care/types";
 
 type Assessment = {
   complaint: string;
@@ -17,7 +19,7 @@ type Assessment = {
 };
 type AssessmentNote = {
   id: string; kind: string; title: string; text: string; status: string; event_at: string;
-  created_at: string; finalized_at?: string | null; author_id: string; author_staff_id: string; assessment?: Assessment | null;
+  created_at: string; finalized_at?: string | null; author_id: string; author_staff_id: string; assessment?: Assessment | null; screening?: NoteScreening | null;
 };
 
 type AssessmentAddendum = { id: string; note_id: string; text: string; actor_id: string; event_at: string; created_at: string };
@@ -102,5 +104,6 @@ export function NursingAssessmentSummary({ encounterID }: { encounterID: string 
           </Box>)}
       </Box>;
     })}
+    {current?.notes && <ScreeningHistory notes={current.notes} finalOnly />}
   </Panel>;
 }

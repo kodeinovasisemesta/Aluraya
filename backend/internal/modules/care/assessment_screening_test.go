@@ -121,3 +121,15 @@ func TestStructuredAssessmentSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestNoteWithoutScreeningSerializesAsBefore(t *testing.T) {
+	// Catatan lama tanpa skrining ulang tidak boleh berubah bentuk JSON-nya.
+	b, _ := json.Marshal(Note{ID: "n"})
+	if strings.Contains(string(b), "screening") {
+		t.Fatalf("screening key leaked into older notes: %s", b)
+	}
+	withScreening := Note{ID: "n", Screening: &NoteScreening{}}
+	if noteHash(withScreening) == noteHash(Note{ID: "n"}) {
+		t.Fatal("re-screening content is not part of the final hash")
+	}
+}
