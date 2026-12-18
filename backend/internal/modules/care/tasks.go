@@ -10,6 +10,8 @@ import (
 
 // Use today's actual assignments, including cross-unit shifts. The authority
 // lookup is per assignment, never inferred from a user's menu or home unit.
+// Outpatient visits and still-open emergency or inpatient episodes without a
+// final initial assessment are listed.
 func (s *Service) AssessmentTasks(tx *gorm.DB, p identityapi.Principal, now time.Time, list *worklist.List) error {
 	if !p.HasPermission("care.read") || !p.HasPermission("care.write") {
 		return nil
@@ -33,6 +35,12 @@ func (s *Service) AssessmentTasks(tx *gorm.DB, p identityapi.Principal, now time
         AND lower(e.schedule_snapshot #>> '{doctor_snapshot,user_id}') <> ?
         AND NOT EXISTS(SELECT 1 FROM care.notes n WHERE n.facility_id=e.facility_id AND n.encounter_id=e.id
             AND n.kind='assessment' AND n.status='final')
-        AND NOT EXISTS(SELECT 1 FROM emr.outpatient_completions c WHERE c.facility_id=e.facility_id AND c.encounter_id=e.id)`,
-		p.FacilityID, units, p.ID)
+        AND NOT EXISTS(SELECT 1 FROM emr.outpatient_completions c WHERE c.facility_id=e.facility_id AND c.encounter_id=e.id)
+        UNION ALL
+        SELECT 'assessment' AS key, ep.registered_at AS updated_at, ep.id::text AS target_id
+        FROM frontdesk.episodes ep WHERE ep.facility_id=? AND ep.status IN ('waiting','active')
+        AND ep.clinical_outcome='pending' AND ep.unit_id::text IN ? AND ep.doctor_user_id::text <> ?
+        AND NOT EXISTS(SELECT 1 FROM care.notes n WHERE n.facility_id=ep.facility_id AND n.encounter_id=ep.id
+            AND n.kind='assessment' AND n.status='final')`,
+		p.FacilityID, units, p.ID, p.FacilityID, units, p.ID)
 }
