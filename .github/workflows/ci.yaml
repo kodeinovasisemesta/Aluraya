@@ -29,6 +29,7 @@ jobs:
       - run: npm run web:build
       - run: node --test deploy/backup-crypto.test.mjs
       - run: node --test deploy/seed-t03.test.mjs
+      - run: node --test deploy/seed-papan-rawat-jalan.test.mjs
       - run: node --test tests/t12-ops.test.mjs
 
   backend:

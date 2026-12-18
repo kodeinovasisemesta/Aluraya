@@ -69,3 +69,56 @@ Panduan terkait meliputi [kas dan bank](PANDUAN-CASH-BANK.md), [jurnal](PANDUAN-
 Untuk menguji keempat layanan dalam satu kunjungan, ikuti [demo empat layanan Rp350.000](PANDUAN-DEMO-EMPAT-LAYANAN.md) sejak pendaftaran. Gunakan kode S2 untuk lab, radiologi dan obat. Selesaikan order tambahan sebelum langkah penyelesaian klinis dan masukkan empat biaya ke satu invoice.
 
 Latihan [laboratorium](PANDUAN-DEMO-LABORATORIUM.md), [farmasi](PANDUAN-DEMO-FARMASI.md), [radiologi](PANDUAN-DEMO-RADIOLOGI.md) dan [klaim penjamin](PANDUAN-DEMO-KLAIM-PENJAMIN.md) menggunakan prasyarat dan akun berwenang sesuai panduan masing-masing. Peran tambahan tidak otomatis memberikan penugasan atau kewenangan klinis. Layanan tambahan dapat mengubah nilai tagihan dan jumlah jurnal. Demo dasar tidak mengirim uang atau transaksi ke BPJS, SATUSEHAT maupun bank.
+
+## Data dummy papan rawat jalan (banyak dokter, BPJS dan umum)
+
+Skrip `deploy/seed-papan-rawat-jalan.mjs` mengisi satu hari praktik rawat jalan yang ramai, hanya dengan data sintetis dan lewat API resmi:
+
+- 5 poli spesialis (Penyakit Dalam, Anak, Saraf, Bedah, Gigi) berjenis layanan Rawat jalan;
+- 5 dokter DEMO tanpa akun login, dengan penempatan, STR sintetis dan kewenangan `DEMO_RJ_PERIKSA`;
+- jadwal praktik hari ini (kuota 12) per dokter;
+- 25 pasien bernama "DEMO …" dengan alamat fiktif, masing-masing satu booking hari ini.
+
+Campurannya: sekitar tiga perempat BPJS (kontrak `KONTRAK-BPJS-2026`) dan sisanya umum; sebagian kunjungan kontrol (rujukan internal), sebagian rujukan Puskesmas fiktif, sisanya datang sendiri. Sebagian pasien BPJS memiliki **referensi SEP sintetis** `SYN-SEP-…` yang dicatat sebagai verifikasi manual. Itu bukan SEP terbit dari BPJS; adapter VClaim tetap belum dikonfigurasi. Sekitar sepertiga pasien sudah check-in dan mendapat nomor antrean.
+
+Prasyarat: stack lokal berjalan, `deploy/seed-demo.mjs` sudah dijalankan (penjamin BPJS dan kontraknya), dan katalog `DEMO_RJ_PERIKSA` aktif. Skrip menolak berjalan bila API bukan localhost, akun admin bukan `@aluraya.local`, atau fasilitas belum berisi unit `DEMO_`.
+
+```
+ADMIN_PASSWORD=... REVIEWER_PASSWORD=... node deploy/seed-papan-rawat-jalan.mjs
+```
+
+Aman dijalankan ulang: pasien dicari lewat identitas `local_demo` `DEMO-PAPAN-NN`, jadwal lewat kodenya, dan booking yang sudah ada pada jadwal yang sama dilewati. Pada hari berikutnya skrip membuat jadwal dan booking baru untuk tanggal itu.
+
+Hasil dapat dilihat di **Pendaftaran & antrean → Papan rawat jalan** (dan daftar biasa di **Loket hari ini**).
+
+### Layar papan rawat jalan
+
+Menu **Pendaftaran & antrean → Papan rawat jalan** (`/frontdesk/papan`, izin `frontdesk.read`, misalnya akun `pendaftaran@aluraya.local`):
+
+1. Pilih **Tanggal layanan** (bawaan hari ini WIB). Data dummy berlaku untuk tanggal skrip dijalankan; jalankan ulang skrip untuk hari berikutnya.
+2. Tiga angka di atas: **Jumlah pasien BPJS**, **Punya referensi SEP**, **Belum punya referensi SEP**. Angka ini untuk seluruh hari dan tidak berubah saat tab atau pencarian dipakai.
+3. Setiap dokter tampil sebagai satu kolom: nama, poli, jam praktik, jumlah pasien/kuota, lalu tab **Semua / BPJS / Umum** dengan jumlahnya. Dokter yang belum punya pasien menampilkan "Belum ada antrean".
+4. Kartu pasien: nama, jenis kelamin, umur, No. RM, penjamin, jenis kunjungan (Kontrol / Rujukan / Datang sendiri), status (Menunggu kedatangan, Sudah datang, dan lain-lain) dan referensi SEP untuk pasien BPJS. Pasien yang menunggu tampil lebih dulu.
+5. Klik kartu: pasien yang belum datang membuka halaman **check-in** (hanya untuk petugas yang boleh check-in); pasien yang sudah datang membuka **kunjungan**-nya.
+6. Saring dengan **Dokter** atau **Cari pasien** (nama atau No. RM, minimal 2 huruf).
+
+Di ponsel, kolom dokter digeser ke samping satu per satu. Tombol mata di bagian atas menyamarkan nama pasien seperti layar lain.
+
+### API papan rawat jalan
+
+`GET /api/v1/frontdesk/outpatient-board` (izin `frontdesk.read`, hanya membaca) menyusun satu hari layanan per dokter:
+
+| Parameter | Isi | Bawaan |
+|---|---|---|
+| `date` | `YYYY-MM-DD` | hari ini (WIB) |
+| `payer` | `all`, `bpjs` atau `other` (umum, asuransi, perusahaan) | `all` |
+| `doctor_staff_id` | ID staf dokter | semua dokter |
+| `q` | potongan nama pasien atau No. RM, 2–80 karakter | – |
+
+Isi jawaban:
+
+- `summary`: jumlah booking, BPJS, BPJS dengan dan tanpa referensi SEP, non-BPJS, menunggu, sudah check-in, tidak hadir/batal. Ringkasan dihitung untuk seluruh hari (dan dokter terpilih), tidak ikut tersaring oleh `payer` dan `q`.
+- `doctors`: setiap dokter yang punya jadwal terbit hari itu (termasuk yang belum ada pasiennya) atau punya booking, dengan nama poli, kuota, jam praktik, hitungan per dokter, dan kartu pasien (nama, No. RM, jenis kelamin, umur tahun/bulan/hari, penjamin, referensi SEP, jenis kunjungan, status). Kartu yang menunggu tampil lebih dulu.
+- "Referensi SEP" hanya terisi untuk pasien BPJS yang verifikasinya dicatat manual dengan nomor referensi. `sep_externally_verified` selalu `false` karena belum ada koneksi VClaim.
+
+Jenis kunjungan diturunkan dari rujukan booking: `self` = datang sendiri, `control` = rujukan internal (kontrol), `referral` = rujukan luar. Batas 500 booking per hari; bila lebih, pilih dokter.

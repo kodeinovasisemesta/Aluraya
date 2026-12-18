@@ -15,6 +15,7 @@ export function FrontdeskNav() {
   const path = usePathname(), session = useSession();
   const links = [
     ["/frontdesk", "Loket hari ini", "frontdesk.read"],
+    ["/frontdesk/papan", "Papan rawat jalan", "frontdesk.read"],
     ["/frontdesk/bookings", "Kelola booking", "frontdesk.read"],
     ["/frontdesk/encounters", "Kunjungan", "frontdesk.read"],
     ["/frontdesk/queue", "Antrean petugas", "frontdesk.read"],

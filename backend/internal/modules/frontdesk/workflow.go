@@ -321,6 +321,7 @@ func (s *Service) RegisterWorkflowRoutes(mux *http.ServeMux, access identityapi.
 		mux.Handle(method+" /api/v1/frontdesk/"+path, access.Require(permission)(h))
 	}
 	add("GET", "bookings", "frontdesk.read", s.listBookingsHTTP)
+	add("GET", "outpatient-board", "frontdesk.read", s.outpatientBoardHTTP)
 	add("POST", "bookings/search", "frontdesk.read", s.searchBookingsHTTP)
 	add("GET", "bookings/{id}", "frontdesk.read", s.getBookingHTTP)
 	add("POST", "bookings", "frontdesk.write", s.createBookingHTTP)
