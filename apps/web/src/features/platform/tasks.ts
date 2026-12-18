@@ -24,6 +24,8 @@ const tasks: Record<string, Definition> = {
   queue: { team: "desk", title: "Antrean aktif", route: "/frontdesk/queue", detail: "/frontdesk/encounters/:id" },
   assessment: { team: "care", title: "Asesmen awal belum selesai", route: "/care", detail: "/care/encounters/:id" },
   consultation: { team: "doctor", title: "Kunjungan belum selesai", route: "/emr", detail: "/emr/encounters/:id" },
+  emergency_patient: { team: "doctor", title: "Pasien IGD belum ada hasil akhir", route: "/emr", detail: "/emr/encounters/:id" },
+  inpatient_patient: { team: "doctor", title: "Pasien rawat inap dalam perawatan", route: "/emr", detail: "/emr/encounters/:id" },
   lab_result: { team: "doctor", title: "Hasil laboratorium tersedia", route: "/emr", detail: "/emr/encounters/:id?tab=diagnostics" },
   radiology_result: { team: "doctor", title: "Hasil radiologi tersedia", route: "/emr", detail: "/emr/encounters/:id?tab=diagnostics" },
   lab_order: { team: "lab", title: "Order menunggu penerimaan", route: "/diagnostics?kind=lab" },

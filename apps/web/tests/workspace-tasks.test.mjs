@@ -33,6 +33,13 @@ test("check-in, queue, assessment, consultation and released results link to the
   assert.deepEqual(links("diagnostics.read"), []);
 });
 
+test("IGD and inpatient patients without an outcome reach only the doctor", () => {
+  const rows = ["emergency_patient", "inpatient_patient"].map(key => task(key));
+  assert.deepEqual(feed(rows, "emr.read").items.map(row => row.href), Array(2).fill(`/emr/encounters/${id}`));
+  assert.deepEqual(feed(rows, "emr.read").items.map(row => row.title), ["Pasien IGD belum ada hasil akhir", "Pasien rawat inap dalam perawatan"]);
+  for (const grant of ["care.read", "frontdesk.read", "billing.read"]) assert.equal(feed(rows, grant).total, 0);
+});
+
 test("clinical and pharmacy worklists separate new requests from accepted cases", () => {
   const rows = ["lab_order", "lab_case", "radiology_order", "radiology_case", "prescription", "dispensing_case"].map(key => task(key));
   for (const kind of ["lab","radiology"]) {
