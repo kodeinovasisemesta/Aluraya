@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Box, Button, Grid, HStack, Text } from "@chakra-ui/react";
 import { Notice, useSession } from "@/components/platform/shell";
@@ -9,11 +9,13 @@ import { IHSPatientPanel } from "@/features/mpi/ihs-panel";
 import type { PatientResult } from "@/features/mpi/types";
 import { apiRequest } from "@/lib/api/client";
 import { useDeskClock, useDeskRead } from "./desk-read";
+import { boardBackHref } from "./outpatient-board";
 import { dateLabel, Datum, errorMessage, FrontdeskGate, jakartaInput, Panel, Status, timeLabel, useIdempotency } from "./shared";
 import type { Booking, Encounter } from "./types";
 
 function CheckIn({ bookingID }: { bookingID: string }) {
   const router = useRouter();
+  const boardBack = boardBackHref(useSearchParams().get("kembali"));
   const { csrf_token } = useSession();
   const key = useIdempotency();
   const [busy, setBusy] = useState(false);
@@ -113,7 +115,8 @@ function CheckIn({ bookingID }: { bookingID: string }) {
           </form>
         </Panel>}
       <HStack flexWrap="wrap">
-        <Button asChild variant="outline" size="sm"><Link href="/frontdesk">Kembali ke loket</Link></Button>
+        {boardBack && <Button asChild variant="outline" size="sm"><Link href={boardBack}>Kembali ke papan</Link></Button>}
+        <Button asChild variant={boardBack ? "ghost" : "outline"} size="sm"><Link href="/frontdesk">Kembali ke loket</Link></Button>
         <Button size="sm" variant="ghost" disabled={booking.loading || identity.loading || busy} onClick={refresh}>Periksa ulang data</Button>
       </HStack>
     </Box>

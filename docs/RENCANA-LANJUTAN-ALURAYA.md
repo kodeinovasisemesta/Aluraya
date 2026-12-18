@@ -1,0 +1,98 @@
+# Rencana lanjutan Aluraya
+
+Disusun 19 Desember 2026 dari perbandingan panduan Aido Hospita (rawat jalan, IGD, rawat inap, AR/AP dan e-klaim) dengan kode Aluraya. Sebelum dikerjakan, setiap fitur diperiksa ulang di kode, lalu dikerjakan dalam satu putaran: migrasi bila perlu, API, layar, hak akses, audit, tes dan panduan. Tanda ✅ hanya diberikan setelah diuji.
+
+Semua butir di sini bisa dikerjakan tanpa keputusan RS. Butir yang menunggu keputusan ada di bagian terakhir.
+
+## Sprint 1 · Rapikan yang ada dan temukan yang putus
+
+| Kode | Fitur | Hasil yang dilihat pengguna |
+|---|---|---|
+| A0 | Commit perbaikan papan; tombol "Kembali ke papan" di check-in | Kembali dari check-in membuka papan yang sama |
+| G0 | Uji perjalanan IGD dari daftar sampai kasir | Daftar bagian IGD yang sudah tersambung dan yang putus |
+| A1 | Menu aksi (>) di kartu papan | Detail, check-in, panggil, ringkasan kunjungan dari satu tombol, sesuai hak akses |
+| A2 | Jejak perjalanan pasien di kartu | Daftar → Asesmen → Periksa → Penunjang → Farmasi → Bayar menyala sesuai tahap |
+
+## Sprint 2 · Cetak
+
+| Kode | Fitur | Hasil |
+|---|---|---|
+| B1 | Fondasi cetak | Tata letak siap cetak, kop RS dari master, setiap cetak dan cetak ulang tercatat di audit |
+| B2 | Label pasien dan tiket antrean | Isi bawaan: nama, No. RM, tanggal lahir, barcode; bisa diubah nanti |
+| B3 | Kuitansi dan invoice | Cetak dari kasir dan cetak ulang |
+| B4 | Hasil laboratorium dan radiologi | Hanya hasil yang sudah dirilis |
+
+## Sprint 3 · Kasir
+
+| Kode | Fitur | Hasil |
+|---|---|---|
+| C1 | Bayar non-tunai dan gabungan cara bayar | Daftar cara bayar dari master (bawaan: tunai, transfer, debit, kartu kredit, QRIS) dengan nomor referensi manual; belum terhubung ke bank |
+| C2 | Draft tagihan otomatis | Begitu kunjungan selesai, draft invoice siap diperiksa kasir |
+| C5 | Tab kasir per layanan | Rawat jalan, IGD, rawat inap; rekap tutup kasir per layanan, tunai dan non-tunai |
+
+## Sprint 4 · Papan untuk perawat dan pendaftaran
+
+| Kode | Fitur | Hasil |
+|---|---|---|
+| A3 | Papan perawat rawat jalan | Kolom per dokter dengan filter dokter, hanya unit tempat perawat bertugas |
+| A4 | Keluhan utama saat mendaftar | Checklist dari master (contoh sintetis dulu) dan catatan; tampil di layar dokter dan perawat |
+| F7 | "Menunggu dijemput" di rawat inap | Penanda untuk perawat bangsal saat pasien baru ditempatkan |
+| D1 | Status bayar di antrean farmasi | Hanya penanda "menunggu bayar / sudah bayar / ditanggung penjamin"; aturan boleh serah sebelum bayar menunggu keputusan |
+| D2 | Tab per tahap kerja | Farmasi dan lab/radiologi, dengan jumlah per tab |
+
+## Sprint 5 · IGD
+
+Isinya akan disesuaikan dengan hasil G0.
+
+| Kode | Fitur | Hasil |
+|---|---|---|
+| G1 | Dokter jaga mengambil dan mendelegasikan pasien | Nama dokter penanggung jawab terlihat di papan IGD |
+| G2 | Perawat mencatat tindakan, BHP dan alkes | Langsung menjadi biaya dari master tarif |
+| G3 | Unggah dokumen pendukung ke episode | Memakai modul berkas yang ada, dengan pemindaian virus |
+
+## Sprint 6 · Rawat inap
+
+| Kode | Fitur | Hasil |
+|---|---|---|
+| F1 | Laporan visite dokter | Diisi dokter sendiri; biaya visite dari master tarif |
+| F2 | Pemantauan cairan | Intake, output dan balance per shift |
+| F3 | Konsultasi, rawat bersama, ganti DPJP | Permintaan, jawaban dan riwayat penanggung jawab |
+| F4 | Rencana pulang lengkap | Obat pulang dan catatan untuk pasien, untuk rawat inap dan IGD |
+| F5 | Pemeriksaan tagihan rawat inap per kategori | Obat, visite, tindakan, BHP, lab, radiologi, kamar; periksa lalu teruskan ke kasir, tanpa mengetik ulang |
+
+## Sprint 7 · Keuangan
+
+Sebagian laporan mungkin sudah ada (misalnya buku besar native), jadi diperiksa dulu.
+
+| Kode | Fitur | Hasil |
+|---|---|---|
+| H1 | Laba rugi dan posisi keuangan | Dari jurnal yang sudah dibukukan, per periode |
+| H2 | Buku besar dan laporan jurnal | Bila belum ada di layar |
+| H3 | Pelunasan banyak piutang sekaligus dan lebih bayar | Pilih beberapa piutang, satu penerimaan, selisih ke akun yang dipilih |
+| H4 | Laporan harga pembelian | Riwayat harga per barang dan pemasok |
+
+## Nanti · Fitur besar
+
+- B5: surat dari template (sakit, rujukan, keterangan). Mesin dan contoh sintetis bisa dibuat; format final menunggu contoh dari RS.
+- F8: jadwal operasi.
+- E1: anjungan nomor antrean (perlu keputusan perangkat dan printer).
+- E2: antrean online BPJS dan durasi pelayanan (perlu dokumen API resmi dan kunci uji).
+
+## Keputusan yang ditunda
+
+Dicatat atas permintaan pemilik produk; akan ditanyakan bersama saat aplikasi sudah lebih jauh. Sampai diputuskan, fitur terkait tidak dibuat atau memakai perilaku paling aman.
+
+| No | Keputusan | Fitur terkait | Perilaku sementara |
+|---|---|---|---|
+| 1 | Batas diskon tanpa persetujuan | C3 | Semua diskon lewat persetujuan (seperti sekarang) |
+| 2 | Aturan pembulatan tagihan | C4 | Tanpa pembulatan |
+| 3 | Daftar cara bayar yang dipakai RS | C1 | Daftar bawaan di master, bisa diubah admin |
+| 4 | Isi dan ukuran label pasien | B2 | Isi bawaan, ukuran umum |
+| 5 | Daftar surat dan contoh formatnya | B5 | Belum dibuat |
+| 6 | Daftar keluhan untuk checklist | A4 | Contoh sintetis di master |
+| 7 | Obat boleh diserahkan sebelum bayar untuk penjamin | D1 | Hanya penanda, tanpa pemblokiran |
+| 8 | Titip kamar: tarif kelas yang dipesan atau kamar yang ditempati | F6 | Belum dibuat |
+| 9 | Perawat mencatat visite atas nama dokter, lalu dokter mengonfirmasi | F1 | Hanya dokter yang mencatat |
+| 10 | Aturan PPN dan PPh untuk obat dan pembelian | H5 | Belum dibuat |
+| 11 | Kode booking per dokter (seperti CF001) | Papan rawat jalan | Belum dibuat |
+| 12 | Interval skrining ulang dari komite RS | 3d-2 | Belum dibuat |

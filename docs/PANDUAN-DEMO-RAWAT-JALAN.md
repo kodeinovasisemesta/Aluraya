@@ -102,6 +102,8 @@ Menu **Pendaftaran & antrean → Papan rawat jalan** (`/frontdesk/papan`, izin `
 5. Klik kartu: pasien yang belum datang membuka halaman **check-in** (hanya untuk petugas yang boleh check-in); pasien yang sudah datang membuka **kunjungan**-nya.
 6. Saring dengan **Dokter** atau **Cari pasien** (nama atau No. RM, minimal 2 huruf).
 
+Tanggal, dokter dan pencarian ikut tersimpan di alamat halaman (misalnya `/frontdesk/papan?date=2026-12-18`), sehingga tombol Kembali di browser membuka papan yang sama, dan alamat itu bisa disimpan sebagai bookmark. Halaman check-in yang dibuka dari kartu papan juga menampilkan tombol **Kembali ke papan** yang membawa ke tanggal dan saringan yang sama; tombol **Kembali ke loket** tetap tersedia.
+
 Di ponsel, kolom dokter digeser ke samping satu per satu. Tombol mata di bagian atas menyamarkan nama pasien seperti layar lain.
 
 ### API papan rawat jalan

@@ -50,3 +50,29 @@ test("proxy web hanya meneruskan alamat papan yang tepat", async () => {
   assert.equal(permittedPath(["frontdesk", "outpatient-board"]), true);
   assert.equal(permittedPath(["frontdesk", "outpatient-board", "x"]), false);
 });
+
+test("pilihan papan dibaca dari dan ditulis ke alamat halaman", async () => {
+  const { readBoardParams, boardPageURL, dayHint } = await import("../src/features/frontdesk/outpatient-board.ts");
+  const today = "2026-12-19", doctor = "2209cd7e-3335-418e-a383-b2023d97c568";
+  assert.deepEqual(readBoardParams(new URLSearchParams(""), today), { date: today, doctor: "", q: "" });
+  assert.deepEqual(readBoardParams(new URLSearchParams(`date=2026-12-18&doctor=${doctor}&q=Ayu`), today), { date: "2026-12-18", doctor, q: "Ayu" });
+  assert.deepEqual(readBoardParams(new URLSearchParams("date=2026-02-30&doctor=x&q=A"), today), { date: today, doctor: "", q: "" });
+  assert.equal(boardPageURL({ date: today, doctor: "", q: "" }, today), "/frontdesk/papan");
+  assert.equal(boardPageURL({ date: "2026-12-18", doctor, q: " Ayu " }, today), `/frontdesk/papan?date=2026-12-18&doctor=${doctor}&q=Ayu`);
+  const back = readBoardParams(new URL("http://x" + boardPageURL({ date: "2026-12-18", doctor: "", q: "" }, today)).searchParams, today);
+  assert.equal(back.date, "2026-12-18");
+  assert.equal(dayHint(26, "2026-12-18", today), "dari 26 pasien pada tanggal ini");
+  assert.equal(dayHint(3, today, today), "dari 3 pasien hari ini");
+});
+
+test("kartu membawa alamat papan dan check-in hanya menerima alamat papan", async () => {
+  const { boardBackHref, cardHref } = await import("../src/features/frontdesk/outpatient-board.ts");
+  const card = { id: "b1", status: "booked", encounter_id: null };
+  assert.equal(cardHref(card, true, "/frontdesk/papan?date=2026-12-18"), "/frontdesk/bookings/b1/check-in?kembali=%2Ffrontdesk%2Fpapan%3Fdate%3D2026-12-18");
+  assert.equal(cardHref({ ...card, encounter_id: "e1" }, true, "/frontdesk/papan"), "/frontdesk/encounters/e1");
+  assert.equal(boardBackHref("/frontdesk/papan?date=2026-12-18&q=Ayu&x=1"), "/frontdesk/papan?date=2026-12-18&q=Ayu");
+  assert.equal(boardBackHref("/frontdesk/papan"), "/frontdesk/papan");
+  for (const bad of [null, "", "https://contoh.invalid/frontdesk/papan", "//contoh.invalid/frontdesk/papan", "/frontdesk/papanx", "/frontdesk/papan/../admin", "/admin?x=/frontdesk/papan"]) {
+    assert.equal(boardBackHref(bad), null, String(bad));
+  }
+});

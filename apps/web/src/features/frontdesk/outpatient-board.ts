@@ -57,9 +57,12 @@ export function tabCount(doctor: BoardDoctor, tab: BoardTab): number {
 }
 
 // Tujuan klik kartu: check-in bila pasien belum datang dan petugas boleh check-in; kunjungan bila sudah ada.
-export function cardHref(b: BoardBooking, canCheckIn: boolean): string | null {
+// `from` adalah alamat papan saat ini; halaman check-in memakainya untuk tombol kembali.
+export function cardHref(b: BoardBooking, canCheckIn: boolean, from = ""): string | null {
   if (b.encounter_id) return `/frontdesk/encounters/${b.encounter_id}`;
-  if (canCheckIn && (b.status === "booked" || b.status === "confirmed")) return `/frontdesk/bookings/${b.id}/check-in`;
+  if (canCheckIn && (b.status === "booked" || b.status === "confirmed")) {
+    return `/frontdesk/bookings/${b.id}/check-in` + (from ? `?kembali=${encodeURIComponent(from)}` : "");
+  }
   return null;
 }
 
@@ -68,4 +71,37 @@ export function boardQuery(date: string, doctor: string, q: string): string {
   if (doctor) params.set("doctor_staff_id", doctor);
   if (q.trim().length >= 2) params.set("q", q.trim());
   return `frontdesk/outpatient-board?${params}`;
+}
+
+// Pilihan papan disimpan di alamat halaman (?date=&doctor=&q=) agar kembali dari check-in
+// membuka papan yang sama. Nilai yang tidak sah diabaikan.
+export type BoardParams = { date: string; doctor: string; q: string };
+const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(`${v}T00:00:00Z`).getTime()) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+
+export function readBoardParams(search: URLSearchParams, today: string): BoardParams {
+  const date = search.get("date") ?? "", doctor = search.get("doctor") ?? "", q = (search.get("q") ?? "").trim().slice(0, 80);
+  return { date: isDate(date) ? date : today, doctor: /^[0-9a-f-]{36}$/i.test(doctor) ? doctor : "", q: q.length >= 2 ? q : "" };
+}
+
+export function boardPageURL(p: BoardParams, today: string): string {
+  const params = new URLSearchParams();
+  if (p.date && p.date !== today) params.set("date", p.date);
+  if (p.doctor) params.set("doctor", p.doctor);
+  if (p.q.trim().length >= 2) params.set("q", p.q.trim());
+  const query = params.toString();
+  return query ? `/frontdesk/papan?${query}` : "/frontdesk/papan";
+}
+
+export function dayHint(total: number, date: string, today: string): string {
+  return `dari ${total} pasien ${date === today ? "hari ini" : "pada tanggal ini"}`;
+}
+
+// Hanya alamat papan yang diterima sebagai tujuan kembali, dan isinya disaring ulang,
+// sehingga parameter ini tidak bisa dipakai untuk mengarahkan ke halaman lain.
+export function boardBackHref(raw: string | null): string | null {
+  if (!raw || !raw.startsWith("/frontdesk/papan")) return null;
+  let url: URL;
+  try { url = new URL(raw, "http://aluraya.invalid"); } catch { return null; }
+  if (url.origin !== "http://aluraya.invalid" || url.pathname !== "/frontdesk/papan") return null;
+  return boardPageURL(readBoardParams(url.searchParams, ""), "");
 }
