@@ -28,6 +28,7 @@ type visitSummary struct {
 	Journey        *frontdeskapi.VisitJourney `json:"journey,omitempty"`
 	Integrations   VisitIntegrations          `json:"integrations"`
 	ID             string                     `json:"id"`
+	Kind           string                     `json:"kind"`
 	Name           string                     `json:"name"`
 	MRN            string                     `json:"mrn"`
 	BirthDate      *string                    `json:"birth_date"`
@@ -61,11 +62,12 @@ func (s *Service) RegisterVisitSummary(mux *http.ServeMux, access identityapi.Ac
 		result := visitSummary{Integrations: partners(p.FacilityID)}
 		err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			var encounter Encounter
-			err := tx.Select("id", "registered_at", "updated_at", "administrative_status", "patient_snapshot", "schedule_snapshot").
-				Where("facility_id = ? AND id = ? AND encounter_kind = 'outpatient'", p.FacilityID, id).Take(&encounter).Error
+			err := tx.Select("id", "encounter_kind", "registered_at", "updated_at", "administrative_status", "patient_snapshot", "schedule_snapshot").
+				Where("facility_id = ? AND id = ? AND encounter_kind IN ('outpatient','emergency','inpatient')", p.FacilityID, id).Take(&encounter).Error
 			if err != nil {
 				return err
 			}
+			outpatient := encounter.EncounterKind == "outpatient"
 			// Care acquires its facility lock before resolving the encounter.
 			if p.HasPermission("care.read") {
 				if result.Care, err = readCare(ctx, tx, p, id); err != nil {
@@ -76,8 +78,10 @@ func (s *Service) RegisterVisitSummary(mux *http.ServeMux, access identityapi.Ac
 				if result.EMR, err = readEMR(ctx, tx, p, id); err != nil {
 					return err
 				}
-				if result.Clinical, err = readClinical(ctx, tx, p, id); err != nil {
-					return err
+				if outpatient {
+					if result.Clinical, err = readClinical(ctx, tx, p, id); err != nil {
+						return err
+					}
 				}
 			}
 			if !desk && result.Care == nil && result.EMR == nil {
@@ -94,20 +98,24 @@ func (s *Service) RegisterVisitSummary(mux *http.ServeMux, access identityapi.Ac
 				return err
 			}
 			var patient mpiapi.IdentitySnapshot
-			var session struct {
-				Unit   UnitRef   `json:"unit_snapshot"`
-				Doctor DoctorRef `json:"doctor_snapshot"`
-			}
 			if err = json.Unmarshal(encounter.PatientSnapshot, &patient); err != nil {
 				return err
 			}
-			if err = json.Unmarshal(encounter.ScheduleSnapshot, &session); err != nil {
+			result.ID, result.Kind, result.RegisteredAt = encounter.ID, encounter.EncounterKind, encounter.RegisteredAt
+			result.Name, result.MRN, result.BirthDate = patient.Canonical.Name, patient.Canonical.MRN, patient.Canonical.BirthDate
+			if outpatient {
+				var session struct {
+					Unit   UnitRef   `json:"unit_snapshot"`
+					Doctor DoctorRef `json:"doctor_snapshot"`
+				}
+				if err = json.Unmarshal(encounter.ScheduleSnapshot, &session); err != nil {
+					return err
+				}
+				result.Unit, result.Doctor = session.Unit.Name, session.Doctor.Name
+				result.Administrative = frontdeskapi.VisitStatus{Status: encounter.AdministrativeStatus, UpdatedAt: &encounter.UpdatedAt}
+			} else if err = s.episodeSummary(ctx, tx, p, id, &result); err != nil {
 				return err
 			}
-			result.ID, result.RegisteredAt = encounter.ID, encounter.RegisteredAt
-			result.Name, result.MRN, result.BirthDate = patient.Canonical.Name, patient.Canonical.MRN, patient.Canonical.BirthDate
-			result.Unit, result.Doctor = session.Unit.Name, session.Doctor.Name
-			result.Administrative = frontdeskapi.VisitStatus{Status: encounter.AdministrativeStatus, UpdatedAt: &encounter.UpdatedAt}
 			return s.event(ctx, tx, p, "frontdesk.visit_summary.read", "encounter", id, httpserver.RequestID(ctx))
 		}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
 		if err != nil {
@@ -116,4 +124,30 @@ func (s *Service) RegisterVisitSummary(mux *http.ServeMux, access identityapi.Ac
 		}
 		fdRespond(w, 200, result)
 	})))
+}
+
+// IGD and inpatient episodes keep their own unit, doctor and status. The clinical
+// outcome is shown only to the doctor who already received the EMR projection.
+func (s *Service) episodeSummary(ctx context.Context, tx *gorm.DB, p identityapi.Principal, id string, result *visitSummary) error {
+	var episode Episode
+	if err := tx.WithContext(ctx).Where("facility_id=? AND id=?", p.FacilityID, id).Take(&episode).Error; err != nil {
+		return err
+	}
+	var doctor DoctorRef
+	if len(episode.DoctorSnapshot) > 0 {
+		if err := json.Unmarshal(episode.DoctorSnapshot, &doctor); err != nil {
+			return err
+		}
+	}
+	result.Doctor, result.Unit = doctor.Name, episode.UnitID
+	if s.ports.ResolveUnit != nil {
+		if unit, err := s.ports.ResolveUnit(ctx, tx, p.FacilityID, episode.UnitID); err == nil && unit.Name != "" {
+			result.Unit = unit.Name
+		}
+	}
+	result.Administrative = frontdeskapi.VisitStatus{Status: episode.AdministrativeStatus, UpdatedAt: &episode.UpdatedAt}
+	if result.EMR != nil {
+		result.Clinical = &frontdeskapi.VisitStatus{Status: episode.ClinicalOutcome, UpdatedAt: episode.OutcomeAt}
+	}
+	return nil
 }

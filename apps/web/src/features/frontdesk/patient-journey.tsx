@@ -13,6 +13,7 @@ import { billingIndicator, ledgerIndicator, orderIndicator, paymentIndicator, so
   type Indicator, type JournalSource, type JourneyBilling, type JourneyFinance, type JourneyOrder } from "./journey";
 import { canPrepareDemo } from "./daily-demo";
 import { stageLabels } from "./queue-actions";
+import { clinicalState, isEpisode } from "./visit-kind";
 import { shortID, statusLabels, timeLabel } from "./shared";
 import type { QueueTicket } from "./types";
 import type { VisitOverview } from "./visit-overview";
@@ -164,7 +165,7 @@ export function PatientJourney({ visit, queue }: { visit: VisitOverview; queue?:
     <Text as="h2" id="judul-perjalanan" fontSize="lg" fontWeight="600">Perjalanan pasien</Text>
     <Text fontSize="sm" color="fg.muted" mt="1" mb="4">Tahap yang tampil mengikuti akses Anda. Gunakan Muat ulang rincian untuk melihat perubahan dari unit lain.</Text>
     <Box as="ol" listStyleType="none" position="relative" _before={{ content: '""', position: "absolute", left: "14px", top: "5", bottom: "5", borderLeft: "1px solid #DAE1E7" }}>
-      <Step title="Pendaftaran" state={cancelled ? { tone: "attention", label: "Dibatalkan" } : { tone: "done", label: "Sudah check-in" }}>
+      <Step title="Pendaftaran" state={cancelled ? { tone: "attention", label: "Dibatalkan" } : { tone: "done", label: isEpisode(visit.kind) ? "Terdaftar" : "Sudah check-in" }}>
         {timeLabel(visit.registered_at)}
       </Step>
       {queue && <QueueStep tickets={queue.filter(ticket => ticket.encounter_id === visit.id)} />}
@@ -181,8 +182,8 @@ export function PatientJourney({ visit, queue }: { visit: VisitOverview; queue?:
         {emr.updated_at && timeLabel(emr.updated_at)}
       </Step>}
       {journey?.orders?.map(row => <OrderStep key={row.kind} order={row} />)}
-      {clinical && <Step title="Status klinis" state={clinical.status === "completed" ? { tone: "done", label: "Selesai klinis" } : { tone: "waiting", label: "Masih dalam pelayanan" }}
-        action={<Open href={`/emr/encounters/${visit.id}`}>Tinjau kunjungan</Open>}>
+      {clinical && <Step title={isEpisode(visit.kind) ? "Hasil akhir klinis" : "Status klinis"} state={clinicalState(visit.kind, clinical.status)}
+        action={<Open href={`/emr/encounters/${visit.id}`}>{isEpisode(visit.kind) ? "Buka RME" : "Tinjau kunjungan"}</Open>}>
         {clinical.updated_at && timeLabel(clinical.updated_at)}
       </Step>}
       {billing ? <FinancialSteps billing={billing} /> : invoice && permissions.includes("billing.read") &&
