@@ -46,10 +46,10 @@ Disusun ulang dari hasil [uji G0](UJI-G0-PERJALANAN-IGD.md): sisi klinis IGD sud
 
 | Kode | Fitur | Hasil |
 |---|---|---|
-| G1 | Tarif otomatis untuk IGD dan rawat inap | Tarif terisi sesuai penjamin dan kelas, tidak dipilih manual setiap order |
+| G1 | Tarif otomatis untuk IGD dan rawat inap | ✅ 19 Des: tindakan IGD/rawat inap otomatis; lab/rad/farmasi otomatis untuk IGD bayar sendiri, rawat inap tetap manual |
 | G2 | Ringkasan kunjungan untuk episode | Layanan, biaya, invoice dan status bayar per episode IGD/rawat inap |
 | G3 | Daftar tugas dokter IGD dan rawat inap | Pasien baru dan hasil penunjang muncul di tugas dokter |
-| G4 | Akun demo kasir dan uji bayar IGD | Langkah terakhir uji perjalanan IGD |
+| G4 | Akun demo kasir dan uji bayar IGD | ✅ 19 Des: akun kasir, invoice, pemeriksa shift |
 | G5 | Dokter jaga mengambil dan mendelegasikan pasien | Nama dokter penanggung jawab terlihat di papan IGD |
 | G6 | Perawat mencatat tindakan, BHP dan alkes | Langsung menjadi biaya dari master tarif |
 | G7 | Unggah dokumen pendukung ke episode | Memakai modul berkas yang ada, dengan pemindaian virus |

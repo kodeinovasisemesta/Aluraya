@@ -31,7 +31,13 @@ func (s *Service) LookupEncounter(ctx context.Context, tx *gorm.DB, facilityID, 
 		if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}).Where("facility_id=? AND id=?", facilityID, item.ID).Take(&episode).Error; err != nil {
 			return ref, err
 		}
-		return episodeClinicalReference(episode), nil
+		ref = episodeClinicalReference(episode)
+		coverage, _, err := encounterCoverage(ctx, tx, facilityID, item.ID)
+		if err != nil {
+			return ref, err
+		}
+		ref.BaseTariffEligible = allowEpisodeBaseTariff(episode, coverage)
+		return ref, nil
 	}
 	if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}).Where("facility_id=? AND id=?", facilityID, item.ID).Take(&item).Error; err != nil {
 		return ref, err
@@ -49,6 +55,13 @@ func (s *Service) LookupEncounter(ctx context.Context, tx *gorm.DB, facilityID, 
 
 // A missing or ambiguous coverage snapshot must not cause a default charge.
 // Existing clinical references remain readable regardless of the pricing hint.
+// IGD patients paying themselves have no class, so the basic tariff is the
+// only correct rate. Inpatient rates depend on the room class and stay manual.
+func allowEpisodeBaseTariff(v Episode, ref frontdeskapi.ProcedureCoverage) bool {
+	return v.Kind == "emergency" && v.Status != "cancelled" && v.AdministrativeStatus != "cancelled" && v.ServiceClassID == nil &&
+		ref.PricingStatus == "self_pay" && ref.ContractID == nil && ref.GuarantorID == nil && ref.ServiceClassID == nil
+}
+
 func allowBaseTariff(v Encounter) bool {
 	if v.EncounterKind != "outpatient" || v.AdministrativeStatus == "cancelled" {
 		return false

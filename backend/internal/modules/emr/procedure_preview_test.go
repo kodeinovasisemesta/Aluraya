@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestProcedurePreviewOnlyOneConfirmedOutpatientCandidate(t *testing.T) {
+func TestProcedurePreviewOnlyOneConfirmedCandidate(t *testing.T) {
 	ctx := context.Background()
 	p := identityapi.Principal{FacilityID: emrID()}
 	row := OutpatientProcedure{OrderID: emrID(), OriginalPatientID: emrID(), Code: "SYN_CONSULT", Quantity: "2.0000", OccurredAt: time.Now().UTC()}
@@ -34,8 +34,10 @@ func TestProcedurePreviewOnlyOneConfirmedOutpatientCandidate(t *testing.T) {
 		{"ambiguous", "outpatient", covered, []json.RawMessage{one, one}, false},
 		{"pending coverage", "outpatient", frontdeskapi.ProcedureCoverage{PricingStatus: "pending_contract"}, unique, false},
 		{"missing payer", "outpatient", frontdeskapi.ProcedureCoverage{PricingStatus: "contract_reference", ContractID: &contract}, unique, false},
-		{"emergency", "emergency", self, unique, false},
-		{"inpatient", "inpatient", covered, unique, false},
+		{"emergency", "emergency", self, unique, true},
+		{"inpatient", "inpatient", covered, unique, true},
+		{"inpatient ambiguous", "inpatient", covered, []json.RawMessage{one, one}, false},
+		{"unknown kind", "daycare", self, unique, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0

@@ -175,8 +175,14 @@ func procedurePricingInput(v OutpatientProcedure, coverage frontdeskapi.Procedur
 	}
 }
 
+// The coverage carries the payer, contract and the room class at the service
+// instant, so a unique matching rate is equally safe for every billable visit.
+func autoTariffKind(kind string) bool {
+	return kind == "outpatient" || kind == "emergency" || kind == "inpatient"
+}
+
 func previewOutpatientTariff(ctx context.Context, tx *gorm.DB, p identityapi.Principal, ports ProcedurePorts, encounterKind string, row OutpatientProcedure, coverage frontdeskapi.ProcedureCoverage, items []json.RawMessage) (*revenueapi.ProcedureTariffPreview, error) {
-	if encounterKind != "outpatient" || ports.Preview == nil || !coverage.Priced() || len(items) != 1 {
+	if !autoTariffKind(encounterKind) || ports.Preview == nil || !coverage.Priced() || len(items) != 1 {
 		return nil, nil
 	}
 	var candidate struct {
@@ -307,8 +313,8 @@ func (s *Service) RegisterPerformedProcedures(mux *http.ServeMux, access identit
 			if e != nil {
 				return nil, e
 			}
-			if in.AutoTariffToken != nil && (bound.Encounter.EncounterKind != "outpatient" || ports.Preview == nil) {
-				return nil, emrInvalid("Tarif otomatis hanya tersedia untuk rawat jalan.")
+			if in.AutoTariffToken != nil && (!autoTariffKind(bound.Encounter.EncounterKind) || ports.Preview == nil) {
+				return nil, emrInvalid("Tarif otomatis tidak tersedia untuk jenis kunjungan ini.")
 			}
 			if e = emrVersion(o.Version, in.OrderVersion); e != nil {
 				return nil, e

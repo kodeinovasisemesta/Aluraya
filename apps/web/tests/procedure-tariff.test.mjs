@@ -7,9 +7,10 @@ const preview = { tariff_id: item.id, unit_price: item.price, net_amount: "15000
   patient_amount: "150000.0000", payer_amount: "0.0000", token: "a".repeat(64) };
 const data = { items: [item], coverage: { pricing_status: "self_pay" }, auto_tariff: preview };
 
-test("only a unique, confirmed outpatient preview can preselect a rate", () => {
+test("only a unique, confirmed preview can preselect a rate for billable visits", () => {
   assert.equal(automaticTariff("outpatient", data), preview);
-  for (const kind of ["emergency", "inpatient"]) assert.equal(automaticTariff(kind, data), undefined);
+  for (const kind of ["emergency", "inpatient"]) assert.equal(automaticTariff(kind, data), preview);
+  for (const kind of ["", "daycare", "OUTPATIENT"]) assert.equal(automaticTariff(kind, data), undefined);
   for (const changes of [
     { items: [] }, { items: [item, { id: "other" }] }, { items: [{ id: "other" }] },
     { coverage: undefined }, { coverage: { pricing_status: "pending_contract" } },
