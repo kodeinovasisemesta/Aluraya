@@ -53,7 +53,7 @@ Disusun ulang dari hasil [uji G0](UJI-G0-PERJALANAN-IGD.md): sisi klinis IGD sud
 | G5 | Dokter jaga mengambil dan mendelegasikan pasien | Nama dokter penanggung jawab terlihat di papan IGD |
 | G6 | Perawat mencatat tindakan, BHP dan alkes | Langsung menjadi biaya dari master tarif |
 | G7 | Unggah dokumen pendukung ke episode | Memakai modul berkas yang ada, dengan pemindaian virus |
-| G8 | Kirim diagnosis IGD ke SATUSEHAT | Mode uji |
+| G8 | Kirim diagnosis IGD ke SATUSEHAT | ⏸ Menunggu dokumen resmi SATUSEHAT untuk kunjungan gawat darurat (Encounter kelas gawat darurat, triase, cara pulang). Kode saat ini hanya mengenal kunjungan rawat jalan (`platform/satusehat/encounter.go`, kelas `AMB`) |
 
 ## Sprint 6 · Rawat inap
 
