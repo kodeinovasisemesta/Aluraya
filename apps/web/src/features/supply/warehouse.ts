@@ -1,5 +1,12 @@
 import type { Balance } from "./types";
 
+export function stockAccess(permissions: readonly string[]) {
+  const read = permissions.includes("supply.read");
+  const write = read && permissions.includes("supply.write");
+  const review = read && permissions.includes("supply.review");
+  return { read, write, review, reorder: write || review };
+}
+
 export type WarehouseKind = "counts" | "disposals" | "transfers";
 export const transferStatus = {
   requested: "Menunggu pengiriman", in_transit: "Dalam perjalanan", received: "Diterima",

@@ -22,7 +22,8 @@ export const errorMessage = (error: unknown) => error instanceof Error ? error.m
 
 export function MpiGate({ children, permission = "mpi.read" }: { children: React.ReactNode; permission?: string }) {
   const session = useSession();
-  if (session.user.role !== "admin" || !session.permissions.includes(permission)) return <Notice>Akses MPI belum diberikan untuk akun ini. Hubungi petugas rekam medis yang berwenang.</Notice>;
+  if (session.mfa_setup_required) return <Notice>Lengkapi verifikasi dua langkah di Keamanan akun untuk mengakses data pasien.</Notice>;
+  if (!session.permissions.includes(permission)) return <Notice>Akses MPI belum diberikan untuk akun ini. Hubungi petugas rekam medis yang berwenang.</Notice>;
   return children;
 }
 

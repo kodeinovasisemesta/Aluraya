@@ -8,7 +8,7 @@ import { apiRequest } from "@/lib/api/client";
 import { Batches } from "./batches";
 import { ReorderWorkspace } from "./reorder-workspace";
 import { WarehouseWorkspace } from "./warehouse-workspace";
-import type { WarehouseKind } from "./warehouse";
+import { stockAccess, type WarehouseKind } from "./warehouse";
 import { equipmentAccess } from "./equipment";
 import { EquipmentWorkspace } from "./equipment-workspace";
 import { Ledger } from "./ledger";
@@ -44,9 +44,10 @@ function SupplyPage({ params }: { params: ReturnType<typeof useSearchParams> }) 
   const procurement = procurementAccess(session.permissions).read;
   const equipment = equipmentAccess(session.permissions).read;
   const opening = params.get("tab");
-  const reorder = session.permissions.includes("supply.write") || session.permissions.includes("supply.review");
+  const { write, reorder } = stockAccess(session.permissions);
   const visible = tabs.filter(([key]) => {
     if (key === "equipment") return equipment;
+    if (key === "transactions") return write;
     if (key === "reorder") return reorder;
     if (key === "procurement" || key === "planning") return procurement;
     return true;
@@ -74,7 +75,7 @@ function SupplyPage({ params }: { params: ReturnType<typeof useSearchParams> }) 
   useEffect(() => { if (!dirty) return; const unload = (event: BeforeUnloadEvent) => event.preventDefault(); const click = (event: MouseEvent) => { if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; const anchor = event.target instanceof Element ? event.target.closest("a") : null; if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download") || anchor.href === location.href) return; if (!window.confirm("Ada isian persediaan yang belum disimpan. Tinggalkan halaman dan abaikan isian ini?")) { event.preventDefault(); event.stopPropagation(); } }; window.addEventListener("beforeunload", unload); document.addEventListener("click", click, true); return () => { window.removeEventListener("beforeunload", unload); document.removeEventListener("click", click, true); }; }, [dirty]);
   function switchTab(next: Tab, initialID = "") { if (next === tab || busy) return; if (dirty && !window.confirm("Ada isian persediaan yang belum disimpan. Pindah tab dan abaikan isian ini?")) return; setDirty(false); setInitial(null); setLanding(null); setTarget(initialID); setTab(next); }
   function navigate(action: StockAction, balance: Balance) {
-    if (busy) return;
+    if (busy || !write) return;
     const targetTab: Record<StockAction, Tab> = {
       receipt: "transactions", transfer: "transfers", count: "counts", reservation: "reservations", disposal: "disposals",
     };
@@ -88,7 +89,7 @@ function SupplyPage({ params }: { params: ReturnType<typeof useSearchParams> }) 
     {procurement && tab === "procurement" && <Procurement initialOrder={target} refresh={refresh} openRequest={id => switchTab("planning", id)} />}
     {tab === "balances" && <Balances refs={refs} navigate={navigate} />}
     {reorder && tab === "reorder" && <ReorderWorkspace initialID={target} initialFilter={landing?.filter} refresh={refresh} />}
-    {tab === "transactions" && <StockTransactions refs={refs} initial={initial} refresh={refresh} />}
+    {write && tab === "transactions" && <StockTransactions refs={refs} initial={initial} refresh={refresh} />}
     {tab === "reservations" && <Reservations refs={refs} initial={initial} initialBatch={landing?.batch} refresh={refresh} />}
     {(tab === "transfers" || tab === "counts" || tab === "disposals") &&
       <WarehouseWorkspace key={tab} kind={tab} initial={initial} initialID={target} initialBatch={landing?.batch}
@@ -96,6 +97,6 @@ function SupplyPage({ params }: { params: ReturnType<typeof useSearchParams> }) 
     {tab === "masters" && <Masters refs={refs} refsLoading={refsLoading} refresh={refresh} />}
     {tab === "batches" && <Batches refs={refs} refsLoading={refsLoading} initialFilter={landing?.filter} refresh={refresh} />}
     {tab === "ledger" && <Ledger refs={refs} initialBatch={landing?.batch} />}
-  </Box>{showStockRefs && <Text fontSize="11px" color="fg.muted" mt="6" lineHeight="1.8">Pilihan referensi memuat maksimal 100 entri per pemuatan. Daftar transaksi memiliki halaman tersendiri. {procurement ? "Untuk pembelian dengan PO, catat penerimaan sekali di Pengadaan." : "Serahkan penerimaan PO kepada petugas pengadaan."} Gunakan Penerimaan untuk barang di luar PO. Finance memeriksa nilai barang atau aset sebelum pembukuan.</Text>}</SupplyActivity.Provider></SupplyDirty.Provider>;
+  </Box>{showStockRefs && <Text fontSize="11px" color="fg.muted" mt="6" lineHeight="1.8">Pilihan referensi memuat maksimal 100 entri per pemuatan. Daftar transaksi memiliki halaman tersendiri. {procurement ? "Untuk pembelian dengan PO, catat penerimaan sekali di Pengadaan." : "Serahkan penerimaan PO kepada petugas pengadaan."}{write && " Gunakan Penerimaan untuk barang di luar PO."} Finance memeriksa nilai barang atau aset sebelum pembukuan.</Text>}</SupplyActivity.Provider></SupplyDirty.Provider>;
 }
 export function SupplyWorkspace() { const session = useSession(); return session.permissions.includes("supply.read") ? <Suspense fallback={<Text>Memuat persediaan…</Text>}><Workspace /></Suspense> : <Notice>Akses persediaan belum diberikan untuk akun ini.</Notice>; }

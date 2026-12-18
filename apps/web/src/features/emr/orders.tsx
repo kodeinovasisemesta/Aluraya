@@ -20,7 +20,7 @@ function DiagnosticCaseLink({ task }: { task: Task }) {
   if (task.kind !== "lab" && task.kind !== "radiology") return null;
   const href = diagnosticCaseHref(task, permissions);
   if (href) return <Button asChild size="xs" variant="outline" mt="3"><Link href={href}>Buka kasus {task.kind === "lab" ? "laboratorium" : "radiologi"}</Link></Button>;
-  if (!canDiagnostics(permissions, "read")) return <Text fontSize="11px" color="fg.muted" mt="3">Hasil yang sudah dirilis tersedia di Hasil penunjang. Akses kasus memerlukan izin penunjang.</Text>;
+  if (!canDiagnostics(permissions, "read", task.kind)) return <Text fontSize="11px" color="fg.muted" mt="3">Hasil yang sudah dirilis tersedia di Hasil penunjang. Akses kasus memerlukan izin penunjang.</Text>;
   if (task.status === "pending") return <Text fontSize="11px" color="fg.muted" mt="3">Menunggu unit penunjang menerima order; kasus belum terbentuk.</Text>;
   return <Text fontSize="11px" color="fg.muted" mt="3">Referensi kasus penunjang belum tersedia. Muat ulang task atau periksa dengan unit penunjang.</Text>;
 }

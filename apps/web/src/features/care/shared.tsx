@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Notice, useSession } from "@/components/platform/shell";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Box, Button, Grid, HStack, Text } from "@chakra-ui/react";
 import { Confirmation, Evidence, Feedback, FormButtons, fv, jakartaInput, useFormDirty, Narrative, Panel, Select, TextField, timeLabel, type Option } from "@/features/billing/shared";
@@ -15,7 +16,37 @@ const labels: Record<string, string> = {
 };
 export const careLabel = (value?: string | null) => labels[value ?? ""] ?? value ?? "—";
 export function CareStatus({ value }: { value?: string | null }) { const warning = ["pending", "pending_review", "held", "refused", "not_given", "unavailable", "emergency_recorded", "overdue", "escalated", "reconciliation_required", "rejected", "revoked"].includes(value ?? ""); return <Text as="span" display="inline-block" borderRadius="full" px="3" py="1" fontSize="11px" bg={warning ? "#FEF3E2" : "#ECF0F3"} color={warning ? "#B42318" : "brand.700"}>{careLabel(value)}</Text>; }
-export function CareLinks() { return <HStack gap="3" flexWrap="wrap" mb="5"><Button asChild size="sm" variant="outline"><Link href="/care">Keperawatan & eMAR</Link></Button><Button asChild size="sm" variant="outline"><Link href="/acute">IGD & rawat inap</Link></Button><Button asChild size="sm" variant="outline"><Link href="/beds">Bed & perpindahan</Link></Button><Button asChild size="sm" variant="outline"><Link href="/dispensing">Farmasi</Link></Button><Button asChild size="sm" variant="outline"><Link href="/care/medication-review">Review farmasi kejadian</Link></Button></HStack>; }
+export function CareGate({ children, permission = "care.read" }: {
+  children: ReactNode;
+  permission?: "care.read" | "care.mar.review";
+}) {
+  const session = useSession();
+  if (session.mfa_setup_required) return <Notice>Selesaikan verifikasi akun untuk melanjutkan.</Notice>;
+  if (!session.permissions.includes(permission)) {
+    return <Notice>{permission === "care.mar.review"
+      ? "Akun ini tidak memiliki izin untuk meninjau kejadian obat."
+      : "Akun ini tidak memiliki akses ke Keperawatan & eMAR."}</Notice>;
+  }
+  return children;
+}
+
+const careLinks = [
+  ["/care", "Keperawatan & eMAR", "care.read"],
+  ["/acute", "IGD & rawat inap", "episodes.read"],
+  ["/beds", "Bed & perpindahan", "adt.read"],
+  ["/dispensing", "Farmasi", "pharmacy.dispensing.read"],
+  ["/care/medication-review", "Review farmasi kejadian", "care.mar.review"],
+] as const;
+
+export function CareLinks() {
+  const { permissions } = useSession();
+  return <HStack gap="3" flexWrap="wrap" mb="5">
+    {careLinks.filter(([, , permission]) => permissions.includes(permission)).map(([href, label]) =>
+      <Button key={href} asChild size="sm" variant="outline"><Link href={href}>{label}</Link></Button>
+    )}
+  </HStack>;
+}
+
 export function CareCard({ id, title, status, at, children }: { id: string; title: string; status?: string | null; at?: string | null; children?: ReactNode }) { return <Box data-record-id={id} border="1px solid #DAE1E7" borderRadius="lg" p="4" my="4" minW="0"><HStack justify="space-between" gap="3" flexWrap="wrap"><Text fontSize="14px" fontWeight="600" overflowWrap="anywhere">{title}</Text>{status && <CareStatus value={status} />}</HStack>{at && <Text fontSize="11px" color="fg.muted" mt="2">{timeLabel(at)}</Text>}{children}</Box>; }
 export function CareForm({ title, fields, save, cancel, busy, children, description, label = "Simpan catatan", disabled = false, confirmation = "Saya telah mencocokkan identitas pasien, sumber, waktu kejadian dan kewenangan saya. Isian ini menggambarkan kejadian atau penelaahan yang sebenarnya." }: { title: string; fields: CareField[]; save: (values: Record<string, string>) => Promise<void>; cancel: () => void; busy: boolean; children?: ReactNode; description?: string; label?: string; disabled?: boolean; confirmation?: string }) {
   const markDirty = useFormDirty();

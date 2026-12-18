@@ -5,12 +5,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Box, Button, HStack, Text, VStack } from "@chakra-ui/react";
 import { Notice, useSession } from "@/components/platform/shell";
 import { apiRequest } from "@/lib/api/client";
-import { PatientFields, readPatientInput } from "./patient-form";
+import { PatientFields, readPatientForm } from "./patient-form";
+import { usePatientValidation } from "./validation-feedback";
 import { PatientSearch } from "./search";
 import { errorMessage, Panel, PatientIdentity } from "./shared";
 import type { Match, Patient, PatientInput } from "./types";
 
-type Review = { input: PatientInput; matches: Match[]; truncated: boolean };
+type Review = { input: PatientInput; fields: Record<string, string>; matches: Match[]; truncated: boolean };
 type RegistrationProps = {
   initial?: Partial<Patient>;
   onSelect?: (patient: Patient) => void;
@@ -19,6 +20,8 @@ type RegistrationProps = {
 
 export function PatientRegistration({ initial, onSelect, onCancel }: RegistrationProps) {
   const session = useSession();
+  const validation = usePatientValidation();
+  const formRef = useRef<HTMLFormElement>(null);
   const [mother, setMother] = useState<Patient | null>(null);
   const [motherSearch, setMotherSearch] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
@@ -36,7 +39,13 @@ export function PatientRegistration({ initial, onSelect, onCancel }: Registratio
     return () => { mounted.current = false; };
   }, []);
 
-  function changed() {
+  function changed(form?: HTMLFormElement) {
+    if (form && Object.keys(validation.errors).length) {
+      validation.dismiss();
+      validation.setErrors(readPatientForm(form).errors);
+    } else {
+      validation.clear();
+    }
     edited.current = true;
     setReview(null);
     setCreated(null);
@@ -44,6 +53,7 @@ export function PatientRegistration({ initial, onSelect, onCancel }: Registratio
   }
 
   function reset() {
+    validation.clear();
     setFormVersion(value => value + 1);
     setMother(null);
     setMotherSearch(false);
@@ -57,14 +67,17 @@ export function PatientRegistration({ initial, onSelect, onCancel }: Registratio
   async function precheck(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;
+    const form = event.currentTarget;
+    const { input, errors, fields } = readPatientForm(form);
+    setReview(null);
+    setError("");
+    if (validation.show(form, errors)) return;
+    validation.clear();
     submitting.current = true;
     setBusy(true);
-    setError("");
     setCreated(null);
-    setReview(null);
     setMotherSearch(false);
     try {
-      const input = readPatientInput(event.currentTarget);
       const response = await apiRequest<{ candidates: Match[]; truncated?: boolean }>("mpi/patients/matches", {
         method: "POST",
         body: JSON.stringify({
@@ -72,9 +85,9 @@ export function PatientRegistration({ initial, onSelect, onCancel }: Registratio
           phone: input.phone, identifiers: input.identifiers, limit: 20,
         }),
       }, session.csrf_token);
-      if (mounted.current) setReview({ input, matches: response.candidates ?? [], truncated: !!response.truncated });
+      if (mounted.current) setReview({ input, fields, matches: response.candidates ?? [], truncated: !!response.truncated });
     } catch (err) {
-      if (mounted.current) setError(errorMessage(err));
+      if (mounted.current && !validation.fromServer(form, err, fields)) setError(errorMessage(err));
     } finally {
       submitting.current = false;
       if (mounted.current) setBusy(false);
@@ -84,6 +97,11 @@ export function PatientRegistration({ initial, onSelect, onCancel }: Registratio
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!review || submitting.current) return;
+    if (!new FormData(event.currentTarget).has("review_confirmed")) {
+      validation.show(event.currentTarget, { review_confirmed: "Centang konfirmasi setelah memeriksa kandidat pasien." });
+      return;
+    }
+    validation.clear();
     submitting.current = true;
     setBusy(true);
     setError("");
@@ -98,7 +116,10 @@ export function PatientRegistration({ initial, onSelect, onCancel }: Registratio
         else setCreated(patient);
       }
     } catch (err) {
-      if (mounted.current) setError(errorMessage(err));
+      if (mounted.current) {
+        if (validation.fromServer(formRef.current, err, review.fields)) setReview(null);
+        else setError(errorMessage(err));
+      }
     } finally {
       submitting.current = false;
       if (mounted.current) setBusy(false);
@@ -110,11 +131,12 @@ export function PatientRegistration({ initial, onSelect, onCancel }: Registratio
   }
 
   return <>
+    {validation.toast}
     <Panel title="Daftarkan identitas pasien">
       <Text fontSize="sm" color="fg.muted" mb="5">Nomor rekam medis diterbitkan saat identitas tersimpan. Periksa kandidat pasien sebelum membuat identitas baru.</Text>
-      <form key={formVersion} method="post" onSubmit={precheck} onChange={changed}>
+      <form key={formVersion} ref={formRef} method="post" noValidate onSubmit={precheck} onChange={event => changed(event.currentTarget)}>
         <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0 }}>
-          <PatientFields initial={formVersion === 0 ? initial : undefined} motherID={mother?.id} onStructureChange={changed} />
+          <PatientFields errors={validation.errors} initial={formVersion === 0 ? initial : undefined} motherID={mother?.id} onStructureChange={changed} />
           <HStack mt="4" flexWrap="wrap">
             <Button type="button" size="sm" variant="outline" onClick={() => setMotherSearch(!motherSearch)}>
               Cari / tautkan MPI ibu untuk bayi
@@ -148,14 +170,17 @@ export function PatientRegistration({ initial, onSelect, onCancel }: Registratio
         </Box>)}
       </VStack>
       {!review.matches.length && <Notice>Tidak ada kandidat pada hasil pemeriksaan ini. Periksa kembali pengenal sebelum menyimpan.</Notice>}
-      <form method="post" onSubmit={create}>
+      <form method="post" noValidate onSubmit={create}>
         <Box as="label" display="flex" gap="3" alignItems="start" my="5" fontSize="sm">
-          <input type="checkbox" required disabled={busy} />
+          <input type="checkbox" name="review_confirmed" required disabled={busy} onChange={validation.clear}
+            aria-invalid={!!validation.errors.review_confirmed}
+            aria-describedby={validation.errors.review_confirmed ? "review-error" : undefined} />
           <span>Saya telah memeriksa pengenal dan kandidat yang tersedia. Pendaftaran ini merupakan pasien baru.</span>
         </Box>
+        {validation.errors.review_confirmed && <Text id="review-error" color="fg.error" fontSize="sm" mb="3">{validation.errors.review_confirmed}</Text>}
         <HStack flexWrap="wrap">
           <Button type="submit" colorPalette="brand" size="sm" loading={busy}>Konfirmasi pendaftaran pasien baru</Button>
-          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setReview(null)}>Kembali periksa formulir</Button>
+          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { validation.clear(); setReview(null); }}>Kembali periksa formulir</Button>
         </HStack>
       </form>
     </Panel>}

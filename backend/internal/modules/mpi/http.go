@@ -21,6 +21,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, access identityapi.Access) 
 	add("POST", "patients/search", "mpi.read", s.searchHTTP)
 	add("POST", "patients/matches", "mpi.read", s.matchesHTTP)
 	add("POST", "patients/resolve", "mpi.read", s.resolveHTTP)
+	add("GET", "patients/recent", "mpi.read", s.recentHTTP)
 	add("GET", "patients/{id}", "mpi.read", s.getHTTP)
 	add("GET", "patients/{id}/ihs", "mpi.read", s.ihsStatusHTTP)
 	add("POST", "patients/{id}/ihs", "mpi.write", s.ihsLookupHTTP)
@@ -43,7 +44,11 @@ func mpiRespond(w http.ResponseWriter, status int, v any) {
 func mpiFailure(w http.ResponseWriter, err error) {
 	var p *mpiProblem
 	if errors.As(err, &p) {
-		mpiRespond(w, p.Status, map[string]any{"error": map[string]string{"code": p.Code, "message": p.Message}})
+		body := map[string]string{"code": p.Code, "message": p.Message}
+		if p.Field != "" {
+			body["field"] = p.Field
+		}
+		mpiRespond(w, p.Status, map[string]any{"error": body})
 		return
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -60,7 +65,7 @@ func mpiFailure(w http.ResponseWriter, err error) {
 func mpiDecode(w http.ResponseWriter, r *http.Request, v any) bool {
 	media, _, e := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if e != nil || media != "application/json" {
-		mpiFailure(w, &mpiProblem{415, "JSON_REQUIRED", "Gunakan JSON."})
+		mpiFailure(w, &mpiProblem{Status: 415, Code: "JSON_REQUIRED", Message: "Gunakan JSON."})
 		return false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
@@ -75,7 +80,7 @@ func mpiDecode(w http.ResponseWriter, r *http.Request, v any) bool {
 func mpiPrincipal(w http.ResponseWriter, r *http.Request) (identityapi.Principal, bool) {
 	p, ok := identityapi.PrincipalFromContext(r.Context())
 	if !ok {
-		mpiFailure(w, &mpiProblem{401, "UNAUTHENTICATED", "Silakan masuk."})
+		mpiFailure(w, &mpiProblem{Status: 401, Code: "UNAUTHENTICATED", Message: "Silakan masuk."})
 	}
 	return p, ok
 }

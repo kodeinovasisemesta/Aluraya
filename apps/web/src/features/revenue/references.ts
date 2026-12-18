@@ -2,23 +2,18 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api/client";
-import type { ListResult, MasterRow, Reference, RevenueReferences } from "./types";
+import { useSession } from "@/components/platform/shell";
+import { loadRevenueReferences } from "./reference-access";
+import type { Reference, RevenueReferences } from "./types";
 
 export function useRevenueReferences() {
+  const { permissions } = useSession();
   const [references, setReferences] = useState<RevenueReferences>({ guarantors: [], contracts: [], tariffs: [], packages: [], services: [], classes: [] });
   const [error, setError] = useState("");
-  const reload = useCallback(() => Promise.allSettled([
-    ...["guarantors", "contracts", "tariffs", "packages"].map(kind => apiRequest<ListResult<MasterRow>>(`revenue/${kind}?limit=100&offset=0`)),
-    apiRequest<ListResult<Reference>>("master/catalogs?kind=procedure&limit=100&offset=0"),
-    apiRequest<ListResult<Reference>>("master/catalogs?kind=examination&limit=100&offset=0"),
-    apiRequest<ListResult<Reference>>("master/organization/service-classes?limit=100&offset=0"),
-    apiRequest<ListResult<Reference>>("pharmacy/formulary?limit=100&offset=0"),
-    apiRequest<ListResult<Reference>>("master/organization/rooms?limit=100&offset=0"),
-  ]).then(results => {
-    const rows = (index: number) => results[index].status === "fulfilled" ? results[index].value.items ?? [] : [];
-    setReferences({ guarantors: rows(0) as MasterRow[], contracts: rows(1) as MasterRow[], tariffs: rows(2) as MasterRow[], packages: rows(3) as MasterRow[], services: [...rows(4), ...rows(5), ...rows(7).map(row => ({ ...row, kind: "drug" })), ...rows(8).map(row => ({ ...row, kind: "room" }))], classes: rows(6) });
-    setError(results.some(result => result.status === "rejected") ? "Sebagian referensi belum dapat dimuat. Muat ulang setelah master terkait tersedia." : "");
-  }), []);
+  const reload = useCallback(() => loadRevenueReferences(permissions, apiRequest).then(({ references, failed }) => {
+    setReferences(references);
+    setError(failed ? "Sebagian referensi belum dapat dimuat. Muat ulang setelah master terkait tersedia." : "");
+  }), [permissions]);
   useEffect(() => { void reload(); }, [reload]);
   return { references, error, reload };
 }

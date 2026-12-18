@@ -78,6 +78,7 @@ function RoleEditor({ role, assignable, onClose, onSaved }: { role: Role | null;
 function AccountEditor({ user, roles, onClose, onSaved }: { user: User | null; roles: Role[]; onClose: () => void; onSaved: (msg: string) => void }) {
   const session = useSession();
   const creating = !user;
+  const self = user?.id === session.user.id;
   const usable = roles.filter(r => r.active || r.code === user?.role);
   const [role, setRole] = useState(user?.role ?? usable.find(r => !r.system)?.code ?? "viewer");
   const roleDef = roles.find(r => r.code === role);
@@ -94,16 +95,18 @@ function AccountEditor({ user, roles, onClose, onSaved }: { user: User | null; r
     try {
       if (creating) await apiRequest("admin/users", { method: "POST", body: JSON.stringify({ name: data.get("name"), email: data.get("email"), password: data.get("password"), role, facility_id: session.user.facility_id, unit_id: data.get("unit_id"), permissions: chosen }) }, session.csrf_token);
       else {
-        const body: Record<string, unknown> = { name: data.get("name"), permissions: chosen };
-        if (role !== user!.role) body.role = role;
-        if (data.get("unit_id") !== user!.unit_id) body.unit_id = data.get("unit_id");
+        const body: Record<string, unknown> = { name: data.get("name") };
+        if (!self) {
+          body.permissions = chosen;
+          if (role !== user!.role) body.role = role;
+          if (data.get("unit_id") !== user!.unit_id) body.unit_id = data.get("unit_id");
+        }
         await apiRequest(`admin/users/${user!.id}`, { method: "PATCH", body: JSON.stringify(body) }, session.csrf_token);
       }
       onSaved(creating ? "Akun dibuat. Sampaikan kata sandi awal melalui kanal yang aman." : "Akun diperbarui. Pengguna perlu masuk ulang.");
     } catch (e) { setError(errorText(e, "Akun belum dapat disimpan.")); }
     finally { setBusy(false); }
   }
-  const self = user?.id === session.user.id;
   return <Box as="section" p="6" bg="white" border="1px solid #CBD5DD" borderRadius="xl" mb="6" boxShadow="0 8px 24px rgba(15,37,55,.06)">
     <Flex justify="space-between" align="center" mb="5"><Text fontWeight="600">{creating ? "Daftarkan akun staf" : `Ubah akun: ${user!.name}`}</Text><Button size="xs" variant="ghost" onClick={onClose} aria-label="Tutup"><X size={16} /></Button></Flex>
     {error && <Notice error>{error}</Notice>}
@@ -122,7 +125,7 @@ function AccountEditor({ user, roles, onClose, onSaved }: { user: User | null; r
         <Text fontWeight="600" fontSize="13px" mb="2">Menu yang boleh dibuka akun ini</Text>
         <chakra.label display="flex" gap="2" alignItems="center" fontSize="13px" mb="1"><input type="radio" name="limit" checked={!limit} disabled={self} onChange={() => setLimit(false)} /> Semua menu dari role <b>{roleDef?.name ?? role}</b> ({menusOf(rolePerms).length} menu)</chakra.label>
         <chakra.label display="flex" gap="2" alignItems="center" fontSize="13px" mb={limit ? "4" : "0"}><input type="radio" name="limit" checked={limit} disabled={self} onChange={() => { setLimit(true); if (!user?.permissions) setPerms(new Set(rolePerms)); }} /> Pilih sendiri (batasi menu untuk akun ini)</chakra.label>
-        {limit && <PermissionPicker available={rolePerms} value={perms} onChange={setPerms} />}
+        {limit && !self && <PermissionPicker available={rolePerms} value={perms} onChange={setPerms} />}
       </Box>
       <HStack><Button type="submit" colorPalette="brand" size="sm" loading={busy}>{creating ? "Buat akun" : "Simpan perubahan"}</Button><Button size="sm" variant="ghost" onClick={onClose}>Batal</Button></HStack>
     </form>
@@ -130,6 +133,14 @@ function AccountEditor({ user, roles, onClose, onSaved }: { user: User | null; r
 }
 
 export function UsersPanel() {
+  const session = useSession();
+  if (session.mfa_setup_required || !session.permissions.includes("identity.users.read")) {
+    return <Notice>Akses pengguna dan role belum tersedia untuk sesi ini.</Notice>;
+  }
+  return <UserDirectory key={session.user.id} />;
+}
+
+function UserDirectory() {
   const session = useSession();
   const canWrite = session.permissions.includes("identity.users.write");
   const [tab, setTab] = useState<"users" | "roles">("users");
@@ -164,8 +175,8 @@ export function UsersPanel() {
         {canWrite && (tab === "users" ? <Button colorPalette="brand" size="sm" onClick={() => { setEditRole(undefined); setEditUser(null); }}><Plus size={14} />Akun baru</Button> : <Button colorPalette="brand" size="sm" onClick={() => { setEditUser(undefined); setEditRole(null); }}><Plus size={14} />Role baru</Button>)}</HStack>} />
     {error && <Notice error>{error}</Notice>}{message && <Notice>{message}</Notice>}
     <HStack borderBottom="1px solid #DBE1E6" mb="6" gap="1">{tabButton("users", "Akun", Users, users.length)}{tabButton("roles", "Role & hak akses", ShieldCheck, roles.length)}</HStack>
-    {editUser !== undefined && <AccountEditor key={editUser?.id ?? "new"} user={editUser} roles={roles} onClose={() => setEditUser(undefined)} onSaved={saved} />}
-    {editRole !== undefined && <RoleEditor key={editRole?.code ?? "new"} role={editRole} assignable={assignable} onClose={() => setEditRole(undefined)} onSaved={saved} />}
+    {canWrite && editUser !== undefined && <AccountEditor key={editUser?.id ?? "new"} user={editUser} roles={roles} onClose={() => setEditUser(undefined)} onSaved={saved} />}
+    {canWrite && editRole !== undefined && <RoleEditor key={editRole?.code ?? "new"} role={editRole} assignable={assignable} onClose={() => setEditRole(undefined)} onSaved={saved} />}
     {tab === "users" ? <>
       <Input placeholder="Cari nama, email atau role…" value={filter} onChange={e => setFilter(e.target.value)} bg="white" size="sm" maxW="360px" mb="4" />
       <Box bg="white" border="1px solid #DBE1E6" borderRadius="xl" overflowX="auto"><Table.Root size="md"><Table.Header><Table.Row bg="#F3F5F7">

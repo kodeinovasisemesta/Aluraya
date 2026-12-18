@@ -58,6 +58,29 @@ paths:
         '404': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
+  /mpi/patients/recent:
+    get:
+      summary: List recently registered patients
+      description: Requires mpi.read. Returns active identities in the session facility, ordered by created_at descending then id descending. Each read is audited and responses are not cached.
+      parameters:
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 20, default: 10}}
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: A page of patient summaries without national identifiers, contacts or registration evidence.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset, has_more]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/RecentPatient'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  has_more: {type: boolean}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
   /mpi/patients/search:
     post:
       summary: Search identities using sensitive body criteria
@@ -326,6 +349,18 @@ components:
         evidence_note: {type: string, maxLength: 500, description: Verified identity requires non-unknown source and at least five characters.}
         identifiers: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/IdentifierInput'}}
         related_people: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/RelatedInput'}}
+    RecentPatient:
+      type: object
+      additionalProperties: false
+      required: [id, name, mrn, birth_date, sex, identity_status, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        mrn: {type: string}
+        birth_date: {type: [string, 'null'], format: date}
+        sex: {enum: [male, female, other, unknown]}
+        identity_status: {enum: [temporary, unverified, verified]}
+        created_at: {type: string, format: date-time}
     Patient:
       type: object
       description: Full PatientInput demographics plus server attribution and hydrated current identifier/related-person records carrying UUIDs, active flags and timestamps.

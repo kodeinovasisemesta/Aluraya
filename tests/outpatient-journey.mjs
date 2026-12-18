@@ -15,6 +15,7 @@ import { ensureMappingAccounts } from "./finance-coa-fixture.mjs";
 
 const withClosing = process.argv.includes("--finance");
 const complete = withClosing || process.argv.includes("--complete");
+assert.ok(!complete || !process.argv.includes("--rbac"), "Run --rbac separately from --complete or --finance.");
 const id = randomUUID;
 const db = "aluraya_journey_" + randomBytes(9).toString("hex") + "_test";
 const localURL = name => {
@@ -33,7 +34,8 @@ async function freePort() {
   return port;
 }
 const port = await freePort();
-const webPort = process.argv.includes("--ui") ? await freePort() : null;
+const rbac = process.argv.includes("--rbac");
+const webPort = rbac || process.argv.includes("--ui") ? await freePort() : null;
 const dir = await mkdtemp(path.join(tmpdir(),"aluraya-journey-"));
 const unit = id(), facility = id();
 const price = complete ? "350000.0000" : "75000.0000";
@@ -115,7 +117,22 @@ async function fixture() {
     await approve(route,admin,reviewer,mapping);
   }
   const pharmacyVerifier = complete ? await staff("apoteker.verifikasi","apoteker") : null;
-  return {doctor,nurse,tariff,template,validator:reviewer,bindStaff,pharmacyVerifier};
+  return {doctor,nurse,tariff,template,validator:reviewer,bindStaff,pharmacyVerifier,staff};
+}
+
+// Recreate demo assignments with one-use passwords only in the disposable facility.
+async function auditRoles(browser,root) {
+  const {doctor,nurse,validator,staff} = await fixture();
+  const {admin,accounts,maker,reviewer,cashier} = await prepareOutpatientDemo(api,adminCred,path.join(dir,"users.tsv"));
+  const sessions = {admin,reviewer:validator,dokter:doctor,perawat:nurse,
+    viewer:await staff("viewer","viewer"), "apoteker.verifikasi":await staff("apoteker.verifikasi","apoteker"),
+    "finance.maker":maker,"finance.reviewer":reviewer,kasir:cashier};
+  for (const [name,account] of Object.entries(accounts)) {
+    sessions[name] ??= await login(account);
+  }
+  const demo = await request("frontdesk/daily-demo",admin,{});
+  const {checkWorkspaces} = await import("./rbac-workspaces.mjs");
+  await checkWorkspaces({browser,root,sessions,mrn:demo.patient_mrn,request});
 }
 
 async function exercise(inspectTariff, inspectResults) {
@@ -335,7 +352,7 @@ try {
   }
   if (webPort) {
     const {verifyBrowser} = await import("./outpatient-journey-ui.mjs");
-    await verifyBrowser({dir,port,webPort,adminCred,complete,withClosing,exercise});
+    await verifyBrowser({dir,port,webPort,adminCred,complete,withClosing,exercise,auditRoles:rbac ? auditRoles : undefined});
   } else {
     const {finish}=await exercise();
     await finish();
