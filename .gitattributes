@@ -1,0 +1,15 @@
+# Semua berkas teks disimpan dan diambil dengan akhir baris LF, di Windows sekalipun.
+# Server, Docker, gofmt dan skrip shell memakai LF; aturan ini berlaku untuk semua anggota tim.
+* text=auto eol=lf
+
+# Berkas biner: jangan diubah.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.zip binary
+*.gz binary
