@@ -19,14 +19,14 @@ Metode:
 | Pilihan order dokter IGD | ✅ | 18 pemeriksaan lab/radiologi, 33 tindakan, 1 obat dari master |
 | Order lab dari IGD sampai ke laboratorium | ✅ | Dicoba langsung: order `LAB-DARAH-LENGKAP` dibuat, dikirim, dan muncul di worklist akun `lab` |
 | IGD → rawat inap → pulang | ✅ | Data uji sebelumnya: episode IGD "admitted", episode rawat inap "discharged", resume medis dan surat medis final |
-| Tagihan dari IGD/rawat inap | ✅ sebagian | Invoice Rp825.000 untuk pasien uji IGD → rawat inap sudah terbit; pembayaran belum pernah dicoba |
+| Tagihan dan pembayaran dari IGD/rawat inap | ✅ | Invoice Rp825.000 untuk pasien uji IGD → rawat inap terbit dan sudah lunas tunai pada 13 Desember (koreksi: laporan awal menyebut belum dibayar) |
 | Ringkasan kunjungan (layanan, biaya, invoice, kas) | ❌ | Untuk IGD menjawab 404; kode hanya untuk rawat jalan (`frontdesk/visit_summary.go:65`) |
 | Tarif dasar otomatis | ❌ | Hanya rawat jalan (`frontdesk/reference.go`, `allowBaseTariff`; `emr/outpatient_procedure.go:310`). Di IGD dan rawat inap dokter, lab dan farmasi harus memilih tarif manual setiap kali |
 | Daftar tugas dan notifikasi dokter | ❌ | Tugas dokter hanya menghitung kunjungan rawat jalan (`emr/tasks.go:18`); dokter IGD tidak mendapat tugas pasien baru |
 | Penutupan kunjungan oleh dokter | ⚠️ | Layar "Tinjau penutupan kunjungan" hanya rawat jalan (`emr/outpatient_completion.go:103`). IGD ditutup lewat keputusan episode (pulang/rawat inap/rujuk/meninggal); obat pulang belum ada |
 | Kirim diagnosis ke SATUSEHAT | ❌ | Hanya rawat jalan (`emr/sandbox_conditions.go:156`) |
 | Antrean dan nomor tiket | — | Hanya rawat jalan (`pendaftaran.igd` mendapat 403). Wajar untuk IGD, tetapi papan IGD belum menampilkan urutan prioritas triase |
-| Kasir | ❓ | Tidak ada akun demo kasir di lingkungan lokal, sehingga pembayaran IGD belum bisa diuji dengan akun demo |
+| Kasir | ⚠️ → ✅ | Saat uji belum ada akun demo kasir. Ditambahkan di G4: `kasir@`, `invoice@`, `supervisor.kasir@aluraya.local`; shift kasir berhasil dibuka |
 | Triase dan asesmen perawat IGD | ✅ (uji sebelumnya) | Sudah diuji di browser 18 Desember; hari ini tidak diulang karena shift perawat sintetis sudah berakhir |
 | Proses lab sampai hasil rilis, farmasi sampai serah obat untuk pasien IGD | ❓ | Belum diuji pada pasien IGD. Mesinnya sama dengan rawat jalan (sudah diuji penuh), tetapi pemilihan tarif manual di atas akan terasa di sini |
 
@@ -36,7 +36,7 @@ Bagian klinis IGD sudah tersambung: dokter bisa membuka RME, mengorder, dan orde
 1. tarif tidak terisi otomatis untuk IGD dan rawat inap;
 2. ringkasan kunjungan (biaya, invoice, kas) tidak tersedia untuk episode;
 3. dokter IGD tidak mendapat daftar tugas;
-4. belum ada akun demo kasir untuk menguji pembayaran.
+4. belum ada akun demo kasir (sudah ditambahkan di G4).
 
 ## Usulan perbaikan (mengganti isi Sprint 5)
 

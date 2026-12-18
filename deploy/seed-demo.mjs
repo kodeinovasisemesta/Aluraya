@@ -156,6 +156,9 @@ const demoUsers = [
   ["casemix@aluraya.local", "DEMO Petugas Casemix", "casemix", "default"],
   ["gudang@aluraya.local", "DEMO Petugas Gudang", "gudang", "default"],
   ["manajemen@aluraya.local", "DEMO Direktur", "manajemen", "default"],
+  ["kasir@aluraya.local", "DEMO Kasir", "billing_cashier", "default"],
+  ["invoice@aluraya.local", "DEMO Petugas Invoice", "billing_invoice_officer", "default"],
+  ["supervisor.kasir@aluraya.local", "DEMO Pemeriksa Shift Kasir", "billing_shift_reviewer", "default"],
 ];
 
 const guarantors = [
