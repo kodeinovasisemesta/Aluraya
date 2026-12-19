@@ -6,7 +6,13 @@ Semua dokumen cetak di Aluraya memakai satu fondasi yang sama:
 - lembar siap cetak A4;
 - setiap cetak dan cetak ulang diberi nomor dan tercatat di audit.
 
-Dokumen pertama yang memakai fondasi ini adalah **bukti pendaftaran rawat jalan**. Label pasien, tiket antrean, kuitansi dan hasil penunjang menyusul (B2 sampai B4).
+Dokumen yang sudah memakai fondasi ini:
+
+- bukti pendaftaran rawat jalan (A4);
+- label pasien (50 x 30 mm);
+- tiket antrean loket (lebar 80 mm).
+
+Kuitansi dan hasil penunjang menyusul di B3 dan B4.
 
 ## Mengisi kop RS
 
@@ -40,9 +46,38 @@ Bukti pendaftaran berisi:
 
 Halaman ini membutuhkan izin `frontdesk.read`.
 
+## Mencetak label pasien
+
+1. Buka data pasien, lalu pilih **Cetak label**. Izin yang dibutuhkan: `mpi.read`.
+2. Isi jumlah label, 1 sampai 20. Bawaannya 2.
+3. Tekan **Cetak label**. Satu tekan dicatat sebagai satu cetak, berikut jumlah labelnya.
+
+Isi bawaan setiap label: nama RS, nama pasien, nomor rekam medis, jenis kelamin (L/P), tanggal lahir, dan barcode Code 128 nomor rekam medis. Bila pasien sudah digabung, label memakai identitas utama. Isi dan ukuran label masih bisa diubah nanti (keputusan tertunda no. 4).
+
+Atur printer label ke kertas 50 x 30 mm tanpa margin. Setiap label dicetak di halamannya sendiri.
+
+## Mencetak tiket antrean
+
+1. Setelah check-in, buka halaman **Nomor antrean loket**.
+2. Tekan **Cetak tiket**. Izin yang dibutuhkan: `frontdesk.read`.
+
+Isi tiket: nama RS, nomor antrean, poli, dokter, dan waktu tiket. Nama pasien sengaja tidak dicetak, karena tiket bisa terlihat orang lain. Kertas tiket lebarnya 80 mm, cocok untuk printer struk.
+
+## Ukuran kertas
+
+Setiap dokumen membawa ukuran kertasnya sendiri:
+
+| Dokumen | Ukuran |
+|---|---|
+| Bukti pendaftaran | A4, margin 12 mm |
+| Label pasien | 50 x 30 mm |
+| Tiket antrean | 80 x 110 mm |
+
+Pada dialog cetak, pilih printer yang sesuai dan biarkan ukuran kertas "default" atau sesuai dokumen.
+
 ## Jejak audit
 
-- Setiap cetak tercatat di tabel `audit.document_prints`: jenis dokumen, nomor urut per dokumen, petugas, dan waktu. Isi dokumen tidak disimpan.
+- Setiap cetak tercatat di tabel `audit.document_prints`: jenis dokumen, nomor urut per dokumen, jumlah salinan, petugas, dan waktu. Isi dokumen tidak disimpan.
 - Setiap cetak juga menulis peristiwa audit:
   - `document.print` untuk cetak pertama;
   - `document.reprint` untuk cetak berikutnya.

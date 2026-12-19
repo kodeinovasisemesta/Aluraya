@@ -323,6 +323,7 @@ func (s *Service) RegisterWorkflowRoutes(mux *http.ServeMux, access identityapi.
 	add("GET", "bookings", "frontdesk.read", s.listBookingsHTTP)
 	add("GET", "outpatient-board", "frontdesk.read", s.outpatientBoardHTTP)
 	add("POST", "encounters/{id}/prints", "frontdesk.read", s.printRegistrationSlipHTTP)
+	add("POST", "queue/{id}/prints", "frontdesk.read", s.printQueueTicketHTTP)
 	add("POST", "bookings/search", "frontdesk.read", s.searchBookingsHTTP)
 	add("GET", "bookings/{id}", "frontdesk.read", s.getBookingHTTP)
 	add("POST", "bookings", "frontdesk.write", s.createBookingHTTP)

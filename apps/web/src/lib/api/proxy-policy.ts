@@ -15,7 +15,7 @@ export function permittedPath(segments: string[]): boolean {
   }
   if (segments[0] === "workspace") return segments.length === 2 && segments[1] === "tasks";
   if (segments[0] === "mpi") {
-    return /^mpi\/(?:patients(?:\/(?:search|matches|resolve|[^/]+(?:\/(?:corrections|snapshots|ihs))?))?|corrections(?:\/[^/]+(?:\/(?:approve|reject))?)?|merges(?:\/[^/]+(?:\/(?:approve|reject|recoveries))?)?|recoveries(?:\/[^/]+(?:\/(?:approve|reject))?)?)$/.test(segments.join("/"));
+    return /^mpi\/(?:patients(?:\/(?:search|matches|resolve|[^/]+(?:\/(?:corrections|snapshots|ihs|prints))?))?|corrections(?:\/[^/]+(?:\/(?:approve|reject))?)?|merges(?:\/[^/]+(?:\/(?:approve|reject|recoveries))?)?|recoveries(?:\/[^/]+(?:\/(?:approve|reject))?)?)$/.test(segments.join("/"));
   }
   if (segments[0] === "governance" && segments[1] === "pilot") {
     return /^governance\/pilot\/(?:catalog|releases(?:\/[^/]+(?:\/(?:manifest|submit|revisions|decisions|evidence(?:\/[^/]+\/review)?|issues(?:\/[^/]+\/resolve)?))?)?)$/.test(segments.join("/"));
@@ -28,7 +28,7 @@ export function permittedPath(segments: string[]): boolean {
     if (segments[1] === "daily-demo") return segments.length === 2;
     if(segments[1]==="episodes")return /^frontdesk\/episodes(?:\/(?:references|[^/]+(?:\/(?:context|coverage|triage|outcome|physical-exit|administrative-completion|cancel|doctor-candidates|take-over|delegate|documents(?:\/[^/]+\/(?:download|withdraw))?))?))?$/.test(segments.join("/"));
     if(segments[1]==="adt")return /^frontdesk\/adt\/(?:references|board|capacity|beds(?:\/[^/]+(?:\/status)?)?|admissions(?:\/[^/]+(?:\/(?:reserve|place|cancel))?)?|allocations(?:\/[^/]+(?:\/(?:expire|exit|tariffs|room-charge))?)?|transfers(?:\/[^/]+(?:\/(?:receive|cancel))?)?|room-policies(?:\/[^/]+(?:\/(?:submit|approve))?)?)$/.test(segments.join("/"));
-    return /^frontdesk\/(?:outpatient-board|schedule-equipment|schedules(?:\/[^/]+(?:\/(?:publish|suspend|cancel|affected-bookings))?)?|leaves(?:\/[^/]+\/revoke)?|bookings(?:\/(?:search|[^/]+(?:\/(?:confirm|reschedule|cancel|no-show|check-in))?))?|encounters(?:\/(?:search|[^/]+(?:\/(?:admin-status|verification|summary|prints|satusehat(?:\/in-progress)?))?))?|queue(?:\/(?:display|[^/]+(?:\/(?:call|start|skip|finish|cancel))?))?)$/.test(segments.join("/"));
+    return /^frontdesk\/(?:outpatient-board|schedule-equipment|schedules(?:\/[^/]+(?:\/(?:publish|suspend|cancel|affected-bookings))?)?|leaves(?:\/[^/]+\/revoke)?|bookings(?:\/(?:search|[^/]+(?:\/(?:confirm|reschedule|cancel|no-show|check-in))?))?|encounters(?:\/(?:search|[^/]+(?:\/(?:admin-status|verification|summary|prints|satusehat(?:\/in-progress)?))?))?|queue(?:\/(?:display|[^/]+(?:\/(?:call|start|skip|finish|cancel|prints))?))?)$/.test(segments.join("/"));
   }
   if (segments[0] === "emr") {
     return /^emr\/(?:worklist|encounters\/[^/]+\/(?:context|references|timeline|documents|safety|consents|orders|tasks|critical-results|diagnostic-results|completion|satusehat\/(?:conditions|finished|departure(?:\/(?:corrections|publication))?))|documents\/[^/]+(?:\/(?:finalize|addenda|export))?|consents\/[^/]+\/revoke|orders\/[^/]+(?:\/(?:submit|cancel|corrections|stop|procedure-tariffs|performed))?|critical-results\/[^/]+\/(?:acknowledge|escalate))$/.test(segments.join("/"));

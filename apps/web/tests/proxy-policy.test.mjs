@@ -320,3 +320,8 @@ test("fondasi cetak: kop RS dan catatan cetak bukti pendaftaran", () => {
   for (const route of ["master/letterhead", "frontdesk/encounters/id/prints"]) assert.equal(permittedPath(route.split("/")), true, route);
   for (const route of ["master/letterhead/x", "frontdesk/encounters/id/prints/1", "frontdesk/encounters/id/print"]) assert.equal(permittedPath(route.split("/")), false, route);
 });
+
+test("label pasien dan tiket antrean: hanya catatan cetak", () => {
+  for (const route of ["mpi/patients/id/prints", "frontdesk/queue/id/prints"]) assert.equal(permittedPath(route.split("/")), true, route);
+  for (const route of ["mpi/patients/id/prints/1", "frontdesk/queue/id/prints/x"]) assert.equal(permittedPath(route.split("/")), false, route);
+});

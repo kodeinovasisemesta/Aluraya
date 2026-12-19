@@ -29,11 +29,11 @@ function Slip({ encounterID }: { encounterID: string }) {
   const visit = summary.data, row = details.data?.item, queue = details.data?.queue ?? [];
   const ready = !!visit && !!row && visit.kind !== "emergency" && visit.kind !== "inpatient";
   return <Box>
-    <HStack className="no-print" justify="space-between" mb="4" flexWrap="wrap" gap="2">
+    <HStack justify="space-between" mb="4" flexWrap="wrap" gap="2">
       <Button asChild size="sm" variant="outline"><Link href={`/frontdesk/encounters/${encounterID}`}>Kembali ke ringkasan</Link></Button>
-      <Button size="sm" onClick={printing.print} loading={printing.busy} disabled={!ready}>{printing.receipt ? "Cetak ulang" : "Cetak"}</Button>
+      <Button size="sm" onClick={() => printing.print()} loading={printing.busy} disabled={!ready}>{printing.receipt ? "Cetak ulang" : "Cetak"}</Button>
     </HStack>
-    <Box className="no-print">
+    <Box>
       {(summary.error || details.error) && <Notice error>{summary.error || details.error}</Notice>}
       {printing.error && <Notice error>{printing.error}</Notice>}
       {(summary.loading || details.loading) && <Text role="status" fontSize="sm">Memuat bukti pendaftaran…</Text>}

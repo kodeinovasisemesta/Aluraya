@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"time"
 
 	"aluraya/backend/internal/platform/audit"
@@ -21,9 +23,34 @@ var Kinds = map[string]bool{
 
 var ErrKind = errors.New("printing: unknown document kind")
 
+// MaxCopies bounds the copies of one print, such as a sheet of patient labels.
+const MaxCopies = 20
+
+var ErrCopies = errors.New("printing: copies out of range")
+
+// DecodeCopies reads an optional {"copies": n} body; an empty body means one copy.
+func DecodeCopies(r *http.Request) (int, error) {
+	var in struct {
+		Copies *int `json:"copies"`
+	}
+	dec := json.NewDecoder(io.LimitReader(r.Body, 1024))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+		return 0, ErrCopies
+	}
+	if in.Copies == nil {
+		return 1, nil
+	}
+	if *in.Copies < 1 || *in.Copies > MaxCopies {
+		return 0, ErrCopies
+	}
+	return *in.Copies, nil
+}
+
 // Receipt tells the printed page which copy it is.
 type Receipt struct {
 	Sequence  int       `json:"sequence"`
+	Copies    int       `json:"copies"`
 	Reprint   bool      `json:"reprint"`
 	PrintedAt time.Time `json:"printed_at"`
 	PrintedBy string    `json:"printed_by"`
@@ -38,15 +65,19 @@ type documentPrint struct {
 	PrintedBy    string
 	PrintedAt    time.Time
 	RequestID    string
+	Copies       int
 }
 
 func (documentPrint) TableName() string { return "audit.document_prints" }
 
 // Record numbers the print per document and writes an audit event. The first
 // print is "document.print"; every later one is "document.reprint".
-func Record(ctx context.Context, tx *gorm.DB, facility, actor, kind, objectID, requestID string, now time.Time) (Receipt, error) {
+func Record(ctx context.Context, tx *gorm.DB, facility, actor, kind, objectID, requestID string, copies int, now time.Time) (Receipt, error) {
 	if !Kinds[kind] {
 		return Receipt{}, ErrKind
+	}
+	if copies < 1 || copies > MaxCopies {
+		return Receipt{}, ErrCopies
 	}
 	db := tx.WithContext(ctx)
 	if err := db.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "print:"+facility+":"+kind+":"+objectID).Error; err != nil {
@@ -64,7 +95,7 @@ func Record(ctx context.Context, tx *gorm.DB, facility, actor, kind, objectID, r
 		requestID = requestID[:128]
 	}
 	now = now.UTC()
-	row := documentPrint{ID: id, FacilityID: facility, DocumentKind: kind, ObjectID: objectID, Sequence: last + 1, PrintedBy: actor, PrintedAt: now, RequestID: requestID}
+	row := documentPrint{ID: id, FacilityID: facility, DocumentKind: kind, ObjectID: objectID, Sequence: last + 1, PrintedBy: actor, PrintedAt: now, RequestID: requestID, Copies: copies}
 	if err := db.Create(&row).Error; err != nil {
 		return Receipt{}, err
 	}
@@ -72,7 +103,7 @@ func Record(ctx context.Context, tx *gorm.DB, facility, actor, kind, objectID, r
 	if row.Sequence > 1 {
 		action = "document.reprint"
 	}
-	details, _ := json.Marshal(map[string]any{"document": kind, "sequence": row.Sequence})
+	details, _ := json.Marshal(map[string]any{"document": kind, "sequence": row.Sequence, "copies": copies})
 	if err := audit.Record(ctx, db, audit.Event{ActorID: &actor, FacilityID: &facility, Action: action, ObjectType: kind, ObjectID: objectID, RequestID: requestID, Outcome: "success", Details: details, OccurredAt: now}); err != nil {
 		return Receipt{}, err
 	}
@@ -80,5 +111,5 @@ func Record(ctx context.Context, tx *gorm.DB, facility, actor, kind, objectID, r
 	if err := db.Raw("SELECT name FROM iam.users WHERE id=?", actor).Scan(&name).Error; err != nil {
 		return Receipt{}, err
 	}
-	return Receipt{Sequence: row.Sequence, Reprint: row.Sequence > 1, PrintedAt: now, PrintedBy: name}, nil
+	return Receipt{Sequence: row.Sequence, Copies: copies, Reprint: row.Sequence > 1, PrintedAt: now, PrintedBy: name}, nil
 }

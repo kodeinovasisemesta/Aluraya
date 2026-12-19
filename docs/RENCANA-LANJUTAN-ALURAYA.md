@@ -18,7 +18,7 @@ Semua butir di sini bisa dikerjakan tanpa keputusan RS. Butir yang menunggu kepu
 | Kode | Fitur | Hasil |
 |---|---|---|
 | B1 | Fondasi cetak | ✅ 20 Des: kop RS dari master fasilitas, lembar cetak A4, cetak/cetak ulang bernomor dan tercatat di audit; dokumen pertama bukti pendaftaran rawat jalan ([panduan](PANDUAN-CETAK.md)) |
-| B2 | Label pasien dan tiket antrean | Isi bawaan: nama, No. RM, tanggal lahir, barcode; bisa diubah nanti |
+| B2 | Label pasien dan tiket antrean | ✅ 20 Des: label 50 x 30 mm (nama, No. RM, L/P, tanggal lahir, barcode Code 128), 1–20 salinan per cetak; tiket antrean 80 mm tanpa nama pasien ([panduan](PANDUAN-CETAK.md)) |
 | B3 | Kuitansi dan invoice | Cetak dari kasir dan cetak ulang |
 | B4 | Hasil laboratorium dan radiologi | Hanya hasil yang sudah dirilis |
 

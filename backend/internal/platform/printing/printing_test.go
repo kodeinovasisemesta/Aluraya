@@ -41,20 +41,23 @@ func TestRecordNumbersPrintsAndAudits(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, now := context.Background(), time.Now()
-	if _, err := Record(ctx, tx, fac, actor, "unknown", doc, "r0", now); err != ErrKind {
+	if _, err := Record(ctx, tx, fac, actor, "unknown", doc, "r0", 1, now); err != ErrKind {
 		t.Fatalf("unknown kind: %v", err)
 	}
-	first, err := Record(ctx, tx, fac, actor, "registration_slip", doc, "r1", now)
+	first, err := Record(ctx, tx, fac, actor, "registration_slip", doc, "r1", 1, now)
 	if err != nil || first.Sequence != 1 || first.Reprint || first.PrintedBy != "Petugas Cetak" {
 		t.Fatalf("first print %+v %v", first, err)
 	}
-	second, err := Record(ctx, tx, fac, actor, "registration_slip", doc, "r2", now)
+	second, err := Record(ctx, tx, fac, actor, "registration_slip", doc, "r2", 1, now)
 	if err != nil || second.Sequence != 2 || !second.Reprint {
 		t.Fatalf("reprint %+v %v", second, err)
 	}
-	other, err := Record(ctx, tx, fac, actor, "queue_ticket", doc, "r3", now)
-	if err != nil || other.Sequence != 1 {
+	other, err := Record(ctx, tx, fac, actor, "queue_ticket", doc, "r3", 4, now)
+	if err != nil || other.Sequence != 1 || other.Copies != 4 {
 		t.Fatalf("numbering is per document kind: %+v %v", other, err)
+	}
+	if _, err := Record(ctx, tx, fac, actor, "patient_label", doc, "r4", MaxCopies+1, now); err != ErrCopies {
+		t.Fatalf("too many copies: %v", err)
 	}
 	var actions []string
 	if err := tx.Raw(`SELECT action FROM audit.events WHERE facility_id=? AND object_id=? ORDER BY request_id`, fac, doc).Scan(&actions).Error; err != nil {

@@ -7,11 +7,18 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid #0077A8; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 
-/* Fondasi cetak (B1): hanya lembar .print-area yang tercetak. */
+/* Fondasi cetak (B1, B2): salinan cetak ada di .print-root langsung di <body>;
+   saat mencetak, elemen lain disembunyikan. Ukuran kertas per jenis dokumen. */
+.print-root { display: none; }
+@page a4 { size: A4; margin: 12mm; }
+@page label { size: 50mm 30mm; margin: 0; }
+@page ticket { size: 80mm 110mm; margin: 0; }
 @media print {
-  @page { size: A4; margin: 12mm; }
-  body * { visibility: hidden; }
-  .print-area, .print-area * { visibility: visible; }
-  .print-area { position: absolute; left: 0; top: 0; width: 100%; max-width: none !important; border: none !important; padding: 0 !important; margin: 0 !important; }
-  .no-print { display: none !important; }
+  body > *:not(.print-root) { display: none !important; }
+  .print-root { display: block; color: black; background: white; }
+  .print-root[data-page="a4"] { page: a4; }
+  .print-root[data-page="label"] { page: label; }
+  .print-root[data-page="ticket"] { page: ticket; }
+  .print-break { break-after: page; }
+  .print-break:last-child { break-after: auto; }
 }

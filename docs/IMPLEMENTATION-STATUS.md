@@ -1,5 +1,28 @@
 # Status Implementasi Aluraya
 
+**20 Desember 2026 · Label pasien dan tiket antrean (B2).**
+
+- **Migrasi `000124_document_print_copies`:** kolom `copies` 1–20 pada `audit.document_prints`.
+- **`printing.Record`:** menerima jumlah salinan dan mencatatnya di detail audit.
+- **`printing.DecodeCopies`:** membaca body opsional `{"copies": n}`.
+- **Endpoint baru:**
+  - `POST /api/v1/mpi/patients/{id}/prints` (mpi.read, pasien satu fasilitas, `patient_label`);
+  - `POST /api/v1/frontdesk/queue/{id}/prints` (frontdesk.read, tiket satu fasilitas, `queue_ticket`).
+- **Web:**
+  - Encoder Code 128 set B tanpa pustaka (`components/print/barcode.ts`).
+  - Salinan cetak kini dirender lewat portal `.print-root` langsung di `<body>`. Halaman panjang terpotong rapi per kertas.
+  - Ukuran kertas memakai named page `@page a4/label/ticket`.
+  - Halaman `/patients/{id}/label` dengan tombol di data pasien.
+  - Tombol cetak di halaman nomor antrean loket.
+- **Tes:** `TestDecodeCopies`, salinan di `TestRecordNumbersPrintsAndAudits`, web `barcode-label.test.mjs` (tabel pola, checksum, aturan label) dan proxy policy. Total 238 tes web.
+- **Uji Chrome sebagai petugas pendaftaran:**
+  - 3 label tercatat sebagai satu cetak dengan 3 salinan.
+  - Tiket R0003 tanpa nama pasien.
+  - Bukti pendaftaran tetap memakai halaman A4.
+- **Belum diuji:**
+  - Hasil di printer label atau struk nyata.
+  - Pembacaan barcode dengan pemindai.
+
 **20 Desember 2026 · Fondasi cetak (B1).** Migrasi `000123_document_prints`: tabel `audit.document_prints` (jenis dokumen terbatas, nomor urut unik per dokumen, petugas, waktu, request id); runtime hanya SELECT/INSERT. Paket `platform/printing`: `Record` mengunci per dokumen (advisory lock), memberi nomor berikutnya, menulis audit `document.print` atau `document.reprint` dan mengembalikan nomor, status cetak ulang, nama petugas dan waktu. Pemilik dokumen memeriksa akses sebelum memanggil `Record`. Master: atribut fasilitas `letterhead_address/phone/email/website/license` divalidasi (teks, batas panjang, hanya untuk fasilitas) dan `GET /api/v1/master/letterhead` untuk semua staf yang masuk. Frontdesk: `POST /api/v1/frontdesk/encounters/{id}/prints` (frontdesk.read, kunjungan rawat jalan fasilitas yang sama). Web: `PrintDocument` (kop, judul, kaki cetak), `usePrintRecord` (catat dulu, lalu `window.print`), CSS cetak A4 yang hanya mencetak `.print-area`, halaman `/frontdesk/encounters/{id}/cetak` dan tombol di ringkasan kunjungan, isian kop di master fasilitas. Tes: `TestRecordNumbersPrintsAndAudits`, `TestNodeAttributesLetterhead`, web `print-rules.test.mjs` dan proxy policy (234 tes web). Uji Chrome sebagai petugas pendaftaran: kop tampil, cetak pertama lalu cetak ulang ke-2 tercatat di log dan audit. Dialog cetak dan hasil kertas belum diuji pada printer nyata. Panduan: [PANDUAN-CETAK.md](PANDUAN-CETAK.md).
 
 **20 Desember 2026 · Papan rawat jalan: menu aksi dan jejak perjalanan (A1, A2).** Tanpa migrasi. `GET /api/v1/frontdesk/outpatient-board` kini mengirim per booking yang sudah check-in `queue` (tiket tahap terjauh: id, tahap, nomor, status, versi) dan `stages` (`assessment`, `exam`, `support`, `pharmacy`, `payment`, masing-masing `none`/`pending`/`done`). Tahap diisi lewat port `Service.SetBoardStages` yang dipasang di `app`: `care.AssessmentStages` (asesmen keperawatan final/draf), `emr.BoardStages` (dokumen/order dokter, penyelesaian rawat jalan, order lab/radiologi dan resep yang diajukan beserta tugas selesai), `BillingService.PaymentStages` (invoice terbit lunas atau belum, memakai perhitungan saldo billing). Hanya status yang dikirim, tanpa isi klinis atau nominal. Layar: tombol (>) di kartu membuka menu ringkasan kunjungan, check-in, panggil antrean (`POST frontdesk/queue/{id}/call` dengan versi dan kunci idempotensi) dan detail pasien sesuai izin; baris jejak enam tahap di kartu. Tes: tahap papan di `TestVisitJourneyScopes`, `TestBoardQueuePicksFurthestStage`, web `outpatient-board.test.mjs` (230 tes web). Uji Chrome sebagai petugas pendaftaran: papan 18 Desember menampilkan jejak, menu pasien yang sedang dilayani tanpa Panggil, menu pasien menunggu memanggil R0003. Panduan: [PANDUAN-PAPAN-RAWAT-JALAN.md](PANDUAN-PAPAN-RAWAT-JALAN.md).

@@ -1,6 +1,6 @@
 // Fondasi cetak (B1): kop RS dari master dan penanda cetak / cetak ulang.
 export type Letterhead = { name: string; address: string; phone: string; email: string; website: string; license: string };
-export type PrintReceipt = { sequence: number; reprint: boolean; printed_at: string; printed_by: string };
+export type PrintReceipt = { sequence: number; copies?: number; reprint: boolean; printed_at: string; printed_by: string };
 
 // Baris di bawah nama RS. Baris kosong dilewati.
 export function letterheadLines(l: Letterhead): string[] {
