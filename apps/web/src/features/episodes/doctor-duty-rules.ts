@@ -20,3 +20,20 @@ export const doctorHistoryLabels: Record<string, string> = {
   doctor_taken_over: "Diambil alih dokter jaga",
   doctor_delegated: "Didelegasikan ke dokter lain",
 };
+
+// After delegating, the former doctor no longer opens the episode. The episode
+// page leaves a one-time note for the IGD board (doctor name only, no patient
+// data) and returns there.
+const delegatedKey = "aluraya.episode.delegated";
+type NoteStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export function leaveDelegatedNote(store: NoteStore, doctorName: string) {
+  store.setItem(delegatedKey, doctorName.slice(0, 120));
+}
+
+export function takeDelegatedNote(store: NoteStore) {
+  const value = store.getItem(delegatedKey);
+  if (value === null) return null;
+  store.removeItem(delegatedKey);
+  return value.trim() ? `Pasien sudah diserahkan kepada ${value.trim()}.` : "Pasien sudah diserahkan kepada dokter tujuan.";
+}

@@ -12,7 +12,7 @@ import { AcuteStatus, episodeBase } from "./shared";
 import type { Episode } from "./types";
 import { TRIAGE_CODES, triageSummary } from "./triage-summary";
 import { TakeOverForm } from "./doctor-duty";
-import { canTakeOver } from "./doctor-duty-rules";
+import { canTakeOver, takeDelegatedNote } from "./doctor-duty-rules";
 
 type Triage = { level_code: string; at: string; by_nurse: boolean };
 type BoardResult = { items: Episode[]; has_more?: boolean; triage?: Record<string, Triage> };
@@ -49,6 +49,11 @@ export function EpisodeBoard() {
   const { display } = usePrivacy();
   const session = useSession();
   const [takeOver, setTakeOver] = useState<Episode | null>(null), [taken, setTaken] = useState<Episode | null>(null);
+  const [delegated, setDelegated] = useState<string | null>(null);
+  // Session storage exists only in the browser; read the one-time note after
+  // hydration so the server and client render the same board first.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setDelegated(takeDelegatedNote(window.sessionStorage)); }, []);
   const [triageFilter, setTriageFilter] = useState<string | null>(null);
   const [query, setQuery] = useState({ kind: "emergency", status: "active", offset: 0 });
   const { kind, status, offset } = query;
@@ -82,6 +87,7 @@ export function EpisodeBoard() {
   const strip = emergency.length ? [...TRIAGE_CODES.filter(code => code.startsWith("ATS") || summary.counts[code] > 0).map(code => ({ key: code as string, label: triageStyle[code].label, bg: triageStyle[code].bg, fg: triageStyle[code].fg, count: summary.counts[code] })), { key: "none", label: "Belum triase", bg: "#FEF3E2", fg: "#B45309", count: summary.untriaged }, ...(summary.other ? [{ key: "other", label: "Lainnya", bg: "#EEF2F5", fg: "#4A5866", count: summary.other }] : [])] : [];
   return <>
   {takeOver && <TakeOverForm key={takeOver.id + takeOver.version} item={takeOver} done={() => { setTaken(takeOver); setTakeOver(null); reload(); }} cancel={() => setTakeOver(null)} />}
+  {delegated && !takeOver && <HStack bg="brand.50" border="1px solid" borderColor="brand.200" borderRadius="lg" p="3" mb="4" justify="space-between" flexWrap="wrap" role="status"><Text fontSize="13px">{delegated} Anda tidak lagi menjadi dokter penanggung jawabnya.</Text><Button size="xs" variant="ghost" onClick={() => setDelegated(null)}>Tutup</Button></HStack>}
   {taken && !takeOver && <HStack bg="brand.50" border="1px solid" borderColor="brand.200" borderRadius="lg" p="3" mb="4" justify="space-between" flexWrap="wrap" role="status"><Text fontSize="13px">{taken.patient_snapshot?.canonical?.name ? display(taken.patient_snapshot.canonical.name) : "Pasien"} sekarang menjadi tanggung jawab Anda.</Text><Button asChild size="xs" colorPalette="brand"><Link href={`/acute/episodes/${taken.id}`}>Buka episode</Link></Button></HStack>}
   {strip.length > 0 && <Grid templateColumns="repeat(auto-fill, minmax(150px, 1fr))" gap="3" mb="4" role="group" aria-label="Ringkasan kategori triase">
     {strip.map(card => { const active = triageFilter === card.key; return <chakra.button key={card.key} type="button" aria-pressed={active} onClick={() => setTriageFilter(active ? null : card.key)} textAlign="left" bg="white" border="1px solid" borderColor={active ? "brand.600" : "border.line"} boxShadow={active ? "0 0 0 1px #0077A8" : "none"} borderRadius="xl" p="3.5" transition="border-color .15s" _hover={{ borderColor: "brand.300" }}>

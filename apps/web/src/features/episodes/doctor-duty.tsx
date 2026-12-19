@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Box, Button, Text } from "@chakra-ui/react";
 import { useSession } from "@/components/platform/shell";
 import { usePrivacy } from "@/components/platform/privacy";
 import { Confirmation, Feedback, FormButtons, fv, Narrative, Panel, Select, TextField, useDetail, useMutation } from "@/features/billing/shared";
 import { episodeBase } from "./shared";
-import { canDelegate } from "./doctor-duty-rules";
+import { canDelegate, leaveDelegatedNote } from "./doctor-duty-rules";
 import { patientContext, type Episode, type EpisodeDetail } from "./types";
 
 // Reason and evidence are prefilled for the common case and stay editable.
@@ -49,11 +50,22 @@ export function DelegatePanel({ detail, changed }: { detail: EpisodeDetail; chan
   const allowed = canDelegate(item, session.user.id, session.permissions, session.user.role === "admin");
   const [open, setOpen] = useState(false);
   const candidates = useDetail<{ items: Candidate[] }>(`${episodeBase}/${item.id}/doctor-candidates`, item.version, allowed && open);
-  const command = useMutation(() => { setOpen(false); changed(); });
+  const router = useRouter();
+  const admin = session.user.role === "admin";
+  const target = useRef("");
+  // A doctor who hands the patient over loses access to this page; an
+  // administrator stays and sees the new doctor.
+  const command = useMutation(() => {
+    setOpen(false);
+    if (admin) { changed(); return; }
+    leaveDelegatedNote(window.sessionStorage, target.current);
+    router.replace("/acute");
+  });
   if (!allowed) return null;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    target.current = (candidates.data?.items.find(row => row.id === fv(data, "doctor_staff_id"))?.name ?? "");
     await command.run(`${episodeBase}/${item.id}/delegate`, {
       ...patientContext(detail), doctor_staff_id: fv(data, "doctor_staff_id"), reason: fv(data, "reason"), evidence_ref: fv(data, "evidence_ref"),
     }, "Pasien didelegasikan; dokter tujuan kini menjadi penanggung jawab.");

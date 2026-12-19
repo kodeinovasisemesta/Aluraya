@@ -5,7 +5,7 @@ Dokter penanggung jawab (DPJP) pasien IGD bisa berganti selama pasien masih di I
 - **Ambil alih**: dokter jaga mengambil pasien dari papan IGD.
 - **Delegasi**: DPJP saat ini menyerahkan pasien ke dokter lain, misalnya saat pergantian jaga.
 
-Setelah berganti, hanya DPJP baru yang bisa membuka RME, mencatat triase dan hasil akhir klinis. DPJP lama tidak lagi bisa.
+Setelah berganti, hanya DPJP baru yang bisa membuka RME, mencatat triase dan hasil akhir klinis. DPJP lama tidak lagi bisa. Dokter yang mendelegasikan langsung kembali ke papan IGD dengan pesan nama dokter tujuan.
 
 ## Siapa yang boleh
 
