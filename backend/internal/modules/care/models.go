@@ -23,9 +23,10 @@ type Ports struct {
 	ListCritical         func(context.Context, *gorm.DB, string, string, int, int) ([]json.RawMessage, error)
 }
 type Service struct {
-	db    *gorm.DB
-	ports Ports
-	now   func() time.Time
+	db         *gorm.DB
+	ports      Ports
+	procedures NursingProcedurePorts
+	now        func() time.Time
 }
 
 func New(db *gorm.DB, ports Ports) *Service {

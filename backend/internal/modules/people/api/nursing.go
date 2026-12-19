@@ -123,3 +123,19 @@ func careAuthorities(ctx context.Context, tx *gorm.DB, facility, staffID string,
 		GROUP BY p.unit_id, p.action_code ORDER BY p.unit_id, p.action_code`, at, at, facility, staffID, at, at, at, at).Scan(&items).Error
 	return items, err
 }
+
+// NurseProcedureCodes lists the actions a nurse holds on one unit right now,
+// with the same credential, privilege and assignment checks as ValidateCareNurse.
+func NurseProcedureCodes(ctx context.Context, tx *gorm.DB, facility, staffID, unitID string, at time.Time) ([]string, error) {
+	authorities, err := careAuthorities(ctx, tx, facility, staffID, at)
+	if err != nil {
+		return nil, err
+	}
+	codes := []string{}
+	for _, a := range authorities {
+		if strings.EqualFold(a.UnitID, unitID) {
+			codes = append(codes, a.ActionCode)
+		}
+	}
+	return codes, nil
+}

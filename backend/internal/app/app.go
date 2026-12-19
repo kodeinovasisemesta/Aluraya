@@ -343,7 +343,7 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		},
 	})
 	dispensingService.RegisterRoutes(router.Mux, access)
-	careService := registerCare(gdb, router.Mux, access, frontdeskService, emrService, mpiService, supplyService, dispensingService, episodeService, adtService)
+	careService := registerCare(gdb, router.Mux, access, frontdeskService, emrService, mpiService, supplyService, dispensingService, episodeService, adtService, revenueService)
 	registerDailyDemo(router.Mux, gdb, access, identityConfig)
 	registerWorkspaceTasks(router.Mux, gdb, access, careService, emrService)
 	episodeService.SetNurseTriageProof(careService.LookupNurseTriageProof)
@@ -360,6 +360,8 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			switch domain {
 			case "care.procedure":
 				return emrService.LookupProcedureBillingSource(ctx, tx, facility, key)
+			case "care.nursing_procedure":
+				return careService.LookupNursingProcedureBillingSource(ctx, tx, facility, key)
 			case "diagnostics.lab":
 				return diagnosticsService.LookupBillingSource(ctx, tx, facility, key, "lab")
 			case "diagnostics.radiology":

@@ -6,6 +6,7 @@ import (
 	governanceapi "aluraya/backend/internal/modules/governance/api"
 	identityapi "aluraya/backend/internal/modules/identity/api"
 	"aluraya/backend/internal/modules/mpi"
+	revenueapi "aluraya/backend/internal/modules/revenue/api"
 	"aluraya/backend/internal/platform/worklist"
 	"context"
 	"encoding/json"
@@ -415,6 +416,109 @@ func TestCarePostgresIntegration(t *testing.T) {
 		must(db.Raw("SELECT coalesce(string_agg(details::text,' '),'') FROM audit.events WHERE facility_id=?", fac).Scan(&payloads).Error)
 		if strings.Contains(payloads, "Synthetic protected Care source") || strings.Contains(payloads, "Synthetic Nursing Patient") {
 			t.Fatal("clinical content leaked into generic audit")
+		}
+	})
+	t.Run("nurse_procedure_charges_once_cancels_by_reason_and_refuses_doctor_or_unprivileged_code", func(t *testing.T) {
+		tariffID, chargeID := newID(), newID()
+		var captured []revenueapi.ProcedureCharge
+		var reversed []string
+		tariffs := []json.RawMessage{raw(map[string]any{"id": tariffID, "code": "SYN_CARE", "name": "Synthetic nursing procedure", "price": "50000"})}
+		svc.procedures = NursingProcedurePorts{
+			ValidateEncounter: func(context.Context, *gorm.DB, string, string) error { return nil },
+			Authorities: func(_ context.Context, _ *gorm.DB, f, staff, un string, _ time.Time) ([]string, error) {
+				if f == fac && staff == nurseStaff && un == unit {
+					return []string{"SYN_CARE"}, nil
+				}
+				return []string{}, nil
+			},
+			Catalog: func(_ context.Context, _ *gorm.DB, f, code string, _ time.Time) (json.RawMessage, error) {
+				if f != fac || code != "SYN_CARE" {
+					return nil, gorm.ErrRecordNotFound
+				}
+				return raw(map[string]any{"code": "SYN_CARE", "name": "Synthetic nursing procedure", "kind": "procedure", "consent_required": false}), nil
+			},
+			Coverage: func(context.Context, *gorm.DB, string, string, time.Time) (frontdeskapi.ProcedureCoverage, error) {
+				return frontdeskapi.ProcedureCoverage{PricingStatus: "self_pay"}, nil
+			},
+			Tariffs: func(context.Context, *gorm.DB, string, string, time.Time, *string, *string) ([]json.RawMessage, error) {
+				return tariffs, nil
+			},
+			Preview: func(_ context.Context, _ *gorm.DB, _ string, in revenueapi.ProcedureCharge) (*revenueapi.ProcedureTariffPreview, error) {
+				return &revenueapi.ProcedureTariffPreview{TariffID: in.TariffID, UnitPrice: "50000.0000"}, nil
+			},
+			Capture: func(_ context.Context, _ *gorm.DB, _ string, in revenueapi.ProcedureCharge, _, _ string) (revenueapi.ChargeResult, error) {
+				captured = append(captured, in)
+				return revenueapi.ChargeResult{ChargeID: chargeID}, nil
+			},
+			Reverse: func(_ context.Context, _ *gorm.DB, _, id, _, _, _, _ string) error {
+				reversed = append(reversed, id)
+				return nil
+			},
+		}
+		in := NursingProcedureInput{Action: action(0), Code: "SYN_CARE", Quantity: "2", OccurredAt: now.Add(-time.Minute), Note: "Synthetic procedure note"}
+		if _, _, e := svc.RecordNursingProcedure(ctx, doctor, enc, in); e == nil {
+			t.Fatal("doctor recorded a nurse procedure")
+		}
+		bad := in
+		bad.Action, bad.Code = action(0), "SYN_OTHER"
+		if _, _, e := svc.RecordNursingProcedure(ctx, nurse, enc, bad); e == nil {
+			t.Fatal("code outside nurse privilege accepted")
+		}
+		bad.Action, bad.Code, bad.Quantity = action(0), "SYN_CARE", "0"
+		if _, _, e := svc.RecordNursingProcedure(ctx, nurse, enc, bad); e == nil {
+			t.Fatal("zero quantity accepted")
+		}
+		data, _, e := svc.RecordNursingProcedure(ctx, nurse, enc, in)
+		must(e)
+		if _, _, e = svc.RecordNursingProcedure(ctx, nurse, enc, in); e != nil {
+			t.Fatal("idempotent retry failed", e)
+		}
+		var out struct{ Item NursingProcedure }
+		must(json.Unmarshal(data, &out))
+		if len(captured) != 1 || captured[0].SourceDomain != nursingProcedureDomain || captured[0].SourceID != out.Item.ID || captured[0].Quantity != "2" || captured[0].PatientID != patient || captured[0].TariffID != tariffID {
+			t.Fatalf("charge not captured exactly once with source proof: %+v", captured)
+		}
+		if out.Item.ChargeID == nil || *out.Item.ChargeID != chargeID || out.Item.Status != "recorded" {
+			t.Fatal("charge not linked to procedure")
+		}
+		source, e := svc.LookupNursingProcedureBillingSource(ctx, db, fac, out.Item.ID)
+		must(e)
+		if !strings.Contains(string(source), `"status":"performed"`) || !strings.Contains(string(source), `"code":"SYN_CARE"`) {
+			t.Fatal("billing source proof incomplete", string(source))
+		}
+		if e = db.Exec("UPDATE care.nursing_procedures SET quantity=5,version=version+1 WHERE id=?", out.Item.ID).Error; e == nil {
+			t.Fatal("SQL rewrote recorded procedure")
+		}
+		tariffs = append(tariffs, raw(map[string]any{"id": newID(), "code": "SYN_CARE", "name": "Second synthetic tariff", "price": "60000"}))
+		second := in
+		second.Action = action(0)
+		if _, _, e = svc.RecordNursingProcedure(ctx, nurse, enc, second); e == nil {
+			t.Fatal("several tariffs silently resolved")
+		}
+		tariffs = tariffs[:0]
+		data, _, e = svc.RecordNursingProcedure(ctx, nurse, enc, second)
+		must(e)
+		var free struct{ Item NursingProcedure }
+		must(json.Unmarshal(data, &free))
+		if free.Item.ChargeID != nil || len(captured) != 1 {
+			t.Fatal("procedure without tariff created a charge")
+		}
+		if _, _, e = svc.CancelNursingProcedure(ctx, doctor, out.Item.ID, action(1)); e == nil {
+			t.Fatal("doctor cancelled nurse procedure")
+		}
+		data, _, e = svc.CancelNursingProcedure(ctx, nurse, out.Item.ID, action(1))
+		must(e)
+		must(json.Unmarshal(data, &out))
+		if out.Item.Status != "cancelled" || out.Item.Version != 2 || len(reversed) != 1 || reversed[0] != chargeID {
+			t.Fatal("cancellation did not withdraw the charge once")
+		}
+		if _, _, e = svc.CancelNursingProcedure(ctx, nurse, out.Item.ID, action(2)); e == nil {
+			t.Fatal("procedure cancelled twice")
+		}
+		source, e = svc.LookupNursingProcedureBillingSource(ctx, db, fac, out.Item.ID)
+		must(e)
+		if !strings.Contains(string(source), `"status":"cancelled"`) {
+			t.Fatal("cancelled procedure still proves a charge")
 		}
 	})
 }

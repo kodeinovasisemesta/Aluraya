@@ -15,6 +15,9 @@ type ProcedureCharge struct {
 	GuarantorID     *string
 	ServiceClassID  *string
 	OccurredAt      time.Time
+	// Empty for doctor procedures (care.procedure); care.nursing_procedure
+	// for procedures recorded by a nurse on an IGD or inpatient episode.
+	SourceDomain string
 }
 
 // ProcedureTariffPreview is a read-only calculation, with no quote or posting.

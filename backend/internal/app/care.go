@@ -19,6 +19,7 @@ import (
 	peopleapi "aluraya/backend/internal/modules/people/api"
 	"aluraya/backend/internal/modules/pharmacy"
 	pharmacyapi "aluraya/backend/internal/modules/pharmacy/api"
+	"aluraya/backend/internal/modules/revenue"
 	"aluraya/backend/internal/modules/supply"
 	"gorm.io/gorm"
 )
@@ -35,7 +36,7 @@ func careDispense(v pharmacyapi.CareDispenseSource) mar.DispenseSource {
 	return mar.DispenseSource{PreparationID: v.PreparationID, CaseID: v.CaseID, OrderID: v.OrderID, EncounterID: v.EncounterID, PatientID: v.PatientID, DrugCode: v.DrugCode, Dose: v.Dose, DoseUnit: v.DoseUnit, Route: v.Route, QuantityUnit: v.QuantityUnit, UsableQuantity: v.UsableQuantity, Version: v.Version, HandedAt: v.HandedAt, Snapshot: v.Snapshot}
 }
 
-func registerCare(db *gorm.DB, mux *http.ServeMux, access identityapi.Access, frontdeskService *frontdesk.Service, emrService *emr.Service, mpiService *mpi.Service, supplyService *supply.Service, dispensingService *pharmacy.DispensingService, episodeService *frontdesk.EpisodeService, adtService *frontdesk.ADTService) *care.Service {
+func registerCare(db *gorm.DB, mux *http.ServeMux, access identityapi.Access, frontdeskService *frontdesk.Service, emrService *emr.Service, mpiService *mpi.Service, supplyService *supply.Service, dispensingService *pharmacy.DispensingService, episodeService *frontdesk.EpisodeService, adtService *frontdesk.ADTService, revenueService *revenue.Service) *care.Service {
 	careService := care.New(db, care.Ports{Encounters: frontdeskService, MPIIdentitySnapshots: mpiService, MPIReferences: mpiService, AuthorizeNurse: peopleapi.ValidateCareNurse, AuthorizeDoctor: peopleapi.ValidateClinicalDoctor, ListUnitEncounters: frontdeskService.ListUnitEncounters, ResolveTemplate: governanceapi.LookupClinicalTemplate, SnapshotOrders: emrService.SnapshotCareOrders, LookupCritical: emrService.LookupCareCritical, ListCritical: emrService.ListCareCritical,
 		ListReferences: func(ctx context.Context, tx *gorm.DB, facility, kind string, limit, offset int) ([]json.RawMessage, error) {
 			switch kind {
@@ -49,7 +50,7 @@ func registerCare(db *gorm.DB, mux *http.ServeMux, access identityapi.Access, fr
 			return masterapi.ListClinicalReferences(ctx, tx, facility, kind, time.Now().UTC(), limit, offset)
 		}})
 	careService.RegisterRoutes(mux, access)
-	marService := mar.New(db, mar.Ports{ValidateRoutineEncounter: func(ctx context.Context, tx *gorm.DB, facility, encounter string) error {
+	validateRoutine := func(ctx context.Context, tx *gorm.DB, facility, encounter string) error {
 		ref, err := frontdeskService.LookupEncounter(ctx, tx, facility, encounter)
 		if err != nil {
 			return err
@@ -75,7 +76,17 @@ func registerCare(db *gorm.DB, mux *http.ServeMux, access identityapi.Access, fr
 			return err
 		}
 		return nil
-	}, ResolveContext: careService.ResolveContext, LookupPrescription: emrService.LookupPrescriptionOrder, ListPrescriptions: emrService.ListCarePrescriptions, ResolveTemplate: governanceapi.LookupClinicalTemplate, ListTemplates: governanceapi.ListClinicalTemplates, ResolveDrug: pharmacyapi.LookupPrescribingFormulary, AuthorizePharmacist: peopleapi.ValidateDispensingPharmacist, LookupStock: supplyService.LookupCareStock, Inventory: supplyService, MPIReferences: mpiService,
+	}
+	careService.RegisterNursingProcedures(mux, access, care.NursingProcedurePorts{
+		ValidateEncounter: validateRoutine,
+		Authorities:       peopleapi.NurseProcedureCodes,
+		Catalog: func(ctx context.Context, tx *gorm.DB, facility, code string, at time.Time) (json.RawMessage, error) {
+			return masterapi.LookupClinicalReference(ctx, tx, facility, "procedure", code, at)
+		},
+		Coverage: frontdeskService.LookupProcedureCoverage, Tariffs: revenueService.ListProcedureTariffs,
+		Preview: revenueService.PreviewProcedureTariff, Capture: revenueService.CaptureProcedure, Reverse: revenueService.ReverseSourceCharge,
+	})
+	marService := mar.New(db, mar.Ports{ValidateRoutineEncounter: validateRoutine, ResolveContext: careService.ResolveContext, LookupPrescription: emrService.LookupPrescriptionOrder, ListPrescriptions: emrService.ListCarePrescriptions, ResolveTemplate: governanceapi.LookupClinicalTemplate, ListTemplates: governanceapi.ListClinicalTemplates, ResolveDrug: pharmacyapi.LookupPrescribingFormulary, AuthorizePharmacist: peopleapi.ValidateDispensingPharmacist, LookupStock: supplyService.LookupCareStock, Inventory: supplyService, MPIReferences: mpiService,
 		LookupDispense: func(ctx context.Context, tx *gorm.DB, facility, id string) (mar.DispenseSource, error) {
 			v, e := dispensingService.LookupCareDispense(ctx, tx, facility, id)
 			return careDispense(v), e

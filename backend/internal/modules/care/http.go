@@ -32,6 +32,10 @@ func failure(w http.ResponseWriter, e error) {
 	} else if errors.Is(e, gorm.ErrRecordNotFound) {
 		status = 404
 		message = "Sumber Care tidak ditemukan pada fasilitas ini."
+	} else if boundary := (interface{ HTTPStatus() int })(nil); errors.As(e, &boundary) && (boundary.HTTPStatus() == 403 || boundary.HTTPStatus() == 409 || boundary.HTTPStatus() == 422) {
+		// Owner modules such as Revenue explain a refused charge themselves.
+		status = boundary.HTTPStatus()
+		message = e.Error()
 	} else if errors.As(e, &pg) && (pg.Code == "23505" || pg.Code == "23P01" || pg.Code == "23514") {
 		status = 409
 		message = "Sumber/interval/versi Care bertentangan dengan fakta yang tersimpan."

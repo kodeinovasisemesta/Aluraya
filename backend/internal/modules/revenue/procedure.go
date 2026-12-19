@@ -21,6 +21,9 @@ func (s *Service) CaptureProcedure(ctx context.Context, tx *gorm.DB, facility st
 	if !chargeUUID.MatchString(in.SourceID) || !chargeUUID.MatchString(in.PatientID) || !chargeUUID.MatchString(in.TariffID) {
 		return empty, chargeInvalid("Sumber, pasien dan tarif tindakan wajib sah.")
 	}
+	if in.SourceDomain != "" && in.SourceDomain != "care.nursing_procedure" {
+		return empty, chargeInvalid("Sumber tindakan tidak terdaftar.")
+	}
 	price, err := s.procedurePrice(ctx, tx, facility, in)
 	if err != nil {
 		return empty, err
@@ -57,7 +60,11 @@ func (s *Service) CaptureProcedure(ctx context.Context, tx *gorm.DB, facility st
 	if err = chargeAudit(ctx, tx, actor, facility, "revenue.performed_procedure.quoted", quoteID, request); err != nil {
 		return empty, err
 	}
-	return s.Capture(ctx, tx, facility, revenueapi.CaptureInput{QuoteID: quoteID, PatientID: in.PatientID, SourceDomain: "care.procedure", SourceKey: in.SourceID, SourceRevision: 1, ComponentKey: "outpatient-procedure", EventKind: "performed_procedure"}, actor, request)
+	domain, component := "care.procedure", "outpatient-procedure"
+	if in.SourceDomain == "care.nursing_procedure" {
+		domain, component = in.SourceDomain, "nursing-procedure"
+	}
+	return s.Capture(ctx, tx, facility, revenueapi.CaptureInput{QuoteID: quoteID, PatientID: in.PatientID, SourceDomain: domain, SourceKey: in.SourceID, SourceRevision: 1, ComponentKey: component, EventKind: "performed_procedure"}, actor, request)
 }
 
 func (s *Service) ListProcedureTariffs(ctx context.Context, tx *gorm.DB, facility, code string, at time.Time, contractID, classID *string) ([]json.RawMessage, error) {
@@ -122,4 +129,12 @@ func procedurePreview(facility string, in revenueapi.ProcedureCharge, price reve
 		TariffID: price.TariffID, UnitPrice: price.UnitPrice, NetAmount: price.NetAmount,
 		PatientAmount: price.PatientAmount, PayerAmount: price.PayerAmount, Token: token,
 	}, nil
+}
+
+// ReverseSourceCharge lets a clinical owner withdraw the charge of its own
+// cancelled source in the same transaction. A charge already bound to a package
+// or invoice is refused; that correction belongs to the reviewed billing flow.
+func (s *Service) ReverseSourceCharge(ctx context.Context, tx *gorm.DB, facility, chargeID, key, reason, actor, request string) error {
+	_, _, err := s.reverseCharge(ctx, tx, facility, chargeID, key, reason, actor, request)
+	return err
 }

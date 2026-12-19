@@ -22,7 +22,7 @@ export function permittedPath(segments: string[]): boolean {
   }
   if (segments[0] === "care") {
     if (segments[1] === "mar") return /^care\/mar\/(?:encounters\/[^/]+(?:\/(?:sources|reconcile))?|policies\/[^/]+|prescriptions\/[^/]+|dispenses\/[^/]+|stock|drug|schedules(?:\/[^/]+\/(?:verify|events|stop))?|emergencies|events\/[^/]+\/(?:review-source|reviews|addenda|stock))$/.test(segments.join("/"));
-    return /^care\/(?:worklist|references\/[^/]+|assignments(?:\/[^/]+\/revoke)?|encounters\/[^/]+(?:\/(?:notes|handovers|plans|critical|critical-records))?|notes\/[^/]+\/(?:finalize|addenda)|handovers\/[^/]+\/acknowledge|tasks\/[^/]+\/record|plans\/[^/]+\/evaluate)$/.test(segments.join("/"));
+    return /^care\/(?:worklist|references\/[^/]+|assignments(?:\/[^/]+\/revoke)?|encounters\/[^/]+(?:\/(?:notes|handovers|plans|critical|critical-records|nursing-procedures))?|nursing-procedures\/[^/]+\/cancel|notes\/[^/]+\/(?:finalize|addenda)|handovers\/[^/]+\/acknowledge|tasks\/[^/]+\/record|plans\/[^/]+\/evaluate)$/.test(segments.join("/"));
   }
   if (segments[0] === "frontdesk") {
     if (segments[1] === "daily-demo") return segments.length === 2;
