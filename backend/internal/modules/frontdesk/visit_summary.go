@@ -16,7 +16,9 @@ import (
 
 type VisitStatusReader func(context.Context, *gorm.DB, identityapi.Principal, string) (*frontdeskapi.VisitStatus, error)
 
-type VisitJourneyReader func(context.Context, *gorm.DB, identityapi.Principal, string, bool) (*frontdeskapi.VisitJourney, error)
+// VisitJourneyReader receives whether the reader is the assigned doctor and
+// whether Care granted the reader access to this encounter.
+type VisitJourneyReader func(ctx context.Context, tx *gorm.DB, p identityapi.Principal, id string, doctor, care bool) (*frontdeskapi.VisitJourney, error)
 
 type VisitIntegrations struct {
 	VClaim     string `json:"vclaim"`
@@ -93,8 +95,9 @@ func (s *Service) RegisterVisitSummary(mux *http.ServeMux, access identityapi.Ac
 				}
 			}
 			// A role with emr.read is insufficient. Only the assigned doctor
-			// received a non-nil EMR projection for this encounter above.
-			if result.Journey, err = readJourney(ctx, tx, p, id, result.EMR != nil); err != nil {
+			// received a non-nil EMR projection for this encounter above. Likewise
+			// care.read alone is insufficient: Care resolved the nurse's shift.
+			if result.Journey, err = readJourney(ctx, tx, p, id, result.EMR != nil, result.Care != nil); err != nil {
 				return err
 			}
 			var patient mpiapi.IdentitySnapshot

@@ -30,7 +30,7 @@ func TestVisitJourneyNoGrants(t *testing.T) {
 	read := visitJourney(nil, nil, nil)
 	for _, grant := range []string{"frontdesk.read", "emr.read", "care.read", "finance.read"} {
 		p := identity.Principal{Permissions: []string{grant}}
-		if v, err := read(context.Background(), nil, p, "", false); err != nil || v != nil {
+		if v, err := read(context.Background(), nil, p, "", false, false); err != nil || v != nil {
 			t.Fatalf("unrelated %s principal received journey data", grant)
 		}
 	}

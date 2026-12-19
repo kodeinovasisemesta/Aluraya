@@ -9,8 +9,8 @@ import { diagnosticHref } from "@/features/diagnostics/navigation";
 import { formatIDR } from "@/features/revenue/decimal";
 import { settlementInvoiceHref, settlementReceiptHref } from "@/features/revenue/finance-links";
 import { canDiagnostics } from "@/lib/diagnostic-access";
-import { billingIndicator, ledgerIndicator, orderIndicator, paymentIndicator, sourceHref,
-  type Indicator, type JournalSource, type JourneyBilling, type JourneyFinance, type JourneyOrder } from "./journey";
+import { billingIndicator, careItemsIndicator, careItemsSummary, ledgerIndicator, orderIndicator, paymentIndicator, sourceHref,
+  type Indicator, type JournalSource, type JourneyBilling, type JourneyCareItems, type JourneyFinance, type JourneyOrder } from "./journey";
 import { canPrepareDemo } from "./daily-demo";
 import { stageLabels } from "./queue-actions";
 import { clinicalState, isEpisode } from "./visit-kind";
@@ -81,6 +81,29 @@ function OrderStep({ order }: { order: JourneyOrder }) {
   </Step>;
 }
 
+// Nurse-recorded procedures and consumables (G6a, G6b). Prices stay in billing;
+// this step only says whether each item already became a charge.
+function CareItemsStep({ items, visitID, nurse }: { items: JourneyCareItems; visitID: string; nurse: boolean }) {
+  const { permissions } = useSession();
+  const pricing = permissions.includes("billing.procedure.charge");
+  return <Step title="Tindakan & BHP perawat" state={careItemsIndicator(items)} action={
+    nurse ? <Open href={`/care/encounters/${visitID}`}>Buka tindakan & BHP</Open>
+      : pricing && items.unpriced > 0 && <Open href="/billing?tab=pending-procedures">Lengkapi biaya</Open>
+  }>
+    <Text>{careItemsSummary(items)}</Text>
+    {items.items.length > 0 && <Box as="ul" listStyleType="none" mt="2">
+      {items.items.map((item, index) => <Flex as="li" key={index} justify="space-between" wrap="wrap" gap="2" py="1" borderTopWidth={index ? "1px" : 0}>
+        <Text color="fg">{item.kind === "consumable" ? "BHP" : "Tindakan"} · {item.name} · {item.quantity}{item.unit && ` ${item.unit}`}</Text>
+        <HStack gap="2">
+          {!item.priced && <Text color="#933d18" fontWeight="500">Tanpa tarif</Text>}
+          <Text fontVariantNumeric="tabular-nums">{timeLabel(item.occurred_at)}</Text>
+        </HStack>
+      </Flex>)}
+    </Box>}
+    {items.items.length < items.procedures + items.consumables && <Text mt="1">Menampilkan {items.items.length} catatan terbaru.</Text>}
+  </Step>;
+}
+
 const paymentLabels = {
   unpaid: "Belum dibayar", partial: "Dibayar sebagian", settled: "Tidak ada sisa tagihan",
   refund_due: "Tinjau pengembalian", not_issued: "Draf", void: "Dibatalkan",
@@ -88,11 +111,12 @@ const paymentLabels = {
 
 function FinancialSteps({ billing }: { billing: JourneyBilling }) {
   const { permissions } = useSession();
-  const { invoices, charge_count, pending_procedures_count, unbilled_count } = billing;
+  const { invoices, charge_count, pending_procedures_count, pending_care_count, unbilled_count } = billing;
   return <>
     <Step title="Billing" state={billingIndicator(billing)} action={<Open href="/billing">Billing & kasir</Open>}>
       <Text>{charge_count} biaya layanan · {invoices.length} invoice</Text>
       {pending_procedures_count > 0 && <Text color="#933d18">{pending_procedures_count} tindakan perlu ditinjau di menu Tindakan tertunda.</Text>}
+      {!!pending_care_count && <Text color="#933d18">{pending_care_count} tindakan perawat atau BHP tanpa tarif. Lengkapi di Tindakan tertunda.</Text>}
       {unbilled_count > 0 && <Text color="#933d18">{unbilled_count} biaya belum masuk invoice. Periksa Sumber & paket.</Text>}
     </Step>
     <Step title="Pembayaran" state={paymentIndicator(invoices)}>
@@ -182,6 +206,7 @@ export function PatientJourney({ visit, queue }: { visit: VisitOverview; queue?:
         {emr.updated_at && timeLabel(emr.updated_at)}
       </Step>}
       {journey?.orders?.map(row => <OrderStep key={row.kind} order={row} />)}
+      {journey?.care_items && <CareItemsStep items={journey.care_items} visitID={visit.id} nurse={!!care} />}
       {clinical && <Step title={isEpisode(visit.kind) ? "Hasil akhir klinis" : "Status klinis"} state={clinicalState(visit.kind, clinical.status)}
         action={<Open href={`/emr/encounters/${visit.id}`}>{isEpisode(visit.kind) ? "Buka RME" : "Tinjau kunjungan"}</Open>}>
         {clinical.updated_at && timeLabel(clinical.updated_at)}

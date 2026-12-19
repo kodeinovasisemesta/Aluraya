@@ -78,6 +78,10 @@ func TestEpisodeSummaryAndDoctorTasks(t *testing.T) {
 	dpjp, dpjpToken := user("emr.read", "emr.write")
 	otherDoctor, _ := user("emr.read", "emr.write")
 	_, unrelated := user("emr.read")
+	_, deskToken := user("frontdesk.read")
+	_, billingToken := user("frontdesk.read", "billing.read")
+	nurseUser, nurseToken := user("care.read")
+	_, offShiftToken := user("care.read")
 	exec(`INSERT INTO master.organization_nodes(id,facility_id,kind,code,name,created_by) VALUES(?,?,'facility','TEST','Synthetic hospital',?)`, fac, fac, actor)
 	exec(`INSERT INTO master.organization_nodes(id,facility_id,kind,parent_id,code,name,created_by) VALUES(?,?,'unit',?,'IGD','Synthetic IGD',?)`, unit, fac, fac, actor)
 	exec(`INSERT INTO master.organization_nodes(id,facility_id,kind,parent_id,code,name,created_by) VALUES(?,?,'unit',?,'WARD','Synthetic ward',?)`, ward, fac, fac, actor)
@@ -105,6 +109,23 @@ func TestEpisodeSummaryAndDoctorTasks(t *testing.T) {
 	inpatient := episode("inpatient", "active", ward, doctor, dpjp, patient2)
 	episode("emergency", "cancelled", unit, doctor, dpjp, patient)
 	episode("emergency", "active", unit, other, otherDoctor, patient2)
+
+	// Nurse-recorded rows on the IGD episode (G6c): one procedure and one
+	// consumable without a tariff, and one cancelled consumable.
+	nurse := id()
+	exec(`INSERT INTO care.nursing_procedures(id,facility_id,encounter_id,original_patient_id,code,name,quantity,occurred_at,staff_id,qualification,catalog_snapshot,coverage_snapshot,status,version,created_by,created_at)
+		VALUES(?,?,?,?,'SYN-INFUS','Synthetic infusion',1,now()-interval '30 minutes',?,'{}','{}','{}','recorded',1,?,now())`, id(), fac, igd, patient, nurse, actor)
+	consumable := func(status string) {
+		cancel := []any{"", "", nil, nil, nil}
+		if status == "cancelled" {
+			cancel = []any{"Synthetic wrong item", "SYN-EVIDENCE", actor, time.Now(), id()}
+		}
+		exec(`INSERT INTO care.consumable_uses(id,facility_id,encounter_id,original_patient_id,item_id,item_code,item_name,batch_id,location_id,quantity,base_unit,occurred_at,staff_id,qualification,stock_snapshot,coverage_snapshot,issue_movement_id,status,version,created_by,created_at,cancel_reason,cancel_evidence,cancelled_by,cancelled_at,return_movement_id)
+			VALUES(?,?,?,?,?,'SYN-KASA','Synthetic gauze',?,?,2,'lembar',now()-interval '20 minutes',?,'{}','{}','{}',?,?,1,?,now(),?,?,?,?,?)`,
+			append([]any{id(), fac, igd, patient, id(), id(), id(), nurse, id(), status, actor}, cancel...)...)
+	}
+	consumable("recorded")
+	consumable("cancelled")
 
 	authorize := func(_ context.Context, _ *gorm.DB, _, actorID, staff, _, _ string, _ time.Time) (json.RawMessage, error) {
 		if actorID == dpjp && staff == doctor {
@@ -144,7 +165,7 @@ func TestEpisodeSummaryAndDoctorTasks(t *testing.T) {
 		}})
 		billing := revenue.NewBilling(tx, revenue.New(tx, revenue.Ports{}), revenue.BillingPorts{})
 		clinicalRead := func(_ context.Context, _ *gorm.DB, p identity.Principal, _ string) (*frontdeskapi.VisitStatus, error) {
-			if p.ID != dpjp {
+			if p.ID != dpjp && p.ID != nurseUser {
 				return nil, nil
 			}
 			return &frontdeskapi.VisitStatus{Status: "final"}, nil
@@ -156,6 +177,7 @@ func TestEpisodeSummaryAndDoctorTasks(t *testing.T) {
 		desk.RegisterVisitSummary(router.Mux, auth, clinicalRead, clinicalRead, outpatientOnly, billing.LatestVisitInvoice,
 			func(string) frontdesk.VisitIntegrations { return frontdesk.VisitIntegrations{} }, visitJourney(records, billing, finance.New(tx)))
 		type summary struct {
+			Journey            *frontdeskapi.VisitJourney
 			Kind, Unit, Doctor string
 			Administrative     frontdeskapi.VisitStatus
 			Clinical           *frontdeskapi.VisitStatus
@@ -182,5 +204,32 @@ func TestEpisodeSummaryAndDoctorTasks(t *testing.T) {
 			t.Fatalf("doctor inpatient summary: %+v", v)
 		}
 		get(unrelated, igd, 404)
+
+		// Care items go to the nurse Care admitted (stubbed) and to billing
+		// readers. Front desk and an off-shift nurse see none of them.
+		if v := get(deskToken, igd, 200); v.Journey != nil && v.Journey.Care != nil {
+			t.Fatalf("front desk received nurse items: %+v", v.Journey.Care)
+		}
+		v := get(billingToken, igd, 200)
+		if v.Journey == nil || v.Journey.Care == nil || v.Journey.Billing == nil {
+			t.Fatalf("billing reader journey: %+v", v.Journey)
+		}
+		items := v.Journey.Care
+		if items.Procedures != 1 || items.Consumables != 1 || items.Cancelled != 1 || items.Unpriced != 2 || len(items.Items) != 2 {
+			t.Fatalf("care items %+v", items)
+		}
+		if items.Items[0].Kind != "consumable" || items.Items[0].Quantity != "2" || items.Items[0].Unit != "lembar" || items.Items[0].Priced {
+			t.Fatalf("newest item %+v", items.Items[0])
+		}
+		if v.Journey.Billing.PendingCareCount != 2 || v.Journey.Billing.ChargeCount != 0 {
+			t.Fatalf("billing counts %+v", v.Journey.Billing)
+		}
+		if v := get(nurseToken, igd, 200); v.Journey == nil || v.Journey.Care == nil || v.Journey.Care.Unpriced != 2 || v.Journey.Billing != nil {
+			t.Fatalf("care reader journey: %+v", v.Journey)
+		}
+		get(offShiftToken, igd, 404)
+		if v := get(billingToken, inpatient, 200); v.Journey == nil || v.Journey.Care != nil {
+			t.Fatalf("inpatient without nurse items: %+v", v.Journey)
+		}
 	})
 }

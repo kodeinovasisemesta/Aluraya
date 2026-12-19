@@ -65,6 +65,18 @@ Tindakan perawat atau BHP yang tercatat **tanpa biaya** muncul di **Billing → 
 
 Biaya hanya bisa dilengkapi satu kali. Setelah itu catatan klinisnya hanya bisa dibatalkan.
 
+## Tampil di perjalanan pasien
+
+Halaman episode IGD dan rawat inap punya langkah **Tindakan & BHP perawat** di panel Perjalanan pasien:
+
+- Jumlah tindakan, BHP/alkes dan catatan yang dibatalkan.
+- Daftar 50 catatan terbaru yang masih berlaku: jenis, nama, jumlah dan waktu. Catatan yang belum punya biaya ditandai **Tanpa tarif**.
+- Penanda kuning "N tanpa tarif" bila masih ada catatan tanpa biaya.
+
+Langkah ini hanya tampil untuk perawat/bidan yang sedang bertugas di unit pasien (tombol **Buka tindakan & BHP**) dan untuk pengguna dengan akses billing (tombol **Lengkapi biaya** bila boleh mencatat biaya). Nominal tidak ditampilkan di langkah ini; nominal tetap di billing.
+
+Di langkah **Billing**, biaya tindakan perawat dan BHP kini ikut dihitung dalam jumlah biaya layanan dan "belum masuk invoice". Catatan tanpa tarif muncul sebagai "N tindakan perawat atau BHP tanpa tarif", dan status billing menjadi **Tarif belum lengkap** sampai biayanya dilengkapi.
+
 ## Data demo lokal
 
 Untuk mencoba di komputer lokal (data sintetis):
@@ -80,4 +92,4 @@ Skrip pertama melengkapi akun COA DEMO yang dipakai pemetaan keuangan; tanpa aku
 ## Belum termasuk
 
 - Pemakaian BHP di unit rawat inap memerlukan gudang yang induknya unit rawat inap itu; belum ada data demonya.
-- Tampilan tindakan perawat pada panel perjalanan pasien dan ringkasan biaya episode (G6c).
+- Nominal per catatan di panel perjalanan pasien; pemeriksaan tagihan per kategori menunggu F5.

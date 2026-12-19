@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { canPrepareDemo, nextDemoStep } from "../src/features/frontdesk/daily-demo.ts";
-import { billingIndicator, ledgerIndicator, orderIndicator, paymentIndicator, sourceHref } from "../src/features/frontdesk/journey.ts";
+import { billingIndicator, careItemsIndicator, careItemsSummary, ledgerIndicator, orderIndicator, paymentIndicator, sourceHref } from "../src/features/frontdesk/journey.ts";
 import { permittedPath } from "../src/lib/api/proxy-policy.ts";
 
 const a = "11111111-1111-4111-8111-111111111111";
@@ -59,6 +59,8 @@ test("billing, receipts and posted journals advance independently", () => {
   const row = { invoices: [issued], pending_procedures_count: 1, unbilled_count: 0 };
   assert.equal(billingIndicator(row).tone, "attention");
   assert.equal(billingIndicator({ ...row, pending_procedures_count: 0, unbilled_count: 1 }).tone, "attention");
+  assert.deepEqual(billingIndicator({ ...row, pending_procedures_count: 0, pending_care_count: 2 }), { tone: "attention", label: "Tarif belum lengkap" });
+  assert.equal(billingIndicator({ ...row, pending_procedures_count: 0, pending_care_count: 0 }).tone, "done");
   assert.equal(paymentIndicator(row.invoices).tone, "done");
   assert.equal(paymentIndicator([issued, { ...issued, payment_status: "partial" }]).tone, "waiting");
   assert.equal(paymentIndicator([{ ...issued, payment_status: "refund_due" }]).tone, "attention");
@@ -84,4 +86,13 @@ test("journal links preserve the authorized source and active journal pair", () 
       assert.equal(sourceHref({ ...source, ...mismatch }, grants), null);
     }
   }
+});
+
+test("nurse procedures and consumables flag missing tariffs", () => {
+  const row = { procedures: 1, consumables: 2, cancelled: 0, unpriced: 0, items: [] };
+  assert.deepEqual(careItemsIndicator(row), { tone: "done", label: "3 tercatat" });
+  assert.deepEqual(careItemsIndicator({ ...row, unpriced: 1 }), { tone: "attention", label: "1 tanpa tarif" });
+  assert.deepEqual(careItemsIndicator({ ...row, procedures: 0, consumables: 0, cancelled: 2 }), { tone: "idle", label: "Dibatalkan" });
+  assert.equal(careItemsSummary(row), "1 tindakan · 2 BHP/alkes");
+  assert.equal(careItemsSummary({ ...row, cancelled: 1 }), "1 tindakan · 2 BHP/alkes · 1 dibatalkan");
 });

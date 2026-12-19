@@ -1,11 +1,33 @@
 package api
 
+import "time"
+
 // VisitJourney contains only permitted projections. Omitted sections or
 // modalities cannot be inferred to be empty, complete or paid.
 type VisitJourney struct {
 	Orders  []VisitOrderGroup `json:"orders,omitempty"`
 	Billing *VisitBilling     `json:"billing,omitempty"`
 	Finance *VisitFinance     `json:"finance,omitempty"`
+	Care    *VisitCareItems   `json:"care_items,omitempty"`
+}
+
+// VisitCareItems lists procedures and consumables recorded by nurses on an
+// IGD or inpatient episode. Cancelled rows are counted, not listed.
+type VisitCareItems struct {
+	Procedures  int             `json:"procedures"`
+	Consumables int             `json:"consumables"`
+	Cancelled   int             `json:"cancelled"`
+	Unpriced    int             `json:"unpriced"`
+	Items       []VisitCareItem `json:"items"`
+}
+
+type VisitCareItem struct {
+	Kind       string    `json:"kind"`
+	Name       string    `json:"name"`
+	Quantity   string    `json:"quantity"`
+	Unit       string    `json:"unit"`
+	OccurredAt time.Time `json:"occurred_at"`
+	Priced     bool      `json:"priced"`
 }
 
 type VisitOrderGroup struct {
@@ -18,6 +40,7 @@ type VisitOrderGroup struct {
 
 type VisitBilling struct {
 	PendingProceduresCount int            `json:"pending_procedures_count"`
+	PendingCareCount       int            `json:"pending_care_count"`
 	ChargeCount            int            `json:"charge_count"`
 	UnbilledCount          int            `json:"unbilled_count"`
 	Invoices               []VisitInvoice `json:"invoices"`

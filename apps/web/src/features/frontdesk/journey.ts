@@ -14,11 +14,16 @@ export type JournalSource = {
 };
 export type JourneyBilling = {
   charge_count: number; unbilled_count: number; pending_procedures_count: number;
-  invoices: JourneyInvoice[];
+  pending_care_count?: number; invoices: JourneyInvoice[];
 };
 export type JourneyFinance = { sources: JournalSource[]; cash_linked: number; cash_total: number };
+// Procedures and consumables recorded by nurses on an IGD or inpatient episode.
+// Cancelled rows are counted only; items are the newest 50 still recorded.
+export type JourneyCareItem = { kind: "procedure" | "consumable"; name: string; quantity: string; unit: string; occurred_at: string; priced: boolean };
+export type JourneyCareItems = { procedures: number; consumables: number; cancelled: number; unpriced: number; items: JourneyCareItem[] };
 export type Journey = {
   orders?: JourneyOrder[];
+  care_items?: JourneyCareItems;
   billing?: JourneyBilling;
   finance?: JourneyFinance;
 };
@@ -34,8 +39,21 @@ export function orderIndicator(row: JourneyOrder): Indicator {
   return { tone: "waiting", label: `${active - row.completed} belum selesai` };
 }
 
+export function careItemsIndicator(row: JourneyCareItems): Indicator {
+  const recorded = row.procedures + row.consumables;
+  if (!recorded) return { tone: "idle", label: row.cancelled ? "Dibatalkan" : "Belum ada" };
+  if (row.unpriced) return { tone: "attention", label: `${row.unpriced} tanpa tarif` };
+  return { tone: "done", label: `${recorded} tercatat` };
+}
+
+export function careItemsSummary(row: JourneyCareItems): string {
+  const parts = [`${row.procedures} tindakan`, `${row.consumables} BHP/alkes`];
+  if (row.cancelled) parts.push(`${row.cancelled} dibatalkan`);
+  return parts.join(" · ");
+}
+
 export function billingIndicator(row: JourneyBilling): Indicator {
-  if (row.pending_procedures_count) return { tone: "attention", label: "Tarif belum lengkap" };
+  if (row.pending_procedures_count || row.pending_care_count) return { tone: "attention", label: "Tarif belum lengkap" };
   if (row.unbilled_count) return { tone: "attention", label: "Belum masuk invoice" };
   if (row.invoices.some(i => i.status === "draft")) return { tone: "waiting", label: "Ada draf" };
   if (row.invoices.some(i => i.status === "issued")) return { tone: "done", label: "Terbit" };
