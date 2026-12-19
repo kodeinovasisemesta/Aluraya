@@ -6,3 +6,12 @@ a { text-underline-offset: 4px; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid #0077A8; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+
+/* Fondasi cetak (B1): hanya lembar .print-area yang tercetak. */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; left: 0; top: 0; width: 100%; max-width: none !important; border: none !important; padding: 0 !important; margin: 0 !important; }
+  .no-print { display: none !important; }
+}

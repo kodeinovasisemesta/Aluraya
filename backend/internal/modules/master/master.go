@@ -86,6 +86,14 @@ func nodeAttributesOK(kind string, v json.RawMessage) bool {
 	if json.Unmarshal(v, &attrs) != nil {
 		return false
 	}
+	for key, max := range letterheadFields {
+		if raw, ok := attrs[key]; ok {
+			var text string
+			if kind != "facility" || json.Unmarshal(raw, &text) != nil || utf8.RuneCountInString(text) > max {
+				return false
+			}
+		}
+	}
 	raw, ok := attrs["service_setting"]
 	if !ok {
 		return true
@@ -145,7 +153,36 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, auth identityapi.Access) {
 	mux.Handle("GET /api/v1/master/organization/{kind}", auth.Require("master.read")(http.HandlerFunc(s.listNodes)))
 	mux.Handle("POST /api/v1/master/organization/{kind}", auth.Require("master.write")(http.HandlerFunc(s.createNode)))
 	mux.Handle("PATCH /api/v1/master/organization/{kind}/{id}", auth.Require("master.write")(http.HandlerFunc(s.patchNode)))
+	mux.Handle("GET /api/v1/master/letterhead", auth.Require("")(http.HandlerFunc(s.letterhead)))
 	s.catalogRoutes(mux, auth)
+}
+
+// letterheadFields are the facility attributes printed in the letterhead (B1),
+// with their maximum length.
+var letterheadFields = map[string]int{"letterhead_address": 300, "letterhead_phone": 60, "letterhead_email": 120, "letterhead_website": 120, "letterhead_license": 120}
+
+// Letterhead is the hospital header on every printed document. It holds no
+// patient data, so any signed-in staff member may read it.
+type Letterhead struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	Phone   string `json:"phone"`
+	Email   string `json:"email"`
+	Website string `json:"website"`
+	License string `json:"license"`
+}
+
+func (s *Service) letterhead(w http.ResponseWriter, r *http.Request) {
+	p, _ := identityapi.PrincipalFromContext(r.Context())
+	var n Node
+	if err := s.db.WithContext(r.Context()).Where("facility_id=? AND kind='facility' AND active", p.FacilityID).Order("created_at").Take(&n).Error; err != nil {
+		fail(w, err)
+		return
+	}
+	var attrs map[string]any
+	_ = json.Unmarshal(n.Attributes, &attrs)
+	text := func(key string) string { v, _ := attrs[key].(string); return v }
+	respond(w, http.StatusOK, Letterhead{Name: n.Name, Address: text("letterhead_address"), Phone: text("letterhead_phone"), Email: text("letterhead_email"), Website: text("letterhead_website"), License: text("letterhead_license")})
 }
 func (s *Service) listNodes(w http.ResponseWriter, r *http.Request) {
 	p, _ := identityapi.PrincipalFromContext(r.Context())

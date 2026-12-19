@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { letterheadFields } from "@/components/print/print-rules";
 import Link from "next/link";
 import { Box, Button, HStack, Text } from "@chakra-ui/react";
 import { usePathname } from "next/navigation";
@@ -21,6 +22,7 @@ export function OrganizationPanel(){
   const refs=useReferences({facilities:"master/organization/facilities?limit=100",units:"master/organization/units?limit=100",rooms:"master/organization/rooms?limit=100"});
   const names:Record<string,string>={facilities:"Fasilitas",units:"Unit / poli",rooms:"Ruang",beds:"Bed",warehouses:"Lokasi gudang","service-classes":"Kelas layanan"};
   const fields:FormField[]=[{name:"code",label:"Kode",required:true,immutable:true},{name:"name",label:"Nama",required:true},{name:"attributes",label:"Atribut (JSON)",type:"json",defaultValue:"{}",hint:"Contoh konfigurasi lokasi atau zona waktu. Tidak menyimpan data pasien."}];
+  if(kind==="facilities")fields.splice(2,0,...letterheadFields.map(f=>({name:f.name,label:f.label,hint:`Tampil di kop setiap dokumen cetak. Maksimal ${f.max} karakter.`})));
   if(kind==="units")fields.splice(2,0,{name:"attributes.service_setting",label:"Jenis layanan",type:"select",options:Object.entries(serviceSettingLabels).map(([value,label])=>({value,label})),hint:"Menentukan pasien layanan apa yang ditangani di unit ini. ICU/HCU termasuk rawat inap."});
   if(kind==="units")fields.unshift({name:"id",label:"Adopsi ID unit akun (opsional)",immutable:true,hint:`Untuk unit awal, gunakan ${session.user.unit_id}. Kosongkan untuk membuat unit tambahan.`});
   if(["units","rooms","beds","warehouses","service-classes"].includes(kind)){

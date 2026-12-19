@@ -315,3 +315,8 @@ test("supplier documents allow only worklists, receipts, funds and scoped review
     assert.equal(permittedPath([...base, ...path]), false);
   }
 });
+
+test("fondasi cetak: kop RS dan catatan cetak bukti pendaftaran", () => {
+  for (const route of ["master/letterhead", "frontdesk/encounters/id/prints"]) assert.equal(permittedPath(route.split("/")), true, route);
+  for (const route of ["master/letterhead/x", "frontdesk/encounters/id/prints/1", "frontdesk/encounters/id/print"]) assert.equal(permittedPath(route.split("/")), false, route);
+});

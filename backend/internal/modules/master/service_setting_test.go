@@ -2,6 +2,7 @@ package master
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -25,6 +26,24 @@ func TestNodeAttributesServiceSetting(t *testing.T) {
 	} {
 		if got := nodeAttributesOK(c.kind, json.RawMessage(c.body)); got != c.ok {
 			t.Errorf("%s %s: got %v want %v", c.kind, c.body, got, c.ok)
+		}
+	}
+}
+
+func TestNodeAttributesLetterhead(t *testing.T) {
+	cases := []struct {
+		kind, attrs string
+		ok          bool
+	}{
+		{"facility", `{"letterhead_address":"Jl. Demo 1","letterhead_phone":"0431-000"}`, true},
+		{"facility", `{"letterhead_phone":123}`, false},
+		{"facility", `{"letterhead_phone":"` + strings.Repeat("9", 61) + `"}`, false},
+		{"unit", `{"letterhead_address":"Jl. Demo 1"}`, false},
+		{"facility", `{"timezone":"Asia/Makassar"}`, true},
+	}
+	for _, c := range cases {
+		if got := nodeAttributesOK(c.kind, json.RawMessage(c.attrs)); got != c.ok {
+			t.Errorf("%s %s: got %v", c.kind, c.attrs, got)
 		}
 	}
 }

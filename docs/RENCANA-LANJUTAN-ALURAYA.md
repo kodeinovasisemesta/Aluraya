@@ -17,7 +17,7 @@ Semua butir di sini bisa dikerjakan tanpa keputusan RS. Butir yang menunggu kepu
 
 | Kode | Fitur | Hasil |
 |---|---|---|
-| B1 | Fondasi cetak | Tata letak siap cetak, kop RS dari master, setiap cetak dan cetak ulang tercatat di audit |
+| B1 | Fondasi cetak | ✅ 20 Des: kop RS dari master fasilitas, lembar cetak A4, cetak/cetak ulang bernomor dan tercatat di audit; dokumen pertama bukti pendaftaran rawat jalan ([panduan](PANDUAN-CETAK.md)) |
 | B2 | Label pasien dan tiket antrean | Isi bawaan: nama, No. RM, tanggal lahir, barcode; bisa diubah nanti |
 | B3 | Kuitansi dan invoice | Cetak dari kasir dan cetak ulang |
 | B4 | Hasil laboratorium dan radiologi | Hanya hasil yang sudah dirilis |
@@ -105,3 +105,5 @@ Dicatat atas permintaan pemilik produk; akan ditanyakan bersama saat aplikasi su
 | 14 | BHP yang sudah termasuk dalam tarif tindakan | G6b | BHP hanya ditagih bila punya tarif aktif sendiri |
 | 15 | Pembatalan BHP membuat seluruh batch dikarantina (aturan retur Supply) | G6b | Mengikuti aturan Supply: batch dikarantina sampai petugas gudang lain melepasnya |
 | 16 | Siapa boleh mencatat BHP: semua perawat yang bertugas atau per kewenangan | G6b | Semua perawat/bidan yang sedang bertugas di unit pasien |
+| 17 | Logo RS di kop cetak (berkas, ukuran, posisi) | B1 | Kop hanya teks: nama, alamat, kontak, izin |
+| 18 | Cetak ulang perlu alasan atau persetujuan | B1, B3 | Cetak ulang bebas, selalu bernomor dan tercatat di audit |
