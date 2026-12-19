@@ -34,3 +34,26 @@ test("charge label tells nurse and billing what happened", () => {
   assert.equal(chargeLabel({ ...base, status: "recorded", tariff_id: "t", charge_id: "c" }), "Masuk biaya pasien");
   assert.equal(chargeLabel({ ...base, status: "cancelled", tariff_id: "t", charge_id: "c" }), "Biaya dibatalkan");
 });
+
+import { consumableNeedsTariff, consumablePriceHint, consumableQuantityValid, stockKey, stockLabel } from "../src/features/care/nursing-procedure-rules.ts";
+
+const stock = { item_id: "i", item_code: "SYN_KASA", item_name: "Kasa steril", batch_id: "b1", batch_code: "B-01", location_id: "l1", location_code: "IGD-RAK1", base_unit: "LEMBAR", available: "10.0000", expires_on: "2027-01-31", balance_version: 3, tariffs: [] };
+
+test("unit stock is labelled with batch, location, remaining and expiry", () => {
+  assert.equal(stockKey(stock), "b1|l1");
+  assert.equal(stockLabel(stock), "Kasa steril · batch B-01 · IGD-RAK1 · sisa 10 LEMBAR · ED 2027-01-31");
+});
+
+test("BHP quantity stays within 1000 and the remaining stock", () => {
+  assert.equal(consumableQuantityValid("2", stock.available), true);
+  assert.equal(consumableQuantityValid("10", stock.available), true);
+  assert.equal(consumableQuantityValid("10.5", stock.available), false);
+  assert.equal(consumableQuantityValid("0"), false);
+  assert.equal(consumableQuantityValid("1001"), false);
+});
+
+test("BHP price hint is per base unit", () => {
+  assert.match(consumablePriceHint({ ...stock, auto_tariff: { tariff_id: "t", unit_price: "5000.0000", net_amount: "5000", patient_amount: "5000", payer_amount: "0" } }), /Rp5\.000 per LEMBAR/);
+  assert.match(consumablePriceHint(stock), /tetap tercatat/);
+  assert.equal(consumableNeedsTariff({ ...stock, tariffs: [{ id: "a" }, { id: "b" }] }), true);
+});

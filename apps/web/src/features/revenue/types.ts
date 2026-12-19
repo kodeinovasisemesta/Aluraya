@@ -1,5 +1,5 @@
 export type MasterKind = "guarantors" | "contracts" | "tariffs" | "packages";
-export type ServiceKind = "procedure" | "examination" | "drug" | "room" | "support";
+export type ServiceKind = "procedure" | "examination" | "drug" | "room" | "support" | "consumable";
 export type ListResult<T> = { items: T[]; limit: number; offset: number };
 export type Reference = { id: string; code: string; name: string; kind?: string; active?: boolean; status?: string; version: number; effective_from?: string; effective_until?: string | null };
 export type PackageComponent = { service_kind: ServiceKind; service_code: string; quantity: string; included: boolean };

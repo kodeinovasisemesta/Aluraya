@@ -40,6 +40,7 @@ func readTasks(tx *gorm.DB, p identity.Principal, nursing *care.Service, records
 		func() error { return diagnostics.DiagnosticTasks(tx, p, &out.Items) },
 		func() error { return pharmacy.PrescriptionTasks(tx, p, &out.Items) },
 		func() error { return emr.PendingTariffTasks(tx, p, &out.Items) },
+		func() error { return care.CareTariffTasks(tx, p, &out.Items) },
 		func() error { return revenue.BillingTasks(tx, p, &out.Items) },
 		func() error { return supply.WarehouseTasks(tx, p, &out.Items) },
 		func() error { return supply.EquipmentTasks(tx, p, &out.Items) },

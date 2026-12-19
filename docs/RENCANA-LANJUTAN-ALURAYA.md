@@ -51,7 +51,7 @@ Disusun ulang dari hasil [uji G0](UJI-G0-PERJALANAN-IGD.md): sisi klinis IGD sud
 | G3 | Daftar tugas dokter IGD dan rawat inap | ✅ 19 Des: pasien tanpa hasil akhir dan hasil penunjang muncul di tugas dokter |
 | G4 | Akun demo kasir dan uji bayar IGD | ✅ 19 Des: akun kasir, invoice, pemeriksa shift |
 | G5 | Dokter jaga mengambil dan mendelegasikan pasien | Nama dokter penanggung jawab terlihat di papan IGD |
-| G6 | Perawat mencatat tindakan, BHP dan alkes | G6a ✅ 19 Des: tindakan perawat sesuai kewenangan per kode menjadi biaya dari master tarif, batal dengan alasan ([panduan](PANDUAN-TINDAKAN-PERAWAT.md)). Berikutnya G6b BHP/alkes dari stok unit, G6c tampil di perjalanan pasien dan ringkasan biaya |
+| G6 | Perawat mencatat tindakan, BHP dan alkes | G6a ✅ 19 Des: tindakan perawat sesuai kewenangan per kode menjadi biaya dari master tarif, batal dengan alasan ([panduan](PANDUAN-TINDAKAN-PERAWAT.md)). G6b ✅ 19 Des: BHP/alkes dari gudang unit pasien mengurangi stok Supply; ditagih bila ada tarif BHP, bila tidak masuk tugas billing "tanpa tarif" untuk dilengkapi. Berikutnya G6c tampil di perjalanan pasien dan ringkasan biaya |
 | G7 | Unggah dokumen pendukung ke episode | Memakai modul berkas yang ada, dengan pemindaian virus |
 | G8 | Kirim diagnosis IGD ke SATUSEHAT | ⏸ Menunggu dokumen resmi SATUSEHAT untuk kunjungan gawat darurat (Encounter kelas gawat darurat, triase, cara pulang). Kode saat ini hanya mengenal kunjungan rawat jalan (`platform/satusehat/encounter.go`, kelas `AMB`) |
 
@@ -103,3 +103,5 @@ Dicatat atas permintaan pemilik produk; akan ditanyakan bersama saat aplikasi su
 | 12 | Interval skrining ulang dari komite RS | 3d-2 | Belum dibuat |
 | 13 | Tindakan yang boleh dilakukan perawat tanpa order dokter | G6a | Hanya kode yang menjadi kewenangan (privilege) perawat di unit itu; tindakan yang perlu persetujuan khusus tetap lewat order dokter |
 | 14 | BHP yang sudah termasuk dalam tarif tindakan | G6b | BHP hanya ditagih bila punya tarif aktif sendiri |
+| 15 | Pembatalan BHP membuat seluruh batch dikarantina (aturan retur Supply) | G6b | Mengikuti aturan Supply: batch dikarantina sampai petugas gudang lain melepasnya |
+| 16 | Siapa boleh mencatat BHP: semua perawat yang bertugas atau per kewenangan | G6b | Semua perawat/bidan yang sedang bertugas di unit pasien |

@@ -75,7 +75,7 @@ func chargeConflict(msg string) error    { return &chargeProblem{409, msg} }
 
 var chargeUUID = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 var chargeCode = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,63}$`)
-var chargeKinds = map[string]string{"performed_procedure": "procedure", "performed_examination": "examination", "dispensed_drug": "drug", "occupied_room": "room", "completed_support": "support", "completed_package": "package"}
+var chargeKinds = map[string]string{"performed_procedure": "procedure", "performed_examination": "examination", "dispensed_drug": "drug", "occupied_room": "room", "completed_support": "support", "completed_package": "package", "used_consumable": "consumable"}
 
 func chargeHash(v any) (string, error) {
 	b, e := json.Marshal(v)

@@ -9,6 +9,7 @@ import { Deposits, Payments, Shifts } from "./cashier";
 import { Adjustments, Reconciliation, Refunds } from "./oversight";
 import { FinanceSettings } from "./finance";
 import { PendingProcedures } from "./pending-procedures";
+import { PendingCareItems } from "./pending-care-items";
 import { PharmacyReturns } from "./pharmacy-returns";
 import { InvoiceOfficerSources } from "./invoice-officer-sources";
 type BillingEntry = { initialTab: "sources" | "pending-procedures" | "invoices" };
@@ -29,7 +30,7 @@ function Workspace({ initialTab }: BillingEntry) {
       </Button>)}
     </HStack>
     {tab === "sources" && (invoiceOfficer ? <InvoiceOfficerSources /> : <Sources />)}
-    {tab === "pending-procedures" && <PendingProcedures />}
+    {tab === "pending-procedures" && <><PendingProcedures /><PendingCareItems /></>}
     {tab === "invoices" && <InvoiceList cashier={cashierLookup} />}
     {tab === "packages" && <PackageGroups />}
     {tab === "shifts" && <Shifts />}

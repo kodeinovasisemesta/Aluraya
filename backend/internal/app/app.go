@@ -133,7 +133,17 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	financeService := finance.New(gdb)
 	financeService.RegisterRoutes(router.Mux, access)
 	financeService.RegisterSettlementRoutes(router.Mux, access)
-	revenueService := revenue.New(gdb, revenue.Ports{ResolveService: resolveRevenueService, ResolveClass: resolveRevenueClass, Finance: financeService, MPIResolver: mpiService, MPIReferences: mpiService, MPIIdentitySnapshots: mpiService, Environment: cfg.Environment})
+	revenueService := revenue.New(gdb, revenue.Ports{ResolveService: func(ctx context.Context, tx *gorm.DB, facilityID, kind, code, asOf string) (revenueapi.ResourceRef, error) {
+		if kind == "consumable" {
+			item, err := supplyService.LookupPricingConsumable(ctx, tx, facilityID, code)
+			if err != nil {
+				return revenueapi.ResourceRef{}, err
+			}
+			snapshot, err := json.Marshal(map[string]any{"id": item.ID, "kind": "consumable", "code": item.Code, "name": item.Name, "base_unit": item.BaseUnit, "version": item.Version})
+			return revenueapi.ResourceRef{ID: item.ID, Kind: kind, Code: item.Code, Name: item.Name, Version: item.Version, Snapshot: snapshot}, err
+		}
+		return resolveRevenueService(ctx, tx, facilityID, kind, code, asOf)
+	}, ResolveClass: resolveRevenueClass, Finance: financeService, MPIResolver: mpiService, MPIReferences: mpiService, MPIIdentitySnapshots: mpiService, Environment: cfg.Environment})
 	revenueService.RegisterRoutes(router.Mux, access)
 	frontdeskService := frontdesk.New(gdb, frontdesk.Ports{ResolveUnit: resolveFrontdeskUnit, ResolveDoctor: resolveFrontdeskDoctor, ResolveDoctorIdentity: resolveFrontdeskDoctorIdentity, ResolveCoverage: revenueService.ResolveCoverageReference, MPIResolver: mpiService, MPIReferences: mpiService, MPIIdentitySnapshots: mpiService, MPIReferenceGroups: mpiService})
 	frontdeskService.RegisterRoutes(router.Mux, access)
@@ -362,6 +372,8 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 				return emrService.LookupProcedureBillingSource(ctx, tx, facility, key)
 			case "care.nursing_procedure":
 				return careService.LookupNursingProcedureBillingSource(ctx, tx, facility, key)
+			case "care.consumable_use":
+				return careService.LookupConsumableBillingSource(ctx, tx, facility, key)
 			case "diagnostics.lab":
 				return diagnosticsService.LookupBillingSource(ctx, tx, facility, key, "lab")
 			case "diagnostics.radiology":

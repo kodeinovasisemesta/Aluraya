@@ -85,6 +85,8 @@ func registerCare(db *gorm.DB, mux *http.ServeMux, access identityapi.Access, fr
 		},
 		Coverage: frontdeskService.LookupProcedureCoverage, Tariffs: revenueService.ListProcedureTariffs,
 		Preview: revenueService.PreviewProcedureTariff, Capture: revenueService.CaptureProcedure, Reverse: revenueService.ReverseSourceCharge,
+		UnitStock: supplyService.ListUnitConsumableStock, LookupStock: supplyService.LookupConsumableStock, Inventory: supplyService,
+		ConsumableTariffs: revenueService.ListConsumableTariffs,
 	})
 	marService := mar.New(db, mar.Ports{ValidateRoutineEncounter: validateRoutine, ResolveContext: careService.ResolveContext, LookupPrescription: emrService.LookupPrescriptionOrder, ListPrescriptions: emrService.ListCarePrescriptions, ResolveTemplate: governanceapi.LookupClinicalTemplate, ListTemplates: governanceapi.ListClinicalTemplates, ResolveDrug: pharmacyapi.LookupPrescribingFormulary, AuthorizePharmacist: peopleapi.ValidateDispensingPharmacist, LookupStock: supplyService.LookupCareStock, Inventory: supplyService, MPIReferences: mpiService,
 		LookupDispense: func(ctx context.Context, tx *gorm.DB, facility, id string) (mar.DispenseSource, error) {

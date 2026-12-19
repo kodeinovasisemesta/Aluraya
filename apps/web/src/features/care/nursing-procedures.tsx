@@ -21,7 +21,7 @@ export function NursingProcedureWorkspace({ context, revision, changed }: { cont
     ...(needsTariffChoice(option) ? [{ name: "tariff_id", label: "Tarif yang berlaku", type: "select" as const, options: option!.tariffs.map(row => ({ value: row.id, label: `${row.name} · ${rupiah(row.price)}` })) }] : []),
     { name: "quantity", label: "Jumlah", initial: "1", maxLength: 8, hint: "Angka lebih dari 0 sampai 100, misalnya 1 atau 2." },
     { name: "occurred_at", label: "Waktu tindakan (WIB)", type: "datetime-local" },
-    { name: "late_reason", label: "Alasan pencatatan terlambat", required: false, maxLength: 1000, hint: "Diisi bila tindakan dicatat lebih dari 15 menit setelah dilakukan." },
+    { name: "late_reason", label: "Alasan pencatatan terlambat", required: false, maxLength: 1000, hint: "Wajib bila dicatat lebih dari 1 jam setelah dilakukan." },
     { name: "note", label: "Catatan tambahan", type: "narrative", required: false, maxLength: 1000 },
   ];
   async function record(values: Record<string, string>) {

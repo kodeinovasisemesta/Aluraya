@@ -16,7 +16,9 @@ type ProcedureCharge struct {
 	ServiceClassID  *string
 	OccurredAt      time.Time
 	// Empty for doctor procedures (care.procedure); care.nursing_procedure
-	// for procedures recorded by a nurse on an IGD or inpatient episode.
+	// for procedures recorded by a nurse on an IGD or inpatient episode;
+	// care.consumable_use for BHP/alkes a nurse used from unit stock, priced
+	// with tariffs of kind "consumable" on the Supply item code.
 	SourceDomain string
 }
 

@@ -7,7 +7,7 @@ export function revenueReferenceAccess(permissions: readonly string[]) {
   return {
     revenue: permissions.includes("revenue.read"),
     catalog, formulary, organization,
-    service: (kind: ServiceKind) => kind === "drug" ? formulary : kind === "room" ? organization : catalog,
+    service: (kind: ServiceKind) => kind === "consumable" ? false : kind === "drug" ? formulary : kind === "room" ? organization : catalog,
   };
 }
 

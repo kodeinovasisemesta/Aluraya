@@ -38,3 +38,31 @@ export function chargeLabel(item: NursingProcedure) {
   if (item.status === "cancelled") return item.charge_id ? "Biaya dibatalkan" : "Dibatalkan";
   return item.charge_id ? "Masuk biaya pasien" : "Tanpa biaya (menunggu tarif/penjamin)";
 }
+
+// BHP/alkes from the unit's stock. Quantities are in the item's base unit.
+export type ConsumableOption = {
+  item_id: string; item_code: string; item_name?: string; batch_id: string; batch_code: string; location_id: string; location_code: string;
+  base_unit: string; available: string; expires_on?: string | null; balance_version: number;
+  tariffs: NursingTariff[]; auto_tariff?: NursingAutoTariff | null;
+};
+export type ConsumableUse = {
+  id: string; item_code: string; item_name: string; quantity: string; base_unit: string; occurred_at: string; note?: string; late_reason?: string;
+  tariff_id: string | null; charge_id: string | null; status: "recorded" | "cancelled"; cancel_reason?: string; version: number; created_at: string;
+};
+export type ConsumableUses = { items: ConsumableUse[]; options: ConsumableOption[]; can_record: boolean };
+
+export const stockKey = (row: Pick<ConsumableOption, "batch_id" | "location_id">) => `${row.batch_id}|${row.location_id}`;
+
+export function stockLabel(row: ConsumableOption) {
+  const expiry = row.expires_on ? ` · ED ${row.expires_on}` : "";
+  return `${row.item_name || row.item_code} · batch ${row.batch_code} · ${row.location_code} · sisa ${Number(row.available)} ${row.base_unit}${expiry}`;
+}
+
+export function consumableQuantityValid(value: string, available?: string) {
+  if (!/^\d{1,4}(\.\d{1,4})?$/.test(value)) return false;
+  const amount = Number(value);
+  return amount > 0 && amount <= 1000 && (available === undefined || amount <= Number(available));
+}
+
+export const consumablePriceHint = (option?: ConsumableOption) => option ? priceHint({ code: option.item_code, name: option.item_name ?? option.item_code, tariffs: option.tariffs, auto_tariff: option.auto_tariff }).replace("per tindakan", `per ${option.base_unit}`) : "";
+export const consumableNeedsTariff = (option?: ConsumableOption) => !!option && !option.auto_tariff && option.tariffs.length > 1;

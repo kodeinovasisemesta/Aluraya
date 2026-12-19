@@ -7,7 +7,7 @@ import { Field, Grid, Input, NativeSelect } from "@chakra-ui/react";
 import { serviceOptions } from "./references";
 import type { Reference, ServiceKind } from "./types";
 
-export const serviceLabels: Record<ServiceKind, string> = { procedure: "Tindakan", examination: "Pemeriksaan", drug: "Obat", room: "Kamar", support: "Layanan pendukung" };
+export const serviceLabels: Record<ServiceKind, string> = { procedure: "Tindakan", examination: "Pemeriksaan", drug: "Obat", room: "Kamar", support: "Layanan pendukung", consumable: "BHP / alkes (kode barang Supply)" };
 
 export function ServiceFields({ services, initialKind = "procedure", initialCode = "", prefix = "", locked = false }: { services: Reference[]; initialKind?: ServiceKind; initialCode?: string; prefix?: string; locked?: boolean }) {
   const [kind, setKind] = useState<ServiceKind>(initialKind), [code, setCode] = useState(initialCode);

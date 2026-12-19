@@ -7,6 +7,7 @@ import (
 	identityapi "aluraya/backend/internal/modules/identity/api"
 	"aluraya/backend/internal/modules/mpi"
 	revenueapi "aluraya/backend/internal/modules/revenue/api"
+	supplyapi "aluraya/backend/internal/modules/supply/api"
 	"aluraya/backend/internal/platform/worklist"
 	"context"
 	"encoding/json"
@@ -521,6 +522,115 @@ func TestCarePostgresIntegration(t *testing.T) {
 			t.Fatal("cancelled procedure still proves a charge")
 		}
 	})
+	t.Run("consumable_use_issues_unit_stock_charges_or_waits_for_billing_and_returns_on_cancel", func(t *testing.T) {
+		batch, location, tariffID := newID(), newID(), newID()
+		stock := fakeInventory{}
+		var captured []revenueapi.ProcedureCharge
+		var reversed []string
+		tariffs := []json.RawMessage{}
+		ports := svc.procedures
+		snapshot := func(parent string) json.RawMessage {
+			return raw(map[string]any{"warehouse": map[string]any{"id": newID(), "parent_id": parent}})
+		}
+		unitStock := supplyapi.DispensingStock{ItemID: newID(), BatchID: batch, LocationID: location, ItemCode: "SYN_KASA", ItemName: "Kasa steril sintetis", BaseUnit: "LEMBAR", Status: "released", BalanceVersion: 3, SourceSnapshot: snapshot(unit)}
+		ports.UnitStock = func(context.Context, *gorm.DB, string, string) ([]supplyapi.DispensingStock, error) {
+			return []supplyapi.DispensingStock{unitStock}, nil
+		}
+		ports.LookupStock = func(_ context.Context, _ *gorm.DB, _, b, l string) (supplyapi.DispensingStock, error) {
+			if b == batch && l == location {
+				return unitStock, nil
+			}
+			other := unitStock
+			other.BatchID, other.LocationID, other.SourceSnapshot = b, l, snapshot(newID())
+			return other, nil
+		}
+		ports.Inventory = &stock
+		ports.ConsumableTariffs = func(context.Context, *gorm.DB, string, string, time.Time, *string, *string) ([]json.RawMessage, error) {
+			return tariffs, nil
+		}
+		ports.Capture = func(_ context.Context, _ *gorm.DB, _ string, in revenueapi.ProcedureCharge, _, _ string) (revenueapi.ChargeResult, error) {
+			captured = append(captured, in)
+			return revenueapi.ChargeResult{ChargeID: newID()}, nil
+		}
+		ports.Reverse = func(_ context.Context, _ *gorm.DB, _, id, _, _, _, _ string) error {
+			reversed = append(reversed, id)
+			return nil
+		}
+		svc.procedures = ports
+		in := ConsumableInput{Action: action(0), BatchID: batch, LocationID: location, BalanceVersion: 3, Quantity: "2", OccurredAt: now.Add(-time.Minute)}
+		if _, _, e := svc.RecordConsumable(ctx, doctor, enc, in); e == nil {
+			t.Fatal("doctor recorded BHP use")
+		}
+		other := in
+		other.Action, other.BatchID = action(0), newID()
+		if _, _, e := svc.RecordConsumable(ctx, nurse, enc, other); e == nil {
+			t.Fatal("stock outside the patient's unit accepted")
+		}
+		stale := in
+		stale.Action, stale.BalanceVersion = action(0), 2
+		if _, _, e := svc.RecordConsumable(ctx, nurse, enc, stale); e == nil {
+			t.Fatal("stale stock balance accepted")
+		}
+		data, _, e := svc.RecordConsumable(ctx, nurse, enc, in)
+		must(e)
+		var free struct{ Item ConsumableUse }
+		must(json.Unmarshal(data, &free))
+		if free.Item.ChargeID != nil || len(captured) != 0 || len(stock.issued) != 1 || stock.issued[0].SourceDomain != "care.consumption" || stock.issued[0].BaseQuantity != "2.0000" {
+			t.Fatalf("BHP without tariff must issue stock once and create no charge: %+v", stock.issued)
+		}
+		var pending worklist.List
+		must(db.Transaction(func(tx *gorm.DB) error {
+			return CareTariffTasks(tx, identityapi.Principal{ID: adminID, FacilityID: fac, Permissions: []string{"billing.read", "billing.procedure.charge"}}, &pending)
+		}))
+		if len(pending) != 1 || pending[0].Key != "care_missing_tariff" || pending[0].Count < 1 {
+			t.Fatalf("billing task missing: %+v", pending)
+		}
+		tariffs = []json.RawMessage{raw(map[string]any{"id": tariffID, "code": "SYN_KASA", "name": "Kasa sintetis", "price": "5000"})}
+		billing := identityapi.Principal{ID: adminID, FacilityID: fac, UnitID: unit, Role: "admin"}
+		charge := careChargeInput{PatientID: patient, PatientVersion: 1, IdentityConfirmed: true, TariffID: tariffID}
+		if _, e = svc.ChargeCareItem(ctx, billing, "consumable", free.Item.ID, careChargeInput{PatientID: patient, PatientVersion: 2, IdentityConfirmed: true, TariffID: tariffID}); e == nil {
+			t.Fatal("stale patient identity accepted for late charge")
+		}
+		_, e = svc.ChargeCareItem(ctx, billing, "consumable", free.Item.ID, charge)
+		must(e)
+		if len(captured) != 1 || captured[0].SourceDomain != consumableDomain || captured[0].SourceID != free.Item.ID || captured[0].Quantity != "2.0000" {
+			t.Fatalf("late charge not captured from the use: %+v", captured)
+		}
+		if _, e = svc.ChargeCareItem(ctx, billing, "consumable", free.Item.ID, charge); e != nil {
+			t.Fatal("same officer replay refused", e)
+		}
+		if len(captured) != 1 {
+			t.Fatal("replay charged twice")
+		}
+		if e = db.Exec("UPDATE care.consumable_uses SET charge_id=?,version=version+1 WHERE id=?", newID(), free.Item.ID).Error; e == nil {
+			t.Fatal("SQL replaced an attached charge")
+		}
+		var row ConsumableUse
+		must(db.Where("id=?", free.Item.ID).Take(&row).Error)
+		data, _, e = svc.CancelConsumable(ctx, nurse, row.ID, action(row.Version))
+		must(e)
+		var cancelled struct{ Item ConsumableUse }
+		must(json.Unmarshal(data, &cancelled))
+		if cancelled.Item.Status != "cancelled" || cancelled.Item.ReturnMovementID == nil || len(stock.returned) != 1 || stock.returned[0].IssueMovementID != row.IssueMovementID || stock.returned[0].SourceKey == stock.issued[0].SourceKey || len(reversed) != 1 {
+			t.Fatal("cancel must return stock to the unit and withdraw the charge")
+		}
+		source, e := svc.LookupConsumableBillingSource(ctx, db, fac, row.ID)
+		must(e)
+		if !strings.Contains(string(source), `"status":"cancelled"`) {
+			t.Fatal("cancelled BHP still proves a charge")
+		}
+		var nurseFree NursingProcedure
+		must(db.Where("facility_id=? AND status='recorded' AND charge_id IS NULL", fac).Take(&nurseFree).Error)
+		ports.Tariffs = func(context.Context, *gorm.DB, string, string, time.Time, *string, *string) ([]json.RawMessage, error) {
+			return []json.RawMessage{raw(map[string]any{"id": tariffID, "code": "SYN_CARE"})}, nil
+		}
+		svc.procedures = ports
+		_, e = svc.ChargeCareItem(ctx, billing, "nursing_procedure", nurseFree.ID, charge)
+		must(e)
+		if len(captured) != 2 || captured[1].SourceDomain != nursingProcedureDomain {
+			t.Fatal("late charge for nurse procedure not captured")
+		}
+	})
 }
 func TestPathwaySourceContract(t *testing.T) {
 	id := newID()
@@ -536,4 +646,21 @@ func TestPathwaySourceContract(t *testing.T) {
 			t.Fatal("invalid pathway accepted")
 		}
 	}
+}
+
+type fakeInventory struct{ issued, returned []supplyapi.Command }
+
+func (f *fakeInventory) Reserve(_ context.Context, _ *gorm.DB, _, _ string, in supplyapi.Command, _ string) (supplyapi.Result, error) {
+	return supplyapi.Result{ReservationID: newID(), Version: in.ExpectedVersion + 1}, nil
+}
+func (f *fakeInventory) Release(context.Context, *gorm.DB, string, string, supplyapi.Command, string) (supplyapi.Result, error) {
+	return supplyapi.Result{}, errors.New("release not expected")
+}
+func (f *fakeInventory) Issue(_ context.Context, _ *gorm.DB, _, _ string, in supplyapi.Command, _ string) (supplyapi.Result, error) {
+	f.issued = append(f.issued, in)
+	return supplyapi.Result{MovementID: newID()}, nil
+}
+func (f *fakeInventory) Return(_ context.Context, _ *gorm.DB, _, _ string, in supplyapi.Command, _ string) (supplyapi.Result, error) {
+	f.returned = append(f.returned, in)
+	return supplyapi.Result{MovementID: newID()}, nil
 }

@@ -10,6 +10,7 @@ type DispensingStock struct {
 	BatchID          string          `json:"batch_id"`
 	LocationID       string          `json:"location_id"`
 	ItemCode         string          `json:"item_code"`
+	ItemName         string          `json:"item_name,omitempty"`
 	BatchCode        string          `json:"batch_code"`
 	LocationCode     string          `json:"location_code"`
 	BaseUnit         string          `json:"base_unit"`

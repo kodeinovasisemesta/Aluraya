@@ -35,6 +35,7 @@ const tasks: Record<string, Definition> = {
   prescription: { team: "pharmacy", title: "Resep menunggu penerimaan", route: "/dispensing" },
   dispensing_case: { team: "pharmacy", title: "Pelayanan resep dalam proses", route: "/dispensing?tab=cases", detail: "/dispensing/cases/:id" },
   missing_tariff: { team: "billing", title: "Tindakan tanpa tarif", route: "/billing?tab=pending-procedures" },
+  care_missing_tariff: { team: "billing", title: "Tindakan perawat atau BHP tanpa tarif", route: "/billing?tab=pending-procedures" },
   unbilled: { team: "billing", title: "Biaya belum masuk invoice", route: "/billing?tab=sources" },
   invoice_draft: { team: "billing", title: "Draf invoice belum terbit", route: "/billing", detail: "/billing/invoices/:id" },
   payment_due: { team: "cashier", title: "Tagihan pasien belum lunas", route: "/billing", detail: "/billing/invoices/:id" },

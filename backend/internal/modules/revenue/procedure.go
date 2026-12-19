@@ -21,7 +21,7 @@ func (s *Service) CaptureProcedure(ctx context.Context, tx *gorm.DB, facility st
 	if !chargeUUID.MatchString(in.SourceID) || !chargeUUID.MatchString(in.PatientID) || !chargeUUID.MatchString(in.TariffID) {
 		return empty, chargeInvalid("Sumber, pasien dan tarif tindakan wajib sah.")
 	}
-	if in.SourceDomain != "" && in.SourceDomain != "care.nursing_procedure" {
+	if _, _, _, ok := procedureSource(in.SourceDomain); !ok {
 		return empty, chargeInvalid("Sumber tindakan tidak terdaftar.")
 	}
 	price, err := s.procedurePrice(ctx, tx, facility, in)
@@ -31,7 +31,8 @@ func (s *Service) CaptureProcedure(ctx context.Context, tx *gorm.DB, facility st
 	if in.AutoTariffToken != nil {
 		// Repeat the uniqueness check on save. An additional matching tariff
 		// must never cause a silent switch to the first or cheapest match.
-		items, err := s.ListProcedureTariffs(ctx, tx, facility, in.ServiceCode, in.OccurredAt, in.ContractID, in.ServiceClassID)
+		kind, _, _, _ := procedureSource(in.SourceDomain)
+		items, err := s.listTariffs(ctx, tx, facility, kind, in.ServiceCode, in.OccurredAt, in.ContractID, in.ServiceClassID)
 		if err != nil {
 			return empty, err
 		}
@@ -60,14 +61,38 @@ func (s *Service) CaptureProcedure(ctx context.Context, tx *gorm.DB, facility st
 	if err = chargeAudit(ctx, tx, actor, facility, "revenue.performed_procedure.quoted", quoteID, request); err != nil {
 		return empty, err
 	}
-	domain, component := "care.procedure", "outpatient-procedure"
-	if in.SourceDomain == "care.nursing_procedure" {
-		domain, component = in.SourceDomain, "nursing-procedure"
+	_, event, component, _ := procedureSource(in.SourceDomain)
+	domain := in.SourceDomain
+	if domain == "" {
+		domain = "care.procedure"
 	}
-	return s.Capture(ctx, tx, facility, revenueapi.CaptureInput{QuoteID: quoteID, PatientID: in.PatientID, SourceDomain: domain, SourceKey: in.SourceID, SourceRevision: 1, ComponentKey: component, EventKind: "performed_procedure"}, actor, request)
+	return s.Capture(ctx, tx, facility, revenueapi.CaptureInput{QuoteID: quoteID, PatientID: in.PatientID, SourceDomain: domain, SourceKey: in.SourceID, SourceRevision: 1, ComponentKey: component, EventKind: event}, actor, request)
+}
+
+// procedureSource maps the clinical owner of a performed item to its tariff
+// kind, charge event and component. Empty means a doctor procedure in EMR.
+func procedureSource(domain string) (kind, event, component string, ok bool) {
+	switch domain {
+	case "", "care.procedure":
+		return "procedure", "performed_procedure", "outpatient-procedure", true
+	case "care.nursing_procedure":
+		return "procedure", "performed_procedure", "nursing-procedure", true
+	case "care.consumable_use":
+		return "consumable", "used_consumable", "nursing-consumable", true
+	}
+	return "", "", "", false
 }
 
 func (s *Service) ListProcedureTariffs(ctx context.Context, tx *gorm.DB, facility, code string, at time.Time, contractID, classID *string) ([]json.RawMessage, error) {
+	return s.listTariffs(ctx, tx, facility, "procedure", code, at, contractID, classID)
+}
+
+// ListConsumableTariffs lists tariffs for a Supply consumable item code (BHP/alkes).
+func (s *Service) ListConsumableTariffs(ctx context.Context, tx *gorm.DB, facility, code string, at time.Time, contractID, classID *string) ([]json.RawMessage, error) {
+	return s.listTariffs(ctx, tx, facility, "consumable", code, at, contractID, classID)
+}
+
+func (s *Service) listTariffs(ctx context.Context, tx *gorm.DB, facility, kind, code string, at time.Time, contractID, classID *string) ([]json.RawMessage, error) {
 	if err := requireChargeTx(tx); err != nil {
 		return nil, err
 	}
@@ -75,7 +100,7 @@ func (s *Service) ListProcedureTariffs(ctx context.Context, tx *gorm.DB, facilit
 		return nil, revInvalid("Referensi tarif tindakan tidak sah.")
 	}
 	var rows []struct{ Snapshot json.RawMessage }
-	err := applicable(tx.WithContext(ctx).Table("revenue.tariffs"), today(at)).Where("facility_id=? AND service_kind='procedure' AND lower(service_code)=lower(?)", facility, code).Where("(contract_id IS NULL OR contract_id=?) AND (service_class_id IS NULL OR service_class_id=?)", contractID, classID).Select("jsonb_build_object('id',id,'code',code,'name',name,'price',price::text,'effective_from',effective_from,'effective_until',effective_until,'service_code',service_code,'contract_id',contract_id,'service_class_id',service_class_id) AS snapshot").Order("code,id").Limit(101).Find(&rows).Error
+	err := applicable(tx.WithContext(ctx).Table("revenue.tariffs"), today(at)).Where("facility_id=? AND service_kind=? AND lower(service_code)=lower(?)", facility, kind, code).Where("(contract_id IS NULL OR contract_id=?) AND (service_class_id IS NULL OR service_class_id=?)", contractID, classID).Select("jsonb_build_object('id',id,'code',code,'name',name,'price',price::text,'effective_from',effective_from,'effective_until',effective_until,'service_code',service_code,'contract_id',contract_id,'service_class_id',service_class_id) AS snapshot").Order("code,id").Limit(101).Find(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -90,8 +115,12 @@ func (s *Service) ListProcedureTariffs(ctx context.Context, tx *gorm.DB, facilit
 }
 
 func (s *Service) procedurePrice(ctx context.Context, tx *gorm.DB, facility string, in revenueapi.ProcedureCharge) (revenueapi.PriceSnapshot, error) {
+	kind, _, _, ok := procedureSource(in.SourceDomain)
+	if !ok {
+		return revenueapi.PriceSnapshot{}, chargeInvalid("Sumber tindakan tidak terdaftar.")
+	}
 	return s.Price(ctx, tx, facility, revenueapi.PriceInput{
-		TariffID: &in.TariffID, ServiceKind: "procedure", ServiceCode: in.ServiceCode,
+		TariffID: &in.TariffID, ServiceKind: kind, ServiceCode: in.ServiceCode,
 		Quantity: in.Quantity, OccurredAt: in.OccurredAt, ContractID: in.ContractID,
 		GuarantorID: in.GuarantorID, ServiceClassID: in.ServiceClassID,
 	})

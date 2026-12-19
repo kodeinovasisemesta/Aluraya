@@ -40,9 +40,14 @@ type problem struct {
 }
 
 func (p *problem) Error() string { return p.Code }
-func invalid(m string) error     { return &problem{422, "INVALID_SUPPLY_DATA", m} }
-func conflict(m string) error    { return &problem{409, "SUPPLY_CONFLICT", m} }
-func forbidden(m string) error   { return &problem{403, "SUPPLY_FORBIDDEN", m} }
+
+// HTTPStatus and PublicMessage let owner modules that call Supply in-process
+// (Care BHP use) explain a refused stock movement instead of failing with 500.
+func (p *problem) HTTPStatus() int       { return p.Status }
+func (p *problem) PublicMessage() string { return p.Message }
+func invalid(m string) error             { return &problem{422, "INVALID_SUPPLY_DATA", m} }
+func conflict(m string) error            { return &problem{409, "SUPPLY_CONFLICT", m} }
+func forbidden(m string) error           { return &problem{403, "SUPPLY_FORBIDDEN", m} }
 
 var uuidRE = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 var codeRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$`)

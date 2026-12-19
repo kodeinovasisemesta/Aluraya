@@ -14,6 +14,7 @@ import (
 	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
 	identityapi "aluraya/backend/internal/modules/identity/api"
 	revenueapi "aluraya/backend/internal/modules/revenue/api"
+	supplyapi "aluraya/backend/internal/modules/supply/api"
 	"aluraya/backend/internal/platform/httpserver"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -34,6 +35,11 @@ type NursingProcedurePorts struct {
 	Preview     func(context.Context, *gorm.DB, string, revenueapi.ProcedureCharge) (*revenueapi.ProcedureTariffPreview, error)
 	Capture     func(context.Context, *gorm.DB, string, revenueapi.ProcedureCharge, string, string) (revenueapi.ChargeResult, error)
 	Reverse     func(ctx context.Context, tx *gorm.DB, facility, chargeID, key, reason, actor, request string) error
+	// BHP/alkes from the unit's own stock (G6b). Supply keeps the stock ledger.
+	UnitStock         func(ctx context.Context, tx *gorm.DB, facility, unitID string) ([]supplyapi.DispensingStock, error)
+	LookupStock       func(ctx context.Context, tx *gorm.DB, facility, batchID, locationID string) (supplyapi.DispensingStock, error)
+	Inventory         supplyapi.Recorder
+	ConsumableTariffs func(context.Context, *gorm.DB, string, string, time.Time, *string, *string) ([]json.RawMessage, error)
 }
 
 type NursingProcedure struct {
@@ -174,6 +180,10 @@ func (s *Service) RegisterNursingProcedures(mux *http.ServeMux, auth identityapi
 	mux.Handle("GET /api/v1/care/encounters/{id}/nursing-procedures", auth.Require("care.read")(http.HandlerFunc(s.nursingProceduresHTTP)))
 	mux.Handle("POST /api/v1/care/encounters/{id}/nursing-procedures", auth.Require("care.write")(mutation(s, s.RecordNursingProcedure)))
 	mux.Handle("POST /api/v1/care/nursing-procedures/{id}/cancel", auth.Require("care.write")(mutation(s, s.CancelNursingProcedure)))
+	mux.Handle("GET /api/v1/care/encounters/{id}/consumables", auth.Require("care.read")(http.HandlerFunc(s.consumablesHTTP)))
+	mux.Handle("POST /api/v1/care/encounters/{id}/consumables", auth.Require("care.write")(mutation(s, s.RecordConsumable)))
+	mux.Handle("POST /api/v1/care/consumables/{id}/cancel", auth.Require("care.write")(mutation(s, s.CancelConsumable)))
+	s.registerCareBilling(mux, auth)
 }
 
 func (s *Service) nursingProceduresHTTP(w http.ResponseWriter, r *http.Request) {
@@ -309,13 +319,19 @@ func (s *Service) RecordNursingProcedure(ctx context.Context, p identityapi.Prin
 // procedure without a charge: no payer decision yet or no tariff in the master.
 // Billing then sees the procedure without a charge and follows it up.
 func (s *Service) nursingTariffChoice(ctx context.Context, tx *gorm.DB, facility, code string, at time.Time, coverage frontdeskapi.ProcedureCoverage, chosen *string) (string, error) {
+	return tariffChoice(ctx, tx, s.procedures.Tariffs, facility, code, at, coverage, chosen)
+}
+
+type tariffLister func(context.Context, *gorm.DB, string, string, time.Time, *string, *string) ([]json.RawMessage, error)
+
+func tariffChoice(ctx context.Context, tx *gorm.DB, list tariffLister, facility, code string, at time.Time, coverage frontdeskapi.ProcedureCoverage, chosen *string) (string, error) {
 	if !coverage.Priced() {
 		if chosen != nil {
 			return "", conflict("Lengkapi penjamin episode sebelum memilih tarif tindakan.")
 		}
 		return "", nil
 	}
-	tariffs, e := s.procedures.Tariffs(ctx, tx, facility, code, at, coverage.ContractID, coverage.ServiceClassID)
+	tariffs, e := list(ctx, tx, facility, code, at, coverage.ContractID, coverage.ServiceClassID)
 	if e != nil {
 		return "", e
 	}

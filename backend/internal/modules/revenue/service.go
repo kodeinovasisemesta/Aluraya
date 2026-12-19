@@ -53,7 +53,7 @@ var revCode = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$`)
 
 func textOK(v string, min, max int) bool { return len(strings.TrimSpace(v)) >= min && len(v) <= max }
 func kindValid(v string) bool {
-	return v == "procedure" || v == "examination" || v == "drug" || v == "room" || v == "support"
+	return v == "procedure" || v == "examination" || v == "drug" || v == "room" || v == "support" || v == "consumable"
 }
 func today(now time.Time) string {
 	return now.In(time.FixedZone("Asia/Jakarta", 7*60*60)).Format("2006-01-02")
