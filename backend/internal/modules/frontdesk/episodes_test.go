@@ -11,6 +11,7 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -51,7 +52,7 @@ func TestEpisodesPostgresIntegration(t *testing.T) {
 	for _, user := range []struct{ id, role, facility string }{{clerk, "admin", fac}, {doctorUser, "clinician", fac}, {secondDoctorUser, "clinician", fac}, {foreignActor, "admin", foreignFac}} {
 		must(db.Exec("INSERT INTO iam.users(id,email,name,password_hash,role,facility_id,unit_id) VALUES(?,?,'Synthetic Episode Actor','unused',?,?,?)", user.id, user.id+"@example.test", user.role, user.facility, unit).Error)
 	}
-	patients := []string{id(), id(), id(), id(), id(), id(), id(), id()}
+	patients := []string{id(), id(), id(), id(), id(), id(), id(), id(), id()}
 	for _, patient := range patients {
 		must(db.Exec("INSERT INTO mpi.patients(id,facility_id,mrn,name,sex,identity_status,identity_kind,verification_source,created_by,updated_by) VALUES(?,?,?,'Synthetic Unknown Episode Patient','unknown','temporary','unknown','unknown',?,?)", patient, fac, patient, clerk, clerk).Error)
 	}
@@ -602,6 +603,92 @@ func TestEpisodesPostgresIntegration(t *testing.T) {
 		v = get(v.ID)
 		if _, _, e := s.delegate(ctx, first, v.ID, action(patients[6], v.Version), secondDoctorStaff, "test"); e == nil {
 			t.Fatal("doctor changed after the outcome")
+		}
+	})
+	t.Run("supporting_documents_link_clean_own_files_and_follow_episode_access", func(t *testing.T) {
+		file := func(owner, status string) string {
+			fid := id()
+			must(db.Exec("INSERT INTO private_files.files(id,facility_id,unit_id,owner_id,storage_key,original_name,mime_type,byte_size,sha256,status) VALUES(?,?,?,?,?,'rujukan.pdf','application/pdf',10,?,?)", fid, fac, unit, owner, fid, strings.Repeat("a", 64), status).Error)
+			return fid
+		}
+		served := ""
+		s.ports.ServeFile = func(_ http.ResponseWriter, _ *http.Request, actor, f, fileID string) { served = actor + ":" + fileID }
+		grants := []string{"episodes.read", "episodes.clinical", "files.write"}
+		dpjp := identityapi.Principal{ID: doctorUser, FacilityID: fac, UnitID: unit, Role: "clinician", Permissions: grants}
+		other := identityapi.Principal{ID: secondDoctorUser, FacilityID: fac, UnitID: unit, Role: "clinician", Permissions: grants}
+		v, _, e := create(admin, input(patients[8], "emergency"))
+		must(e)
+		clean, quarantined, doctorsFile := file(clerk, "clean"), file(clerk, "quarantined"), file(doctorUser, "clean")
+		in := episodeDocumentInput{FileID: clean, Kind: "referral", Title: "Surat rujukan puskesmas"}
+		for name, bad := range map[string]episodeDocumentInput{
+			"kind":        {FileID: clean, Kind: "x", Title: in.Title},
+			"title":       {FileID: clean, Kind: "referral", Title: "ab"},
+			"quarantined": {FileID: quarantined, Kind: "referral", Title: in.Title},
+			"not owner":   {FileID: doctorsFile, Kind: "referral", Title: in.Title},
+			"missing":     {FileID: id(), Kind: "referral", Title: in.Title},
+		} {
+			if _, e := s.attachDocument(ctx, admin, v.ID, bad, "test"); e == nil {
+				t.Fatalf("%s accepted", name)
+			}
+		}
+		d, e := s.attachDocument(ctx, admin, v.ID, in, "test")
+		must(e)
+		again, e := s.attachDocument(ctx, admin, v.ID, in, "test")
+		if e != nil || again.ID != d.ID {
+			t.Fatalf("retry not idempotent: %v", e)
+		}
+		if _, e := s.attachDocument(ctx, admin, v.ID, episodeDocumentInput{FileID: clean, Kind: "other", Title: "Judul lain"}, "test"); e == nil {
+			t.Fatal("one file linked twice")
+		}
+		if _, e := s.attachDocument(ctx, other, v.ID, episodeDocumentInput{FileID: file(secondDoctorUser, "clean"), Kind: "other", Title: "Bukan DPJP"}, "test"); e == nil {
+			t.Fatal("doctor who cannot read the episode attached a document")
+		}
+		mine, e := s.attachDocument(ctx, dpjp, v.ID, episodeDocumentInput{FileID: doctorsFile, Kind: "external_result", Title: "Hasil lab luar", Note: "Dari klinik"}, "test")
+		must(e)
+
+		items, e := s.documents(ctx, dpjp, v.ID)
+		must(e)
+		if len(items) != 2 || items[0].FileName != "rujukan.pdf" || items[0].AttachedByName == "" {
+			t.Fatalf("documents %+v", items)
+		}
+		for _, item := range items {
+			if item.CanWithdraw != (item.ID == mine.ID) {
+				t.Fatalf("doctor may withdraw only own upload: %+v", item)
+			}
+		}
+		if _, e := s.documents(ctx, other, v.ID); e == nil {
+			t.Fatal("doctor who cannot read the episode listed documents")
+		}
+		if _, e := s.withdrawDocument(ctx, dpjp, v.ID, d.ID, "Salah unggah berkas", "test"); e == nil {
+			t.Fatal("doctor withdrew another user's document")
+		}
+		if _, e := s.withdrawDocument(ctx, admin, v.ID, d.ID, "pendek", "test"); e == nil {
+			t.Fatal("short reason accepted")
+		}
+		if f, e := s.documentFile(ctx, dpjp, v.ID, d.ID); e != nil || f != clean {
+			t.Fatalf("download of active document: %v", e)
+		}
+		if _, e := s.withdrawDocument(ctx, admin, v.ID, d.ID, "Salah unggah berkas pasien", "test"); e != nil {
+			t.Fatal(e)
+		}
+		if _, e := s.withdrawDocument(ctx, admin, v.ID, d.ID, "Salah unggah berkas pasien", "test"); e == nil {
+			t.Fatal("document withdrawn twice")
+		}
+		if _, e := s.documentFile(ctx, dpjp, v.ID, d.ID); e == nil {
+			t.Fatal("withdrawn document downloadable")
+		}
+		if _, e := s.documentFile(ctx, other, v.ID, mine.ID); e == nil {
+			t.Fatal("doctor who cannot read the episode downloaded a document")
+		}
+		_ = served
+		if e := db.Exec("UPDATE frontdesk.episode_documents SET title='Diubah' WHERE id=?", mine.ID).Error; e == nil {
+			t.Fatal("runtime edited document link")
+		}
+		if e := db.Exec("DELETE FROM frontdesk.episode_documents WHERE id=?", mine.ID).Error; e == nil {
+			t.Fatal("runtime deleted document link")
+		}
+		if documentsOpen(Episode{Status: "active", AdministrativeStatus: "completed"}) == nil || documentsOpen(Episode{Status: "cancelled", AdministrativeStatus: "registered"}) == nil || documentsOpen(Episode{Status: "exited", AdministrativeStatus: "registered"}) != nil {
+			t.Fatal("documents open rule")
 		}
 	})
 	t.Run("caller_rollback_and_current_actor_replay_do_not_leave_partial_history_or_events", func(t *testing.T) {

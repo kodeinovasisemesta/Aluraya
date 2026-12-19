@@ -347,41 +347,70 @@ func (s *Service) download(auth *identity.Service) http.HandlerFunc {
 			fail(w, 404, "file_not_found")
 			return
 		}
-		if !validID.MatchString(meta.StorageKey) {
-			fail(w, 503, "file_unavailable")
-			return
-		}
-		f, err := os.Open(filepath.Join(s.cfg.StorageDir, "ready", meta.StorageKey))
-		if err != nil {
-			fail(w, 503, "file_unavailable")
-			return
-		}
-		defer f.Close()
-		info, err := f.Stat()
-		if err != nil || !info.Mode().IsRegular() || info.Size() != meta.ByteSize {
-			fail(w, 503, "file_unavailable")
-			return
-		}
-		hasher := sha256.New()
-		if _, err = io.Copy(hasher, f); err != nil || hex.EncodeToString(hasher.Sum(nil)) != meta.SHA256 {
-			fail(w, 503, "file_integrity_failed")
-			return
-		}
-		if _, err = f.Seek(0, 0); err != nil {
-			fail(w, 503, "file_unavailable")
-			return
-		}
-		if err = s.record(r.Context(), s.db, p, "file.download", meta.ID, "allowed", httpserver.RequestID(r.Context())); err != nil {
-			fail(w, 503, "audit_unavailable")
-			return
-		}
-		w.Header().Set("Cache-Control", "private, no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
-		w.Header().Set("Content-Type", meta.MIMEType)
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": meta.OriginalName}))
-		http.ServeContent(w, r, meta.OriginalName, meta.CreatedAt, f)
+		s.serve(w, r, p.ID, meta)
 	}
+}
+
+// Lookup returns a file's metadata within a facility. It does not check access:
+// callers that link files to their own records (for example episode documents)
+// authorize through that record.
+func Lookup(ctx context.Context, tx *gorm.DB, facility, id string) (File, error) {
+	var meta File
+	id = strings.ToLower(id)
+	if !validID.MatchString(id) {
+		return meta, gorm.ErrRecordNotFound
+	}
+	err := tx.WithContext(ctx).Where("id = ? AND facility_id = ?", id, facility).Take(&meta).Error
+	return meta, err
+}
+
+// ServeClean streams a clean file for a caller that has already authorized the
+// actor through its own record. It writes the error response itself.
+func (s *Service) ServeClean(w http.ResponseWriter, r *http.Request, actorID, facility, id string) {
+	meta, err := Lookup(r.Context(), s.db, facility, id)
+	if err != nil || meta.Status != "clean" {
+		fail(w, 404, "file_not_found")
+		return
+	}
+	s.serve(w, r, actorID, meta)
+}
+
+func (s *Service) serve(w http.ResponseWriter, r *http.Request, actorID string, meta File) {
+	if !validID.MatchString(meta.StorageKey) {
+		fail(w, 503, "file_unavailable")
+		return
+	}
+	f, err := os.Open(filepath.Join(s.cfg.StorageDir, "ready", meta.StorageKey))
+	if err != nil {
+		fail(w, 503, "file_unavailable")
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != meta.ByteSize {
+		fail(w, 503, "file_unavailable")
+		return
+	}
+	hasher := sha256.New()
+	if _, err = io.Copy(hasher, f); err != nil || hex.EncodeToString(hasher.Sum(nil)) != meta.SHA256 {
+		fail(w, 503, "file_integrity_failed")
+		return
+	}
+	if _, err = f.Seek(0, 0); err != nil {
+		fail(w, 503, "file_unavailable")
+		return
+	}
+	facility := meta.FacilityID
+	if err = audit.Record(r.Context(), s.db, audit.Event{ActorID: &actorID, FacilityID: &facility, Action: "file.download", ObjectType: "private_file", ObjectID: meta.ID, Outcome: "allowed", RequestID: httpserver.RequestID(r.Context())}); err != nil {
+		fail(w, 503, "audit_unavailable")
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	w.Header().Set("Content-Type", meta.MIMEType)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": meta.OriginalName}))
+	http.ServeContent(w, r, meta.OriginalName, meta.CreatedAt, f)
 }
 
 func (s *Service) list(w http.ResponseWriter, r *http.Request) {

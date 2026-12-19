@@ -3,6 +3,7 @@ package frontdesk
 import (
 	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
 	identityapi "aluraya/backend/internal/modules/identity/api"
+	"context"
 	"encoding/json"
 	"gorm.io/gorm"
 	"net/http"
@@ -26,6 +27,7 @@ func (s *EpisodeService) RegisterRoutes(mux *http.ServeMux, auth identityapi.Acc
 	add("POST", "/{id}/administrative-completion", "episodes.review", s.administrativeHTTP)
 	add("POST", "/{id}/cancel", "episodes.write", s.cancelHTTP)
 	s.registerDoctorRoutes(add)
+	s.registerDocumentRoutes(add)
 }
 func (s *EpisodeService) answer(w http.ResponseWriter, data json.RawMessage, replay bool, e error) {
 	if e != nil {
@@ -47,15 +49,18 @@ func epNormalize(in *EpisodeAction) {
 	in.IdempotencyKey = strings.ToLower(in.IdempotencyKey)
 }
 func (s *EpisodeService) readable(r *http.Request, tx *gorm.DB, p identityapi.Principal, id string) (Episode, error) {
-	v, e := s.episode(r.Context(), tx, p.FacilityID, id, false)
+	return s.readableCtx(r.Context(), tx, p, id)
+}
+func (s *EpisodeService) readableCtx(ctx context.Context, tx *gorm.DB, p identityapi.Principal, id string) (Episode, error) {
+	v, e := s.episode(ctx, tx, p.FacilityID, id, false)
 	if e != nil {
 		return v, e
 	}
 	if p.Role != "admin" {
-		if e := s.actor(r.Context(), tx, p, true); e != nil {
+		if e := s.actor(ctx, tx, p, true); e != nil {
 			return v, e
 		}
-		if e := s.doctor(r.Context(), tx, p, v); e != nil && !s.triageNurse(p, v) {
+		if e := s.doctor(ctx, tx, p, v); e != nil && !s.triageNurse(p, v) {
 			return v, e
 		}
 	}

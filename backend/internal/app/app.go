@@ -433,6 +433,7 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		return errors.New("initialize private file storage failed")
 	}
 	fileService.RegisterRoutes(router.Mux, access)
+	episodeService.SetFileServer(fileService.ServeClean)
 	outbox.New(gdb).RegisterRoutes(router.Mux, access.Require, func(ctx context.Context) (outbox.Caller, bool) {
 		p, ok := identity.PrincipalFromContext(ctx)
 		return outbox.Caller{FacilityID: p.FacilityID, ActorID: p.ID}, ok

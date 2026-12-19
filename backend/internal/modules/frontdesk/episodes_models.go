@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"gorm.io/gorm"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -20,6 +21,14 @@ type EpisodePorts struct {
 	LookupNurseTriageProof func(ctx context.Context, tx *gorm.DB, facility, actor, encounter, document string) (frontdeskapi.EpisodeClinicalReference, error)
 	// DoctorStaffForUser maps a doctor account to its People staff record (G5).
 	DoctorStaffForUser func(ctx context.Context, tx *gorm.DB, facility, userID string) (string, error)
+	// ServeFile streams a clean private file after the episode authorized the
+	// actor (G7). It writes its own error response.
+	ServeFile func(w http.ResponseWriter, r *http.Request, actorID, facility, fileID string)
+}
+
+// SetFileServer wires the private file store after it exists.
+func (s *EpisodeService) SetFileServer(fn func(w http.ResponseWriter, r *http.Request, actorID, facility, fileID string)) {
+	s.ports.ServeFile = fn
 }
 
 // SetNurseTriageProof wires the care module after both services exist.
