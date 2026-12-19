@@ -106,3 +106,17 @@ func TestBoardBookingPayerSEPAndVisit(t *testing.T) {
 		t.Fatal("text filter wrong")
 	}
 }
+
+func TestBoardQueuePicksFurthestStage(t *testing.T) {
+	if boardQueue(nil) != nil {
+		t.Fatal("no ticket expected")
+	}
+	q := boardQueue([]QueueTicket{
+		{ID: "reg", Stage: "registration", Number: "A001", Status: "finished", Version: 3},
+		{ID: "doc", Stage: "doctor", Number: "D002", Status: "waiting", Version: 1},
+		{ID: "cli", Stage: "clinic", Number: "P003", Status: "finished", Version: 4},
+	})
+	if q == nil || q.TicketID != "doc" || q.Number != "D002" || q.Status != "waiting" || q.Version != 1 {
+		t.Fatalf("queue %+v", q)
+	}
+}

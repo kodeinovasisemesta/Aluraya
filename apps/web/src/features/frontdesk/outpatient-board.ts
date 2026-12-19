@@ -4,7 +4,11 @@ export type BoardBooking = {
   id: string; patient_id: string; patient_name: string; mrn: string; sex: string; age?: BoardAge;
   unit_id: string; unit_name: string; payer: "bpjs" | "other"; payer_name: string; sep_reference?: string; sep_externally_verified: boolean;
   visit: "self" | "control" | "referral"; status: string; priority: string; encounter_id: string | null; schedule_starts_at: string; created_at: string; verification_pending: boolean;
+  queue?: BoardQueue; stages?: BoardStages;
 };
+export type BoardQueue = { ticket_id: string; stage: "registration" | "clinic" | "doctor"; number: string; status: string; version: number };
+export type StageState = "none" | "pending" | "done";
+export type BoardStages = { assessment: StageState; exam: StageState; support: StageState; pharmacy: StageState; payment: StageState };
 export type BoardCounts = { total: number; bpjs: number; bpjs_with_sep_reference: number; bpjs_without_sep_reference: number; other: number; waiting: number; checked_in: number; no_show_or_cancelled: number };
 export type BoardDoctor = { doctor_staff_id: string; name: string; units: string[]; quota: number; starts_at: string; ends_at: string; bookings: BoardBooking[]; counts: BoardCounts };
 export type Board = { date: string; payer: string; q: string; summary: BoardCounts; doctors: BoardDoctor[]; sep_note: string };
@@ -104,4 +108,44 @@ export function boardBackHref(raw: string | null): string | null {
   try { url = new URL(raw, "http://aluraya.invalid"); } catch { return null; }
   if (url.origin !== "http://aluraya.invalid" || url.pathname !== "/frontdesk/papan") return null;
   return boardPageURL(readBoardParams(url.searchParams, ""), "");
+}
+
+// A1. Aksi pada menu (>) kartu, sesuai hak akses. Server tetap memeriksa ulang.
+export type CardAction = { key: "summary" | "checkin" | "call" | "patient"; label: string; href?: string };
+const queueStageNames: Record<BoardQueue["stage"], string> = { registration: "loket", clinic: "poli", doctor: "dokter" };
+
+export function cardActions(b: BoardBooking, permissions: readonly string[], from = ""): CardAction[] {
+  const actions: CardAction[] = [];
+  const canCheckIn = permissions.includes("frontdesk.write") && permissions.includes("mpi.read");
+  if (b.encounter_id) actions.push({ key: "summary", label: "Ringkasan kunjungan", href: `/frontdesk/encounters/${b.encounter_id}` });
+  if (!b.encounter_id && canCheckIn && (b.status === "booked" || b.status === "confirmed")) {
+    actions.push({ key: "checkin", label: "Check-in", href: cardHref(b, true, from) ?? undefined });
+  }
+  if (b.queue && b.status === "checked_in" && ["waiting", "skipped"].includes(b.queue.status) && permissions.includes("frontdesk.queue")) {
+    actions.push({ key: "call", label: `Panggil ${b.queue.number} (${queueStageNames[b.queue.stage]})` });
+  }
+  if (permissions.includes("mpi.read") && b.patient_id) actions.push({ key: "patient", label: "Detail pasien", href: `/patients/${b.patient_id}` });
+  return actions;
+}
+
+// A2. Jejak perjalanan di kartu: Daftar → Asesmen → Periksa → Penunjang → Farmasi → Bayar.
+export type JourneyStep = { key: string; label: string; state: StageState };
+export const stageStateLabels: Record<StageState, string> = { none: "belum", pending: "berjalan", done: "selesai" };
+
+export function journeySteps(b: BoardBooking): JourneyStep[] {
+  const arrived = b.status === "checked_in" || !!b.encounter_id;
+  const waiting = b.status === "booked" || b.status === "confirmed";
+  const st: BoardStages = b.stages ?? { assessment: "none", exam: "none", support: "none", pharmacy: "none", payment: "none" };
+  return [
+    { key: "register", label: "Daftar", state: arrived ? "done" : waiting ? "pending" : "none" },
+    { key: "assessment", label: "Asesmen", state: arrived ? st.assessment : "none" },
+    { key: "exam", label: "Periksa", state: arrived ? st.exam : "none" },
+    { key: "support", label: "Penunjang", state: arrived ? st.support : "none" },
+    { key: "pharmacy", label: "Farmasi", state: arrived ? st.pharmacy : "none" },
+    { key: "payment", label: "Bayar", state: arrived ? st.payment : "none" },
+  ];
+}
+
+export function journeySummary(steps: JourneyStep[]): string {
+  return steps.map(step => `${step.label} ${stageStateLabels[step.state]}`).join(", ");
 }

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"aluraya/backend/internal/modules/care"
 	"aluraya/backend/internal/modules/emr"
 	"aluraya/backend/internal/modules/finance"
 	"aluraya/backend/internal/modules/frontdesk"
@@ -160,5 +161,34 @@ func TestVisitJourneyScopes(t *testing.T) {
 	}
 	if j := get(admin, 200); j == nil || j.Billing == nil || j.Finance == nil || len(j.Orders) != 3 || j.Orders[0].Total != 1 || j.Orders[0].Draft != 0 {
 		t.Fatalf("staff scope: %+v", j)
+	}
+
+	// Board stages (A2): states only, from the same sources.
+	stagesOf := func() frontdeskapi.VisitStages {
+		t.Helper()
+		st := frontdeskapi.NewVisitStages()
+		stages := map[string]*frontdeskapi.VisitStages{visit: &st}
+		assessed, err := care.AssessmentStages(context.Background(), tx, fac, []string{visit})
+		check(err)
+		if v, ok := assessed[visit]; ok {
+			st.Assessment = v
+		}
+		check(emr.BoardStages(context.Background(), tx, fac, []string{visit}, stages))
+		check(billing.PaymentStages(context.Background(), tx, fac, []string{visit}, stages))
+		return st
+	}
+	if st := stagesOf(); st != (frontdeskapi.VisitStages{Assessment: "none", Exam: "pending", Support: "done", Pharmacy: "none", Payment: "none"}) {
+		t.Fatalf("stages before prescription: %+v", st)
+	}
+	rx := id()
+	exec(`INSERT INTO emr.orders(id,facility_id,encounter_id,original_patient_id,canonical_patient_id,patient_snapshot,doctor_snapshot,kind,code,priority,instructions,quantity,
+		requested_at,source_snapshot,prescription,status,version,created_by,updated_by,submitted_at,created_at,updated_at)
+		VALUES(?,?,?,?,?,'{}','{}','prescription','TEST','routine','PRIVATE_DETAILS',1,now(),'{}','{}','submitted',1,?,?,now(),now(),now())`, rx, fac, visit, patient, patient, actor, actor)
+	exec(`INSERT INTO emr.order_tasks(id,facility_id,encounter_id,order_id,kind,status,version,created_at,updated_at) VALUES(?,?,?,?,'prescription','pending',1,now(),now())`, id(), fac, visit, rx)
+	if st := stagesOf(); st.Pharmacy != "pending" || st.Support != "done" {
+		t.Fatalf("pending prescription: %+v", st)
+	}
+	if st := stagesOf(); st.Exam != "pending" {
+		t.Fatalf("exam must stay pending until the visit is completed: %+v", st)
 	}
 }

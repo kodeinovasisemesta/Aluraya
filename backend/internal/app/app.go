@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"aluraya/backend/internal/modules/care"
 	"aluraya/backend/internal/modules/diagnostics"
 	diagnosticsapi "aluraya/backend/internal/modules/diagnostics/api"
 	"aluraya/backend/internal/modules/emr"
@@ -402,6 +403,21 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		billingPorts.VerifyProviderEvent = gateway.VerifyEvent
 	}
 	billingService := revenue.NewBilling(gdb, revenueService, billingPorts)
+	frontdeskService.SetBoardStages(func(ctx context.Context, tx *gorm.DB, facility string, encounters []string, stages map[string]*frontdeskapi.VisitStages) error {
+		assessed, err := care.AssessmentStages(ctx, tx, facility, encounters)
+		if err != nil {
+			return err
+		}
+		for id, state := range assessed {
+			if st := stages[id]; st != nil {
+				st.Assessment = state
+			}
+		}
+		if err := emr.BoardStages(ctx, tx, facility, encounters, stages); err != nil {
+			return err
+		}
+		return billingService.PaymentStages(ctx, tx, facility, encounters, stages)
+	})
 	billingService.RegisterRoutes(router.Mux, access)
 	financeService.RegisterPayerRemittances(router.Mux, access, billingService)
 	frontdeskService.RegisterVisitSummary(router.Mux, access, careService.LatestVisitNote, emrService.LatestVisitDocument, emrService.LatestOutpatientCompletion, billingService.LatestVisitInvoice, func(facility string) frontdesk.VisitIntegrations {

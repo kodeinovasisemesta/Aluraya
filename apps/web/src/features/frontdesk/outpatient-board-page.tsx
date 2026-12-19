@@ -3,16 +3,17 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { Box, Button, Flex, Grid, HStack, Input, NativeSelect, Text } from "@chakra-ui/react";
+import { Box, Button, Flex, Grid, HStack, Input, Menu, NativeSelect, Portal, Text } from "@chakra-ui/react";
 import { CalendarClock, ChevronRight, FileCheck2, FileWarning, Search, Users } from "lucide-react";
 import { Notice, PageIntro, useSession } from "@/components/platform/shell";
 import { PatientAvatar } from "@/components/platform/patient-header";
 import { usePrivacy } from "@/components/platform/privacy";
 import { StatCard } from "@/components/platform/stat-card";
 import { toneColors, type Tone } from "@/components/platform/status-badge";
+import { apiRequest } from "@/lib/api/client";
 import { useDeskClock, useDeskRead } from "./desk-read";
-import { FrontdeskGate, FrontdeskNav, jakartaInput } from "./shared";
-import { ageLabel, boardPageURL, boardQuery, boardTabs, dayHint, readBoardParams, cardHref, sepLabel, sexLabel, statusLabel, tabBookings, tabCount, visitLabel, type Board, type BoardBooking, type BoardParams, type BoardDoctor, type BoardTab, type StatusTone } from "./outpatient-board";
+import { errorMessage, FrontdeskGate, FrontdeskNav, jakartaInput, useIdempotency } from "./shared";
+import { ageLabel, boardPageURL, boardQuery, boardTabs, cardActions, dayHint, journeySteps, journeySummary, readBoardParams, cardHref, sepLabel, sexLabel, statusLabel, tabBookings, tabCount, visitLabel, type Board, type BoardBooking, type BoardParams, type BoardDoctor, type BoardTab, type StageState, type StatusTone } from "./outpatient-board";
 
 const clock = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" });
 const statusTone: Record<StatusTone, Tone> = { waiting: "warning", arrived: "success", attention: "danger", closed: "neutral" };
@@ -22,30 +23,51 @@ function Chip({ children, bg = toneColors.neutral.bg, color = toneColors.neutral
   return <Box as="span" display="inline-block" px="2" py="0.5" borderRadius="full" bg={bg} color={color} fontSize="11px" fontWeight="600" lineHeight="1.5">{children}</Box>;
 }
 
-function PatientCard({ booking, canCheckIn, from }: { booking: BoardBooking; canCheckIn: boolean; from: string }) {
-  const { display } = usePrivacy();
-  const status = statusLabel(booking.status), sep = sepLabel(booking), href = cardHref(booking, canCheckIn, from);
-  const body = <Flex gap="2" align="stretch">
-    <Box flex="1" minW="0" p="3">
-      <Text fontSize="13px" fontWeight="650" overflowWrap="anywhere">{display(booking.patient_name)}</Text>
-      <Text fontSize="11px" color="fg.muted" mt="0.5">{sexLabel(booking.sex)} · {ageLabel(booking.age)}</Text>
-      <Text fontSize="11px" color="fg.muted">No. RM {booking.mrn || "—"}</Text>
-      <HStack gap="1.5" mt="2" flexWrap="wrap">
-        <Chip {...chip(booking.payer === "bpjs" ? "success" : "primary")}>{booking.payer === "bpjs" ? "BPJS" : booking.payer_name}</Chip>
-        <Chip>{visitLabel(booking.visit)}</Chip>
-        <Chip {...chip(statusTone[status.tone])}>{status.label}</Chip>
-      </HStack>
-      {sep && <Text fontSize="11px" mt="1.5" color={toneColors[booking.sep_reference ? "success" : "warning"].fg} overflowWrap="anywhere">{sep}</Text>}
-    </Box>
-    {href && <Flex align="center" justify="center" w="7" bg="brand.600" color="white" borderRightRadius="lg" flexShrink={0}><ChevronRight size={16} /></Flex>}
+const stageTone: Record<StageState, Tone> = { done: "success", pending: "warning", none: "neutral" };
+
+// A2. Jejak tahap kunjungan; warna dan teks bersama, bukan warna saja.
+function JourneyTrail({ booking }: { booking: BoardBooking }) {
+  const steps = journeySteps(booking);
+  return <Flex gap="1" mt="2" flexWrap="wrap" aria-label={`Perjalanan: ${journeySummary(steps)}`} data-testid="board-journey">
+    {steps.map(step => <HStack key={step.key} gap="1" px="1.5" py="0.5" borderRadius="md" bg={step.state === "none" ? "transparent" : toneColors[stageTone[step.state]].bg} color={step.state === "none" ? "fg.subtle" : toneColors[stageTone[step.state]].fg} fontSize="10px" fontWeight={step.state === "none" ? "500" : "650"} data-state={step.state}>
+      <Box as="span" w="1.5" h="1.5" borderRadius="full" bg="currentColor" opacity={step.state === "none" ? 0.4 : 1} />{step.label}
+    </HStack>)}
   </Flex>;
-  const frame = { bg: "white", border: "1px solid #DAE1E7", borderRadius: "lg", overflow: "hidden" } as const;
-  return href
-    ? <Box asChild {...frame} _hover={{ borderColor: "brand.300", boxShadow: "0 4px 12px rgba(15,37,55,.08)" }}><Link href={href} aria-label={`${display(booking.patient_name)}: ${status.label}`} data-testid="board-card">{body}</Link></Box>
-    : <Box {...frame} data-testid="board-card">{body}</Box>;
 }
 
-function DoctorColumn({ doctor, canCheckIn, from }: { doctor: BoardDoctor; canCheckIn: boolean; from: string }) {
+type CardProps = { booking: BoardBooking; canCheckIn: boolean; from: string; permissions: readonly string[]; call: (b: BoardBooking) => void; calling: boolean };
+
+function PatientCard({ booking, canCheckIn, from, permissions, call, calling }: CardProps) {
+  const { display } = usePrivacy();
+  const status = statusLabel(booking.status), sep = sepLabel(booking), href = cardHref(booking, canCheckIn, from);
+  const actions = cardActions(booking, permissions, from);
+  const name = display(booking.patient_name);
+  const body = <Box p="3">
+    <Text fontSize="13px" fontWeight="650" overflowWrap="anywhere">{name}</Text>
+    <Text fontSize="11px" color="fg.muted" mt="0.5">{sexLabel(booking.sex)} · {ageLabel(booking.age)}</Text>
+    <Text fontSize="11px" color="fg.muted">No. RM {booking.mrn || "—"}{booking.queue ? ` · Antrean ${booking.queue.number}` : ""}</Text>
+    <HStack gap="1.5" mt="2" flexWrap="wrap">
+      <Chip {...chip(booking.payer === "bpjs" ? "success" : "primary")}>{booking.payer === "bpjs" ? "BPJS" : booking.payer_name}</Chip>
+      <Chip>{visitLabel(booking.visit)}</Chip>
+      <Chip {...chip(statusTone[status.tone])}>{status.label}</Chip>
+    </HStack>
+    {sep && <Text fontSize="11px" mt="1.5" color={toneColors[booking.sep_reference ? "success" : "warning"].fg} overflowWrap="anywhere">{sep}</Text>}
+    <JourneyTrail booking={booking} />
+  </Box>;
+  return <Flex bg="white" border="1px solid #DAE1E7" borderRadius="lg" overflow="hidden" align="stretch" data-testid="board-card" _hover={href ? { borderColor: "brand.300", boxShadow: "0 4px 12px rgba(15,37,55,.08)" } : undefined}>
+    <Box flex="1" minW="0">{href ? <Link href={href} aria-label={`${name}: ${status.label}`} style={{ display: "block" }}>{body}</Link> : body}</Box>
+    {actions.length > 0 && <Menu.Root positioning={{ placement: "right-start" }}>
+      <Menu.Trigger asChild><Button aria-label={`Aksi untuk ${name}`} data-testid="board-card-menu" h="auto" minW="7" w="7" px="0" borderRadius="0" bg="brand.600" color="white" _hover={{ bg: "brand.700" }} loading={calling}><ChevronRight size={16} /></Button></Menu.Trigger>
+      <Portal><Menu.Positioner><Menu.Content minW="200px">
+        {actions.map(action => action.href
+          ? <Menu.Item key={action.key} value={action.key} asChild><Link href={action.href}>{action.label}</Link></Menu.Item>
+          : <Menu.Item key={action.key} value={action.key} onSelect={() => call(booking)}>{action.label}</Menu.Item>)}
+      </Menu.Content></Menu.Positioner></Portal>
+    </Menu.Root>}
+  </Flex>;
+}
+
+function DoctorColumn({ doctor, canCheckIn, from, permissions, call, calling }: { doctor: BoardDoctor; canCheckIn: boolean; from: string; permissions: readonly string[]; call: (b: BoardBooking) => void; calling: string }) {
   const [tab, setTab] = useState<BoardTab>("all");
   const rows = tabBookings(doctor, tab);
   return <Box as="section" aria-label={`Antrean ${doctor.name}`} data-testid="board-column" flex={{ base: "0 0 86vw", sm: "0 0 300px" }} scrollSnapAlign="start" bg="#F4F7F9" border="1px solid #DAE1E7" borderRadius="xl" p="3" minW="0">
@@ -61,7 +83,7 @@ function DoctorColumn({ doctor, canCheckIn, from }: { doctor: BoardDoctor; canCh
       {boardTabs.map(([key, label]) => <Button key={key} size="xs" role="tab" aria-selected={tab === key} variant={tab === key ? "solid" : "outline"} colorPalette="brand" bg={tab === key ? undefined : "white"} onClick={() => setTab(key)}>{label} ({tabCount(doctor, key)})</Button>)}
     </Grid>
     <Flex direction="column" gap="2">
-      {rows.map(row => <PatientCard key={row.id} booking={row} canCheckIn={canCheckIn} from={from} />)}
+      {rows.map(row => <PatientCard key={row.id} booking={row} canCheckIn={canCheckIn} from={from} permissions={permissions} call={call} calling={calling === row.id} />)}
       {!rows.length && <Flex direction="column" align="center" justify="center" gap="2" py="8" bg="white" border="1px dashed #CBD5DD" borderRadius="lg" color="fg.muted"><CalendarClock size={28} /><Text fontSize="12px">Belum ada antrean</Text></Flex>}
     </Flex>
   </Box>;
@@ -79,6 +101,20 @@ function BoardContent() {
   const board = useDeskRead<Board>(boardQuery(day, doctor, q));
   const doctors = useDeskRead<Board>(boardQuery(day, "", ""));
   const summary = board.data?.summary, hint = board.error ? "Gagal memuat" : undefined;
+  const idempotencyKey = useIdempotency();
+  const [calling, setCalling] = useState(""), [callError, setCallError] = useState(""), [called, setCalled] = useState("");
+  // A1. Memanggil antrean dari papan memakai aturan antrean yang sama (versi tiket, idempoten).
+  async function call(b: BoardBooking) {
+    if (!b.queue || calling) return;
+    const payload = { version: b.queue.version, reason: "" };
+    setCalling(b.id); setCallError(""); setCalled("");
+    try {
+      await apiRequest(`frontdesk/queue/${b.queue.ticket_id}/call`, { method: "POST", body: JSON.stringify({ ...payload, idempotency_key: idempotencyKey({ ticket: b.queue.ticket_id, action: "call", ...payload }) }) }, session.csrf_token);
+      setCalled(`Antrean ${b.queue.number} dipanggil.`);
+      board.reload();
+    } catch (error) { setCallError(errorMessage(error)); board.reload(); }
+    finally { setCalling(""); }
+  }
   return <>
     <PageIntro title="Papan rawat jalan" description="Pasien rawat jalan per dokter untuk satu hari layanan: penjamin, referensi SEP dan status kedatangan." />
     <FrontdeskNav />
@@ -96,9 +132,11 @@ function BoardContent() {
     </Grid>
     <Text fontSize="11px" color="fg.muted" mb="5">{board.data?.sep_note ?? "Referensi SEP dicatat petugas; belum ada koneksi VClaim BPJS."}</Text>
     {board.error && <Notice error>{board.error}</Notice>}
+    {callError && <Notice error>{callError}</Notice>}
+    {called && <Notice>{called}</Notice>}
     {board.data && !board.data.doctors.length && <Notice>Belum ada jadwal praktik terbit atau booking pada tanggal ini.</Notice>}
     <Flex gap="3" overflowX="auto" pb="3" scrollSnapType="x mandatory" align="start" data-testid="board-columns">
-      {(board.data?.doctors ?? []).map(d => <DoctorColumn key={d.doctor_staff_id} doctor={d} canCheckIn={canCheckIn} from={boardPageURL({ date: day, doctor, q }, "")} />)}
+      {(board.data?.doctors ?? []).map(d => <DoctorColumn key={d.doctor_staff_id} doctor={d} canCheckIn={canCheckIn} from={boardPageURL({ date: day, doctor, q }, "")} permissions={session.permissions} call={call} calling={calling} />)}
     </Flex>
   </>;
 }

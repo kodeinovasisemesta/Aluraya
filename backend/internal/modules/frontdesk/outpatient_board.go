@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
 	"gorm.io/gorm"
 )
 
@@ -43,6 +44,43 @@ type BoardBooking struct {
 	ScheduleStartsAt    time.Time `json:"schedule_starts_at"`
 	CreatedAt           time.Time `json:"created_at"`
 	VerificationPending bool      `json:"verification_pending"`
+	// Queue is the visit's current queue ticket (A1), for calling from the board.
+	Queue *BoardQueue `json:"queue,omitempty"`
+	// Stages is the visit's progress (A2); absent before check-in.
+	Stages *frontdeskapi.VisitStages `json:"stages,omitempty"`
+}
+
+type BoardQueue struct {
+	TicketID string `json:"ticket_id"`
+	Stage    string `json:"stage"`
+	Number   string `json:"number"`
+	Status   string `json:"status"`
+	Version  int64  `json:"version"`
+}
+
+// BoardStageReader fills clinical and payment stages of checked-in visits. It
+// is wired by the application after the clinical modules exist.
+type BoardStageReader func(ctx context.Context, tx *gorm.DB, facility string, encounters []string, stages map[string]*frontdeskapi.VisitStages) error
+
+// SetBoardStages wires the stage reader for the outpatient board.
+func (s *Service) SetBoardStages(fn BoardStageReader) { s.boardStages = fn }
+
+var queueStageOrder = map[string]int{"registration": 0, "clinic": 1, "doctor": 2}
+
+// boardQueue picks the ticket of the furthest stage; finished or cancelled
+// tickets of an earlier stage give way to the next one.
+func boardQueue(tickets []QueueTicket) *BoardQueue {
+	var best *QueueTicket
+	for i := range tickets {
+		t := &tickets[i]
+		if best == nil || queueStageOrder[t.Stage] > queueStageOrder[best.Stage] {
+			best = t
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	return &BoardQueue{TicketID: best.ID, Stage: best.Stage, Number: best.Number, Status: best.Status, Version: best.Version}
 }
 
 type BoardDoctor struct {
@@ -221,6 +259,8 @@ func (s *Service) OutpatientBoard(ctx context.Context, facility string, f boardF
 	day, _ := time.ParseInLocation("2006-01-02", f.Date, workflowZone)
 	var schedules []Schedule
 	var bookings []Booking
+	queues := map[string]*BoardQueue{}
+	stages := map[string]*frontdeskapi.VisitStages{}
 	e := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		q := tx.Where("facility_id=? AND status='published' AND starts_at<? AND ends_at>?", facility, day.Add(24*time.Hour), day)
 		if f.Doctor != "" {
@@ -233,7 +273,10 @@ func (s *Service) OutpatientBoard(ctx context.Context, facility string, f boardF
 		if f.Doctor != "" {
 			b = b.Where("doctor_staff_id=?", f.Doctor)
 		}
-		return b.Order("created_at,id").Limit(outpatientBoardLimit + 1).Find(&bookings).Error
+		if e := b.Order("created_at,id").Limit(outpatientBoardLimit + 1).Find(&bookings).Error; e != nil || len(bookings) > outpatientBoardLimit {
+			return e
+		}
+		return s.boardProgress(ctx, tx, facility, bookings, queues, stages)
 	})
 	if e != nil {
 		return nil, e
@@ -275,6 +318,9 @@ func (s *Service) OutpatientBoard(ctx context.Context, facility string, f boardF
 	var summary BoardCounts
 	for _, row := range bookings {
 		b := boardBooking(row, f.Date)
+		if row.EncounterID != nil {
+			b.Queue, b.Stages = queues[*row.EncounterID], stages[*row.EncounterID]
+		}
 		summary.add(b)
 		d := doctorOf(row.DoctorStaffID)
 		if d.Name == "" {
@@ -321,4 +367,34 @@ func boardHas(list []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// boardProgress reads queue tickets and visit stages of checked-in bookings.
+func (s *Service) boardProgress(ctx context.Context, tx *gorm.DB, facility string, bookings []Booking, queues map[string]*BoardQueue, stages map[string]*frontdeskapi.VisitStages) error {
+	ids := []string{}
+	for _, row := range bookings {
+		if row.EncounterID != nil {
+			ids = append(ids, *row.EncounterID)
+			st := frontdeskapi.NewVisitStages()
+			stages[*row.EncounterID] = &st
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	var tickets []QueueTicket
+	if e := tx.WithContext(ctx).Where("facility_id=? AND encounter_id IN ?", facility, ids).Find(&tickets).Error; e != nil {
+		return e
+	}
+	byEncounter := map[string][]QueueTicket{}
+	for _, t := range tickets {
+		byEncounter[t.EncounterID] = append(byEncounter[t.EncounterID], t)
+	}
+	for id, list := range byEncounter {
+		queues[id] = boardQueue(list)
+	}
+	if s.boardStages == nil {
+		return nil
+	}
+	return s.boardStages(ctx, tx, facility, ids, stages)
 }

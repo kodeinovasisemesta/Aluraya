@@ -76,3 +76,28 @@ test("kartu membawa alamat papan dan check-in hanya menerima alamat papan", asyn
     assert.equal(boardBackHref(bad), null, String(bad));
   }
 });
+
+test("A1: menu kartu mengikuti tahap kunjungan dan hak akses", async () => {
+  const { cardActions } = await import("../src/features/frontdesk/outpatient-board.ts");
+  const desk = ["frontdesk.read", "frontdesk.write", "mpi.read", "frontdesk.queue"];
+  const keys = (b, perms) => cardActions(b, perms, "/frontdesk/papan").map(a => a.key);
+  assert.deepEqual(keys(card({}), desk), ["checkin", "patient"]);
+  assert.equal(cardActions(card({}), desk, "/frontdesk/papan")[0].href, "/frontdesk/bookings/b1/check-in?kembali=%2Ffrontdesk%2Fpapan");
+  assert.deepEqual(keys(card({}), ["frontdesk.read"]), []);
+  const arrived = card({ status: "checked_in", encounter_id: "e1", queue: { ticket_id: "t1", stage: "clinic", number: "P003", status: "waiting", version: 2 } });
+  assert.deepEqual(keys(arrived, desk), ["summary", "call", "patient"]);
+  assert.equal(cardActions(arrived, desk).find(a => a.key === "call").label, "Panggil P003 (poli)");
+  assert.deepEqual(keys({ ...arrived, queue: { ...arrived.queue, status: "called" } }, desk), ["summary", "patient"]);
+  assert.deepEqual(keys(arrived, ["frontdesk.read"]), ["summary"]);
+});
+
+test("A2: jejak tahap kartu dari daftar sampai bayar", async () => {
+  const { journeySteps, journeySummary } = await import("../src/features/frontdesk/outpatient-board.ts");
+  const states = b => journeySteps(b).map(s => s.state);
+  assert.deepEqual(states(card({})), ["pending", "none", "none", "none", "none", "none"]);
+  assert.deepEqual(states(card({ status: "no_show" })), ["none", "none", "none", "none", "none", "none"]);
+  const visit = card({ status: "checked_in", encounter_id: "e1", stages: { assessment: "done", exam: "pending", support: "done", pharmacy: "none", payment: "none" } });
+  assert.deepEqual(states(visit), ["done", "done", "pending", "done", "none", "none"]);
+  assert.deepEqual(journeySteps(visit).map(s => s.label), ["Daftar", "Asesmen", "Periksa", "Penunjang", "Farmasi", "Bayar"]);
+  assert.match(journeySummary(journeySteps(visit)), /^Daftar selesai, Asesmen selesai, Periksa berjalan/);
+});

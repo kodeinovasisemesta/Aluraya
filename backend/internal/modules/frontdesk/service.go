@@ -50,6 +50,8 @@ type Service struct {
 	db    *gorm.DB
 	ports Ports
 	now   func() time.Time
+	// boardStages fills visit stages on the outpatient board (A2).
+	boardStages BoardStageReader
 }
 
 func New(db *gorm.DB, ports Ports) *Service {

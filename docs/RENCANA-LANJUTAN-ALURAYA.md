@@ -10,8 +10,8 @@ Semua butir di sini bisa dikerjakan tanpa keputusan RS. Butir yang menunggu kepu
 |---|---|---|
 | A0 | Commit perbaikan papan; tombol "Kembali ke papan" di check-in | Kembali dari check-in membuka papan yang sama |
 | G0 | Uji perjalanan IGD dari daftar sampai kasir | ✅ Selesai 19 Desember: [laporan](UJI-G0-PERJALANAN-IGD.md) |
-| A1 | Menu aksi (>) di kartu papan | Detail, check-in, panggil, ringkasan kunjungan dari satu tombol, sesuai hak akses |
-| A2 | Jejak perjalanan pasien di kartu | Daftar → Asesmen → Periksa → Penunjang → Farmasi → Bayar menyala sesuai tahap |
+| A1 | Menu aksi (>) di kartu papan | ✅ 20 Des: ringkasan kunjungan, check-in, panggil antrean dan detail pasien dari menu kartu, sesuai hak akses ([panduan](PANDUAN-PAPAN-RAWAT-JALAN.md)) |
+| A2 | Jejak perjalanan pasien di kartu | ✅ 20 Des: Daftar → Asesmen → Periksa → Penunjang → Farmasi → Bayar (selesai/berjalan/belum), hanya status tanpa isi klinis |
 
 ## Sprint 2 · Cetak
 
