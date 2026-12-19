@@ -18,6 +18,8 @@ type EpisodePorts struct {
 	HasActivePlacement  func(context.Context, *gorm.DB, string, string) (bool, error)
 	// LookupNurseTriageProof resolves a final nurse triage note (care module).
 	LookupNurseTriageProof func(ctx context.Context, tx *gorm.DB, facility, actor, encounter, document string) (frontdeskapi.EpisodeClinicalReference, error)
+	// DoctorStaffForUser maps a doctor account to its People staff record (G5).
+	DoctorStaffForUser func(ctx context.Context, tx *gorm.DB, facility, userID string) (string, error)
 }
 
 // SetNurseTriageProof wires the care module after both services exist.

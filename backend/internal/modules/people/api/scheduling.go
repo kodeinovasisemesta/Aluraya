@@ -108,3 +108,12 @@ func ListEpisodeDoctors(ctx context.Context, tx *gorm.DB, facility string, limit
 	}
 	return items, err
 }
+
+// DoctorStaffForUser returns the active doctor staff record linked to an
+// account. It proves identity only; assignment and privilege are checked by
+// LookupSchedulingDoctor for the specific unit and action.
+func DoctorStaffForUser(ctx context.Context, tx *gorm.DB, facility, userID string) (string, error) {
+	var staff people.Staff
+	err := tx.WithContext(ctx).Where("facility_id=? AND user_id=? AND active AND profession='doctor'", facility, userID).Order("id").Take(&staff).Error
+	return staff.ID, err
+}

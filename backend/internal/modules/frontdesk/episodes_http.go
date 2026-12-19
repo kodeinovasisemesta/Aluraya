@@ -25,6 +25,7 @@ func (s *EpisodeService) RegisterRoutes(mux *http.ServeMux, auth identityapi.Acc
 	add("POST", "/{id}/physical-exit", "episodes.write", s.exitHTTP)
 	add("POST", "/{id}/administrative-completion", "episodes.review", s.administrativeHTTP)
 	add("POST", "/{id}/cancel", "episodes.write", s.cancelHTTP)
+	s.registerDoctorRoutes(add)
 }
 func (s *EpisodeService) answer(w http.ResponseWriter, data json.RawMessage, replay bool, e error) {
 	if e != nil {
@@ -151,6 +152,9 @@ func (s *EpisodeService) listHTTP(w http.ResponseWriter, r *http.Request) {
 		if p.Role != "admin" {
 			if p.HasPermission("episodes.triage") {
 				q = q.Where("(doctor_user_id=? OR (kind='emergency' AND unit_id=?))", p.ID, p.UnitID)
+			} else if p.Role == "clinician" && p.HasPermission("episodes.clinical") {
+				// The doctor on duty sees active IGD patients of the own unit (G5).
+				q = q.Where("(doctor_user_id=? OR (kind='emergency' AND status='active' AND unit_id=?))", p.ID, p.UnitID)
 			} else {
 				q = q.Where("doctor_user_id=?", p.ID)
 			}
@@ -182,7 +186,7 @@ func (s *EpisodeService) listHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if p.Role != "admin" {
 			for _, item := range items {
-				if s.triageNurse(p, item) {
+				if s.triageNurse(p, item) || (item.DoctorUserID != p.ID && s.unitDoctor(p, item)) {
 					continue
 				}
 				if e := s.doctor(r.Context(), tx, p, item); e != nil {

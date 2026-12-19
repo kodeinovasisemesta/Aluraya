@@ -61,7 +61,7 @@ test("body buffering enforces limit even without Content-Length", async () => {
   await assert.rejects(boundedBody(body, 10), RangeError);
 });
 test("Acute episodes expose registration and final-source clinical references without force outcomes",()=>{
-  for(const route of ["frontdesk/episodes","frontdesk/episodes/id/context","frontdesk/episodes/references","frontdesk/episodes/id/coverage","frontdesk/episodes/id/triage","frontdesk/episodes/id/outcome","frontdesk/episodes/id/physical-exit","frontdesk/episodes/id/administrative-completion"])assert.equal(permittedPath(route.split("/")),true,route);
+  for(const route of ["frontdesk/episodes","frontdesk/episodes/id/context","frontdesk/episodes/references","frontdesk/episodes/id/coverage","frontdesk/episodes/id/triage","frontdesk/episodes/id/outcome","frontdesk/episodes/id/physical-exit","frontdesk/episodes/id/administrative-completion","frontdesk/episodes/id/doctor-candidates","frontdesk/episodes/id/take-over","frontdesk/episodes/id/delegate"])assert.equal(permittedPath(route.split("/")),true,route);
   for(const route of ["frontdesk/episodes/id/force-discharge","frontdesk/episodes/id/delete","frontdesk/episodes/id/paid","frontdesk/episodes/../triage"])assert.equal(permittedPath(route.split("/")),false,route);
 });
 test("ADT routes keep bed movement, inspection and occupied-room billing explicit",()=>{

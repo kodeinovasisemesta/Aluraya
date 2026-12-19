@@ -161,7 +161,7 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			return peopleapi.ListEpisodeDoctors(ctx, tx, facility, limit, offset)
 		}
 		return revenueService.ListEpisodePayers(ctx, tx, facility, kind, limit, offset)
-	}, ResolveClass: func(ctx context.Context, tx *gorm.DB, facility, id string) (json.RawMessage, error) {
+	}, DoctorStaffForUser: peopleapi.DoctorStaffForUser, ResolveClass: func(ctx context.Context, tx *gorm.DB, facility, id string) (json.RawMessage, error) {
 		v, e := masterapi.LookupPricingClass(ctx, tx, facility, id)
 		return v.Snapshot, e
 	}, LookupClinicalProof: emrService.LookupEpisodeClinicalProof})

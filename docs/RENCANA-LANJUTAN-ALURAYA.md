@@ -50,7 +50,7 @@ Disusun ulang dari hasil [uji G0](UJI-G0-PERJALANAN-IGD.md): sisi klinis IGD sud
 | G2 | Ringkasan kunjungan untuk episode | ✅ 19 Des: panel perjalanan pasien di halaman episode IGD/rawat inap |
 | G3 | Daftar tugas dokter IGD dan rawat inap | ✅ 19 Des: pasien tanpa hasil akhir dan hasil penunjang muncul di tugas dokter |
 | G4 | Akun demo kasir dan uji bayar IGD | ✅ 19 Des: akun kasir, invoice, pemeriksa shift |
-| G5 | Dokter jaga mengambil dan mendelegasikan pasien | Nama dokter penanggung jawab terlihat di papan IGD |
+| G5 | Dokter jaga mengambil dan mendelegasikan pasien | ✅ 19 Des: dokter melihat semua pasien IGD aktif di unitnya, bisa ambil alih dari papan; DPJP mendelegasikan ke dokter yang berwenang ([panduan](PANDUAN-DOKTER-JAGA-IGD.md)) |
 | G6 | Perawat mencatat tindakan, BHP dan alkes | ✅ G6a ✅ 19 Des: tindakan perawat sesuai kewenangan per kode menjadi biaya dari master tarif, batal dengan alasan ([panduan](PANDUAN-TINDAKAN-PERAWAT.md)). G6b ✅ 19 Des: BHP/alkes dari gudang unit pasien mengurangi stok Supply; ditagih bila ada tarif BHP, bila tidak masuk tugas billing "tanpa tarif" untuk dilengkapi. G6c ✅ 19 Des: langkah "Tindakan & BHP perawat" di perjalanan pasien episode; biayanya ikut dihitung di langkah Billing, yang tanpa tarif ditandai |
 | G7 | Unggah dokumen pendukung ke episode | Memakai modul berkas yang ada, dengan pemindaian virus |
 | G8 | Kirim diagnosis IGD ke SATUSEHAT | ⏸ Menunggu dokumen resmi SATUSEHAT untuk kunjungan gawat darurat (Encounter kelas gawat darurat, triase, cara pulang). Kode saat ini hanya mengenal kunjungan rawat jalan (`platform/satusehat/encounter.go`, kelas `AMB`) |

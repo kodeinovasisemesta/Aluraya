@@ -517,6 +517,93 @@ func TestEpisodesPostgresIntegration(t *testing.T) {
 			t.Fatal("runtime removed payer confirmation")
 		}
 	})
+	t.Run("doctor_on_duty_takes_over_and_responsible_doctor_delegates_IGD_patient", func(t *testing.T) {
+		staffOf := map[string]string{doctorUser: doctorStaff, secondDoctorUser: secondDoctorStaff}
+		s.ports.DoctorStaffForUser = func(_ context.Context, tx *gorm.DB, f, user string) (string, error) {
+			if !epTx(tx) || f != fac || staffOf[user] == "" {
+				return "", errors.New("no doctor staff")
+			}
+			return staffOf[user], nil
+		}
+		s.ports.ListReferences = func(context.Context, *gorm.DB, string, string, int, int) ([]json.RawMessage, error) {
+			return []json.RawMessage{epJSON(map[string]string{"id": doctorStaff, "name": "Synthetic A"}), epJSON(map[string]string{"id": secondDoctorStaff, "name": "Synthetic B"}), epJSON(map[string]string{"id": id(), "name": "Synthetic inactive"})}, nil
+		}
+		grants := []string{"episodes.read", "episodes.clinical"}
+		first := identityapi.Principal{ID: doctorUser, FacilityID: fac, UnitID: unit, Role: "clinician", Permissions: grants}
+		onDuty := identityapi.Principal{ID: secondDoctorUser, FacilityID: fac, UnitID: unit, Role: "clinician", Permissions: grants}
+		otherUnit := identityapi.Principal{ID: secondDoctorUser, FacilityID: fac, UnitID: ward, Role: "clinician", Permissions: grants}
+		v, _, e := create(admin, input(patients[6], "emergency"))
+		must(e)
+		if !s.unitDoctor(onDuty, v) || s.unitDoctor(otherUnit, v) {
+			t.Fatal("board visibility must follow the doctor's own IGD unit")
+		}
+		if _, _, e := s.takeOver(ctx, otherUnit, v.ID, action(patients[6], v.Version), "test"); e == nil {
+			t.Fatal("doctor of another unit took over")
+		}
+		if _, _, e := s.takeOver(ctx, first, v.ID, action(patients[6], v.Version), "test"); e == nil {
+			t.Fatal("responsible doctor took over own patient")
+		}
+		if _, _, e := s.takeOver(ctx, onDuty, v.ID, action(patients[6], v.Version+1), "test"); e == nil {
+			t.Fatal("stale version accepted")
+		}
+		in := action(patients[6], v.Version)
+		if _, _, e := s.takeOver(ctx, onDuty, v.ID, in, "test"); e != nil {
+			t.Fatal(e)
+		}
+		if _, replay, e := s.takeOver(ctx, onDuty, v.ID, in, "test"); e != nil || !replay {
+			t.Fatalf("take-over retry not idempotent: %v", e)
+		}
+		v = get(v.ID)
+		if v.DoctorUserID != secondDoctorUser || v.DoctorStaffID != secondDoctorStaff || v.Version != 2 {
+			t.Fatalf("take-over result %+v", v)
+		}
+		var history EpisodeHistory
+		must(db.Where("episode_id=? AND version=2", v.ID).Take(&history).Error)
+		if history.Action != "doctor_taken_over" || history.ActorID != secondDoctorUser {
+			t.Fatalf("history %+v", history)
+		}
+		var enc Encounter
+		must(db.Where("facility_id=? AND id=?", fac, v.ID).Take(&enc).Error)
+		if enc.DoctorStaffID != doctorStaff || enc.Version != 2 {
+			t.Fatal("registration doctor on the encounter must stay unchanged")
+		}
+
+		// The previous doctor no longer delegates; the new one sees the
+		// eligible candidates (not itself, not an unqualified doctor).
+		if _, _, e := s.delegate(ctx, first, v.ID, action(patients[6], v.Version), doctorStaff, "test"); e == nil {
+			t.Fatal("former doctor delegated")
+		}
+		candidates, e := s.doctorCandidates(ctx, onDuty, v.ID)
+		must(e)
+		if len(candidates) != 1 || candidates[0].ID != doctorStaff {
+			t.Fatalf("candidates %+v", candidates)
+		}
+		if _, e := s.doctorCandidates(ctx, first, v.ID); e == nil {
+			t.Fatal("non-responsible doctor listed candidates")
+		}
+		if _, _, e := s.delegate(ctx, onDuty, v.ID, action(patients[6], v.Version), id(), "test"); e == nil {
+			t.Fatal("unqualified doctor received the patient")
+		}
+		if _, _, e := s.delegate(ctx, onDuty, v.ID, action(patients[6], v.Version), doctorStaff, "test"); e != nil {
+			t.Fatal(e)
+		}
+		v = get(v.ID)
+		if v.DoctorUserID != doctorUser || v.Version != 3 {
+			t.Fatalf("delegation result %+v", v)
+		}
+		var delegated EpisodeHistory
+		must(db.Where("episode_id=? AND version=3", v.ID).Take(&delegated).Error)
+		if delegated.Action != "doctor_delegated" {
+			t.Fatalf("history %+v", delegated)
+		}
+
+		// A recorded outcome freezes the responsible doctor.
+		must(db.Exec("UPDATE frontdesk.episodes SET status='exited',clinical_outcome='discharged',outcome_at=?,outcome_document_id=?,physical_exited_at=?,version=version+1 WHERE id=?", now, doc(v, doctorUser, "discharge_summary", "discharged", ""), now, v.ID).Error)
+		v = get(v.ID)
+		if _, _, e := s.delegate(ctx, first, v.ID, action(patients[6], v.Version), secondDoctorStaff, "test"); e == nil {
+			t.Fatal("doctor changed after the outcome")
+		}
+	})
 	t.Run("caller_rollback_and_current_actor_replay_do_not_leave_partial_history_or_events", func(t *testing.T) {
 		in := input(patients[5], "emergency")
 		sentinel := errors.New("synthetic caller rollback")

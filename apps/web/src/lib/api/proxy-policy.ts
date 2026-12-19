@@ -26,7 +26,7 @@ export function permittedPath(segments: string[]): boolean {
   }
   if (segments[0] === "frontdesk") {
     if (segments[1] === "daily-demo") return segments.length === 2;
-    if(segments[1]==="episodes")return /^frontdesk\/episodes(?:\/(?:references|[^/]+(?:\/(?:context|coverage|triage|outcome|physical-exit|administrative-completion|cancel))?))?$/.test(segments.join("/"));
+    if(segments[1]==="episodes")return /^frontdesk\/episodes(?:\/(?:references|[^/]+(?:\/(?:context|coverage|triage|outcome|physical-exit|administrative-completion|cancel|doctor-candidates|take-over|delegate))?))?$/.test(segments.join("/"));
     if(segments[1]==="adt")return /^frontdesk\/adt\/(?:references|board|capacity|beds(?:\/[^/]+(?:\/status)?)?|admissions(?:\/[^/]+(?:\/(?:reserve|place|cancel))?)?|allocations(?:\/[^/]+(?:\/(?:expire|exit|tariffs|room-charge))?)?|transfers(?:\/[^/]+(?:\/(?:receive|cancel))?)?|room-policies(?:\/[^/]+(?:\/(?:submit|approve))?)?)$/.test(segments.join("/"));
     return /^frontdesk\/(?:outpatient-board|schedule-equipment|schedules(?:\/[^/]+(?:\/(?:publish|suspend|cancel|affected-bookings))?)?|leaves(?:\/[^/]+\/revoke)?|bookings(?:\/(?:search|[^/]+(?:\/(?:confirm|reschedule|cancel|no-show|check-in))?))?|encounters(?:\/(?:search|[^/]+(?:\/(?:admin-status|verification|summary|satusehat(?:\/in-progress)?))?))?|queue(?:\/(?:display|[^/]+(?:\/(?:call|start|skip|finish|cancel))?))?)$/.test(segments.join("/"));
   }

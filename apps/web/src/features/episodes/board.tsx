@@ -6,10 +6,13 @@ import { Badge, Box, Button, chakra, Flex, Grid, HStack, Table, Text } from "@ch
 import { RefreshCw } from "lucide-react";
 import { apiRequest } from "@/lib/api/client";
 import { usePrivacy } from "@/components/platform/privacy";
+import { useSession } from "@/components/platform/shell";
 import { Feedback, Pagination } from "@/features/billing/shared";
 import { AcuteStatus, episodeBase } from "./shared";
 import type { Episode } from "./types";
 import { TRIAGE_CODES, triageSummary } from "./triage-summary";
+import { TakeOverForm } from "./doctor-duty";
+import { canTakeOver } from "./doctor-duty-rules";
 
 type Triage = { level_code: string; at: string; by_nurse: boolean };
 type BoardResult = { items: Episode[]; has_more?: boolean; triage?: Record<string, Triage> };
@@ -44,6 +47,8 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 /** Papan pasien IGD & rawat inap: kategori triase berwarna, lama di layanan, DPJP, status. */
 export function EpisodeBoard() {
   const { display } = usePrivacy();
+  const session = useSession();
+  const [takeOver, setTakeOver] = useState<Episode | null>(null), [taken, setTaken] = useState<Episode | null>(null);
   const [triageFilter, setTriageFilter] = useState<string | null>(null);
   const [query, setQuery] = useState({ kind: "emergency", status: "active", offset: 0 });
   const { kind, status, offset } = query;
@@ -76,6 +81,8 @@ export function EpisodeBoard() {
   const untriaged = sorted.filter(item => item.kind === "emergency" && item.status === "active" && !data?.triage?.[item.id]).length;
   const strip = emergency.length ? [...TRIAGE_CODES.filter(code => code.startsWith("ATS") || summary.counts[code] > 0).map(code => ({ key: code as string, label: triageStyle[code].label, bg: triageStyle[code].bg, fg: triageStyle[code].fg, count: summary.counts[code] })), { key: "none", label: "Belum triase", bg: "#FEF3E2", fg: "#B45309", count: summary.untriaged }, ...(summary.other ? [{ key: "other", label: "Lainnya", bg: "#EEF2F5", fg: "#4A5866", count: summary.other }] : [])] : [];
   return <>
+  {takeOver && <TakeOverForm key={takeOver.id + takeOver.version} item={takeOver} done={() => { setTaken(takeOver); setTakeOver(null); reload(); }} cancel={() => setTakeOver(null)} />}
+  {taken && !takeOver && <HStack bg="brand.50" border="1px solid" borderColor="brand.200" borderRadius="lg" p="3" mb="4" justify="space-between" flexWrap="wrap" role="status"><Text fontSize="13px">{taken.patient_snapshot?.canonical?.name ? display(taken.patient_snapshot.canonical.name) : "Pasien"} sekarang menjadi tanggung jawab Anda.</Text><Button asChild size="xs" colorPalette="brand"><Link href={`/acute/episodes/${taken.id}`}>Buka episode</Link></Button></HStack>}
   {strip.length > 0 && <Grid templateColumns="repeat(auto-fill, minmax(150px, 1fr))" gap="3" mb="4" role="group" aria-label="Ringkasan kategori triase">
     {strip.map(card => { const active = triageFilter === card.key; return <chakra.button key={card.key} type="button" aria-pressed={active} onClick={() => setTriageFilter(active ? null : card.key)} textAlign="left" bg="white" border="1px solid" borderColor={active ? "brand.600" : "border.line"} boxShadow={active ? "0 0 0 1px #0077A8" : "none"} borderRadius="xl" p="3.5" transition="border-color .15s" _hover={{ borderColor: "brand.300" }}>
       <HStack gap="2" mb="1.5"><Box w="12px" h="12px" borderRadius="sm" bg={card.bg} border="1px solid rgba(15,37,55,.15)" flexShrink="0" /><Text fontSize="12px" color="fg.muted" fontWeight="600" truncate>{card.label}</Text></HStack>
@@ -102,9 +109,11 @@ export function EpisodeBoard() {
             <Table.Cell><Text fontWeight="600" fontSize="14px">{patient?.name ? display(patient.name) : "Pasien"}</Text><Text fontSize="12px" color="#6C747A">{patient?.mrn ?? "—"}</Text></Table.Cell>
             <Table.Cell><AcuteStatus value={item.kind} /></Table.Cell>
             <Table.Cell><Text fontSize="14px" fontWeight={longStay ? "700" : "500"} color={longStay ? (stay.minutes >= 480 ? "#b42318" : "#b45309") : "inherit"}>{open ? stay.text : "—"}</Text><Text fontSize="11px" color="#838B91">masuk {new Date(item.registered_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} WIB</Text></Table.Cell>
-            <Table.Cell fontSize="13px">{item.doctor_snapshot?.name ?? "—"}</Table.Cell>
+            <Table.Cell fontSize="13px"><Text fontWeight={item.doctor_user_id === session.user.id ? "600" : "400"}>{item.doctor_snapshot?.name ?? "—"}</Text>{item.doctor_user_id === session.user.id && item.status === "active" && <Text fontSize="11px" color="brand.700">Pasien Anda</Text>}</Table.Cell>
             <Table.Cell><HStack gap="1.5" flexWrap="wrap"><AcuteStatus value={item.status} />{item.clinical_outcome !== "pending" && <AcuteStatus value={item.clinical_outcome} />}</HStack></Table.Cell>
-            <Table.Cell textAlign="right"><Button asChild size="xs" colorPalette="brand" variant={open ? "solid" : "outline"}><Link href={`/acute/episodes/${item.id}`}>Buka</Link></Button></Table.Cell>
+            <Table.Cell textAlign="right">{canTakeOver(item, session.user.id, session.permissions) && session.user.role !== "admin" && !session.permissions.includes("episodes.triage")
+              ? <Button size="xs" colorPalette="brand" variant="outline" onClick={() => setTakeOver(item)}>Ambil alih</Button>
+              : <Button asChild size="xs" colorPalette="brand" variant={open ? "solid" : "outline"}><Link href={`/acute/episodes/${item.id}`}>Buka</Link></Button>}</Table.Cell>
           </Table.Row>;
         })}
         {!loading && !error && !items.length && <Table.Row><Table.Cell colSpan={7} textAlign="center" py="10" color="#838B91">Tidak ada pasien pada filter ini.</Table.Cell></Table.Row>}
