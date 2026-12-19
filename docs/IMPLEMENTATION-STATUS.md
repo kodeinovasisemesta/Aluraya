@@ -1,5 +1,24 @@
 # Status Implementasi Aluraya
 
+**20 Desember 2026 · Invoice dan kuitansi (B3).** Tidak ada migrasi.
+
+- **Endpoint baru** (`billing.read`, lewat `BillingService.recordPrint`):
+  - `POST /api/v1/revenue/billing/invoices/{id}/prints`: hanya invoice berstatus `issued`. Draft dan void ditolak dengan 409.
+  - `POST /api/v1/revenue/billing/receipts/{id}/prints`: kuitansi satu fasilitas.
+- **Web:**
+  - `terbilang` untuk rupiah utuh sampai ratusan triliun.
+  - Halaman `/billing/invoices/{id}/cetak`: rincian baris, porsi pasien dan penjamin, sudah dibayar, sisa.
+  - Halaman `/billing/payments/{id}/kuitansi`: diterima dari, terbilang, keperluan, cara bayar, tanda tangan kasir.
+  - Tombol **Cetak invoice** di ruang kerja invoice dan **Cetak kuitansi** di detail pembayaran kasir.
+- **Tes:**
+  - Subtes `prints number issued invoices and receipts only (B3)` di `TestBillingPostgresIntegration`.
+  - Web `billing-print.test.mjs` dan proxy policy. Total 242 tes web.
+- **Uji Chrome sebagai kasir demo:**
+  - Invoice INV-20261213-00000001 tercetak dengan total Rp 825.000 dan sisa Rp 0.
+  - Kuitansi RCPT-20261213-00000001 bertuliskan "Delapan ratus dua puluh lima ribu rupiah".
+  - Cetak ulang kuitansi tercatat sebagai ke-2 di log dan audit.
+- **Catatan:** uraian baris invoice demo berupa kode sumber (mis. `procedure · RI-VISITE-UMUM`), sesuai data yang tersimpan.
+
 **20 Desember 2026 · Label pasien dan tiket antrean (B2).**
 
 - **Migrasi `000124_document_print_copies`:** kolom `copies` 1–20 pada `audit.document_prints`.

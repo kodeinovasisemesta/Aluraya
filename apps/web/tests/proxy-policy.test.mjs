@@ -325,3 +325,8 @@ test("label pasien dan tiket antrean: hanya catatan cetak", () => {
   for (const route of ["mpi/patients/id/prints", "frontdesk/queue/id/prints"]) assert.equal(permittedPath(route.split("/")), true, route);
   for (const route of ["mpi/patients/id/prints/1", "frontdesk/queue/id/prints/x"]) assert.equal(permittedPath(route.split("/")), false, route);
 });
+
+test("invoice dan kuitansi: hanya catatan cetak", () => {
+  for (const route of ["revenue/billing/invoices/id/prints", "revenue/billing/receipts/id/prints", "revenue/billing/receipts/id"]) assert.equal(permittedPath(route.split("/")), true, route);
+  for (const route of ["revenue/billing/invoices/id/prints/1", "revenue/billing/receipts/id/prints/x", "revenue/billing/payments/id/prints"]) assert.equal(permittedPath(route.split("/")), false, route);
+});

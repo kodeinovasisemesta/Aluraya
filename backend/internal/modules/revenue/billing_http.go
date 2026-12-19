@@ -42,6 +42,8 @@ func (s *BillingService) RegisterRoutes(mux *http.ServeMux, a identityapi.Access
 	for _, path := range []string{"cashier/shifts/{id}/approve-close", "cashier/shifts/{id}/return-close"} {
 		mux.Handle("POST "+prefix+path, a.Require("billing.shift.review")(s.mutateHTTP(path)))
 	}
+	mux.Handle("POST "+prefix+"invoices/{id}/prints", a.Require("billing.read")(s.printHTTP("invoice")))
+	mux.Handle("POST "+prefix+"receipts/{id}/prints", a.Require("billing.read")(s.printHTTP("receipt")))
 	mux.Handle("GET "+prefix+"shifts/{id}/history", a.Require("billing.read")(http.HandlerFunc(s.shiftHistory)))
 	mux.Handle("POST "+prefix+"invoice-operations", a.Require("billing.invoice.write")(s.mutateHTTP("invoice-operations")))
 	mux.Handle("POST "+prefix+"invoice-operations/{id}/issue", a.Require("billing.invoice.write")(s.mutateHTTP("invoice-operations/{id}/issue")))

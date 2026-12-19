@@ -10,9 +10,11 @@ Dokumen yang sudah memakai fondasi ini:
 
 - bukti pendaftaran rawat jalan (A4);
 - label pasien (50 x 30 mm);
-- tiket antrean loket (lebar 80 mm).
+- tiket antrean loket (lebar 80 mm);
+- invoice (A4);
+- kuitansi pembayaran (A4).
 
-Kuitansi dan hasil penunjang menyusul di B3 dan B4.
+Hasil penunjang menyusul di B4.
 
 ## Mengisi kop RS
 
@@ -63,6 +65,35 @@ Atur printer label ke kertas 50 x 30 mm tanpa margin. Setiap label dicetak di ha
 
 Isi tiket: nama RS, nomor antrean, poli, dokter, dan waktu tiket. Nama pasien sengaja tidak dicetak, karena tiket bisa terlihat orang lain. Kertas tiket lebarnya 80 mm, cocok untuk printer struk.
 
+## Mencetak invoice
+
+1. Buka invoice di **Billing & kasir**, lalu pilih **Cetak invoice**. Izin yang dibutuhkan: `billing.read`.
+2. Hanya invoice yang sudah terbit yang bisa dicetak. Draft masih bisa berubah. Invoice batal tidak lagi ditagihkan. Server menolak keduanya.
+
+Isi invoice:
+- nomor invoice, tanggal terbit, dan jatuh tempo;
+- nama pasien dan nomor rekam medis;
+- setiap baris tagihan dengan porsi pasien, porsi penjamin, dan jumlah;
+- total;
+- yang sudah dibayar dan sisa tagihan, untuk pasien dan penjamin.
+
+Potongan dan kredit yang sudah disetujui sudah tercermin di sisa tagihan.
+
+## Mencetak kuitansi
+
+1. Di **Kasir**, buka pembayaran yang sudah punya kuitansi, lalu pilih **Cetak kuitansi**. Bisa juga lewat alamat `/billing/payments/{id}/kuitansi`.
+2. Kuitansi baru tersedia setelah penerimaan dikonfirmasi dan nomor kuitansi terbit.
+
+Isi kuitansi:
+- nomor kuitansi;
+- diterima dari: pasien dengan nomor rekam medisnya, atau penjamin;
+- jumlah dalam kata (terbilang) dan dalam angka;
+- keperluan: nomor invoice, atau deposit;
+- cara bayar dan waktu diterima;
+- tempat tanda tangan petugas kasir.
+
+Tautan lama "Buka kwitansi terlindungi" masih ada sebagai dokumen polos tanpa kop.
+
 ## Ukuran kertas
 
 Setiap dokumen membawa ukuran kertasnya sendiri:
@@ -72,6 +103,7 @@ Setiap dokumen membawa ukuran kertasnya sendiri:
 | Bukti pendaftaran | A4, margin 12 mm |
 | Label pasien | 50 x 30 mm |
 | Tiket antrean | 80 x 110 mm |
+| Invoice dan kuitansi | A4, margin 12 mm |
 
 Pada dialog cetak, pilih printer yang sesuai dan biarkan ukuran kertas "default" atau sesuai dokumen.
 

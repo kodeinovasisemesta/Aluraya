@@ -11,6 +11,7 @@ import (
 	"aluraya/backend/internal/platform/audit"
 	amount "aluraya/backend/internal/platform/decimal"
 	"aluraya/backend/internal/platform/outbox"
+	"aluraya/backend/internal/platform/printing"
 	"aluraya/backend/internal/testutil"
 	"context"
 	"encoding/json"
@@ -426,6 +427,49 @@ func TestBillingPostgresIntegration(t *testing.T) {
 		must(db.Table("revenue.billing_receipts").Where("facility_id=?", foreign).Count(&count).Error)
 		if count != 0 {
 			t.Fatal("foreign scope fixture leaked")
+		}
+	})
+
+	t.Run("prints number issued invoices and receipts only (B3)", func(t *testing.T) {
+		post := func(kind, id string) (int, printing.Receipt) {
+			t.Helper()
+			r, e := svc.recordPrint(ctx, p, kind, id, "print-test")
+			var problem *billingProblem
+			switch {
+			case e == nil:
+				return 201, r
+			case errors.As(e, &problem):
+				return problem.Status, r
+			case errors.Is(e, gorm.ErrRecordNotFound):
+				return 404, r
+			}
+			t.Fatal(e)
+			return 0, r
+		}
+		var invoice BillingInvoice
+		must(db.Where("facility_id=? AND status='issued'", facility).Order("created_at").Take(&invoice).Error)
+		var receipt BillingReceipt
+		must(db.Where("facility_id=?", facility).Order("created_at").Take(&receipt).Error)
+		if code, r := post("invoice", invoice.ID); code != 201 || r.Sequence != 1 || r.Reprint {
+			t.Fatalf("invoice print %d %+v", code, r)
+		}
+		if code, r := post("invoice", invoice.ID); code != 201 || r.Sequence != 2 || !r.Reprint {
+			t.Fatalf("invoice reprint %d %+v", code, r)
+		}
+		if code, r := post("receipt", receipt.ID); code != 201 || r.Sequence != 1 {
+			t.Fatalf("receipt print %d %+v", code, r)
+		}
+		var draft BillingInvoice
+		if db.Where("facility_id=? AND status<>'issued'", facility).Take(&draft).Error == nil {
+			if code, _ := post("invoice", draft.ID); code != 409 {
+				t.Fatalf("non-issued invoice printed: %d", code)
+			}
+		}
+		if code, _ := post("receipt", id()); code != 404 {
+			t.Fatalf("unknown receipt: %d", code)
+		}
+		if code, _ := post("invoice", "not-a-uuid"); code != 422 {
+			t.Fatalf("invalid id: %d", code)
 		}
 	})
 
