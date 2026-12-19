@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clinics, plan } from "./seed-papan-rawat-jalan.mjs";
+import { clinics, plan, scheduleFor } from "./seed-papan-rawat-jalan.mjs";
 
 test("rencana 25 pasien DEMO tetap sama setiap kali dijalankan", () => {
   assert.deepEqual(plan(), plan());
@@ -25,4 +25,23 @@ test("setiap poli mendapat pasien, campuran BPJS/umum, SEP hanya untuk BPJS", ()
 
 test("pasien poli anak berusia anak", () => {
   for (const r of plan().filter(r => r.clinic === "DEMO_POLI_ANAK")) assert.ok(Number(r.birth_date.slice(0, 4)) >= 2014);
+});
+
+test("jadwal: pakai yang terbit, draf hanya bila belum lewat, selain itu buat baru setelah jadwal yang berjalan", () => {
+  const now = Date.parse("2026-12-19T01:00:00Z"), base = "DEMO_PP_DALAM_20261219", dok = "dok-1";
+  const at = minutes => new Date(now + minutes * 60000).toISOString();
+  const published = { code: base, status: "published", doctor_staff_id: dok, starts_at: at(-60), ends_at: at(300) };
+  assert.equal(scheduleFor([published], base, dok, now).reuse, published);
+  const futureDraft = { code: base, status: "draft", doctor_staff_id: dok, starts_at: at(10), ends_at: at(300) };
+  assert.equal(scheduleFor([futureDraft], base, dok, now).draft, futureDraft);
+  // Draf lama yang jamnya lewat dan jadwal kemarin yang masih berjalan sampai 02.25 WIB.
+  const staleDraft = { code: base, status: "draft", doctor_staff_id: dok, starts_at: at(-40), ends_at: at(300) };
+  const yesterday = { code: "DEMO_PP_DALAM_20261218", status: "published", doctor_staff_id: dok, starts_at: at(-600), ends_at: at(85) };
+  const other = { code: "LAIN", status: "published", doctor_staff_id: "dok-2", starts_at: at(-60), ends_at: at(500) };
+  const { create } = scheduleFor([staleDraft, yesterday, other], base, dok, now);
+  assert.equal(create.code, base + "_2");
+  assert.equal(create.starts_at, at(86));
+  assert.equal(Date.parse(create.ends_at) - Date.parse(create.starts_at), 6 * 3600000);
+  assert.equal(scheduleFor([], base, dok, now).create.starts_at, at(3));
+  assert.equal(scheduleFor([], base, dok, now).create.code, base);
 });

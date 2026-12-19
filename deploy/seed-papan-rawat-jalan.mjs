@@ -59,6 +59,27 @@ export function plan() {
   });
 }
 
+// Pilih jadwal hari ini untuk satu dokter tanpa menghapus apa pun:
+//   - pakai jadwal terbit dengan kode hari ini bila ada;
+//   - pakai draf hanya bila jam mulainya masih di depan (draf yang sudah lewat tidak bisa diterbitkan);
+//   - selain itu buat jadwal baru dengan kode berikutnya (_2, _3, ...) yang dimulai setelah
+//     jadwal terbit dokter yang masih berjalan, misalnya jadwal kemarin yang berakhir dini hari.
+export function scheduleFor(schedules, base, doctorID, now = Date.now()) {
+  const ours = schedules.filter(s => s.code === base || s.code.startsWith(base + "_"));
+  const published = ours.find(s => s.status === "published");
+  if (published) return { reuse: published };
+  const draft = ours.find(s => s.status === "draft" && Date.parse(s.starts_at) > now + 60000);
+  if (draft) return { draft };
+  const taken = new Set(schedules.map(s => s.code));
+  let code = base;
+  for (let n = 2; taken.has(code); n++) code = `${base}_${n}`;
+  const busyUntil = schedules
+    .filter(s => s.status === "published" && s.doctor_staff_id === doctorID && Date.parse(s.ends_at) > now)
+    .reduce((latest, s) => Math.max(latest, Date.parse(s.ends_at) + 60000), 0);
+  const start = Math.max(now + 180000, busyUntil);
+  return { create: { code, starts_at: new Date(start).toISOString(), ends_at: new Date(start + 6 * 3600000).toISOString() } };
+}
+
 async function main() {
   const { ADMIN_PASSWORD, REVIEWER_PASSWORD } = process.env;
   if (!ADMIN_PASSWORD || !REVIEWER_PASSWORD) throw new Error("Isi ADMIN_PASSWORD dan REVIEWER_PASSWORD.");
@@ -101,10 +122,12 @@ async function main() {
         await approve("people/privileges", { staff_id: doctor.id, credential_id: cred.id, unit_id: unit.id, action_code: ACTION, effective_from: iso(-0.5), effective_until: iso(300) });
       }
       const code = `DEMO_PP_${c.unit.replace("DEMO_POLI_", "")}_${stamp}`;
-      let schedule = schedules.find(s => s.code === code && s.status === "published");
+      const choice = scheduleFor(schedules, code, doctor.id);
+      let schedule = choice.reuse;
       if (!schedule) {
-        schedule = schedules.find(s => s.code === code && s.status === "draft") ?? await post("frontdesk/schedules", { code, name: `Praktik ${c.unitName}`, unit_id: unit.id, doctor_staff_id: doctor.id, action_code: ACTION, starts_at: new Date(Date.now() + 180000).toISOString(), ends_at: new Date(Date.now() + 6 * 3600000).toISOString(), equipment_id: "", quota: 12, reason: "Simulasi papan rawat jalan lokal" });
+        schedule = choice.draft ?? await post("frontdesk/schedules", { ...choice.create, name: `Praktik ${c.unitName}`, unit_id: unit.id, doctor_staff_id: doctor.id, action_code: ACTION, equipment_id: "", quota: 12, reason: "Simulasi papan rawat jalan lokal" });
         schedule = await post(`frontdesk/schedules/${schedule.id}/publish`, { version: schedule.version, reason: "Simulasi papan rawat jalan lokal" });
+        schedules.push(schedule);
       }
       scheduleOf[c.unit] = schedule;
       console.log(`poli ${c.unit}: ${c.doctor}, jadwal ${schedule.code}`);
