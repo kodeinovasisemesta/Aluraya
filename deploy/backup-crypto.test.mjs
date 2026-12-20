@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 test("development backups round-trip and reject tampering/wrong passphrases without overwriting files", async () => {
   const dir = await mkdtemp(join(tmpdir(), "aluraya-crypto-test-"));
   const script = new URL("backup-crypto.mjs", import.meta.url);
-  const run = (operation, source, destination, passphrase = "synthetic-test-passphrase-only") => spawnSync(process.execPath, [script.pathname, operation, source, destination], { env: { ...process.env, BACKUP_PASSPHRASE: passphrase }, stdio: "pipe" });
+  const run = (operation, source, destination, passphrase = "synthetic-test-passphrase-only") => spawnSync(process.execPath, [fileURLToPath(script), operation, source, destination], { env: { ...process.env, BACKUP_PASSPHRASE: passphrase }, stdio: "pipe" });
   try {
     const source = join(dir, "source"), encrypted = join(dir, "encrypted"), restored = join(dir, "restored");
     const bytes = Buffer.from("Aluraya synthetic backup fixture.\n".repeat(1000));

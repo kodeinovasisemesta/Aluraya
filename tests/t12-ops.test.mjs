@@ -4,6 +4,7 @@ import { readFile, mkdtemp, writeFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { validateMigration } from "../deploy/pilot/validate.mjs";
 import { validateDrillArguments } from "../deploy/pilot/recovery-drill.mjs";
 
@@ -89,7 +90,7 @@ test("restricted input report stays sanitized and unsupported or incomplete data
 test("CLI creates private report exclusively and does not expose source records", async () => {
   const dir=await mkdtemp(path.join(tmpdir(),"aluraya-t12-ops-")), source=path.join(dir,"source.json"),out=path.join(dir,"report.json");
   await writeFile(source,JSON.stringify(fixture),{mode:0o600});
-  const script=new URL("../deploy/pilot/validate.mjs",import.meta.url).pathname;
+  const script=fileURLToPath(new URL("../deploy/pilot/validate.mjs",import.meta.url));
   const run=()=>spawnSync(process.execPath,[script,source,"--output",out],{encoding:"utf8"});
   const result=run();assert.equal(result.status,0,result.stderr);
   const summary=JSON.parse(result.stdout);assert.equal(summary.status,"validation_passed");assert.match(summary.report_sha256,/^[a-f0-9]{64}$/);
