@@ -11,6 +11,8 @@
     "web:start": "npm run start --workspace @aluraya/web",
     "web:lint": "npm run lint --workspace @aluraya/web",
     "web:typecheck": "npm run typecheck --workspace @aluraya/web",
-    "web:test": "npm run test --workspace @aluraya/web"
+    "web:test": "npm run test --workspace @aluraya/web",
+    "web:format": "npm run format:changed --workspace @aluraya/web --",
+    "web:format-check": "npm run format:check-changed --workspace @aluraya/web --"
   }
 }

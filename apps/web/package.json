@@ -9,7 +9,9 @@
     "start": "next start --hostname 0.0.0.0",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --test tests/*.test.mjs src/features/revenue/*.test.mjs"
+    "test": "node --test tests/*.test.mjs src/features/revenue/*.test.mjs",
+    "format:changed": "node scripts/format-changed.mjs",
+    "format:check-changed": "node scripts/format-changed.mjs --check"
   },
   "dependencies": {
     "@chakra-ui/react": "3.38.0",
@@ -26,6 +28,7 @@
     "@types/react-dom": "19.3.0",
     "eslint": "10.15.0",
     "eslint-config-next": "16.4.6",
+    "prettier": "3.10.3",
     "typescript": "7.0.2"
   }
 }
