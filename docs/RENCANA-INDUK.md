@@ -73,7 +73,7 @@ Tujuannya mengamankan kode dan lingkungan kerja sebelum fitur baru ditambah. Per
 - [ ] 0.5 Pasang Prettier untuk web, dan tulis aturan format di AGENTS.md. Format diterapkan hanya pada file yang sedang disentuh.
 - [ ] 0.6 Rapikan folder: hapus worktree lama dengan `git worktree remove`, dan pindahkan `Aluraya-repo.zip` serta file `.log` ke luar project.
 - [ ] 0.7 Perbarui `IMPLEMENTATION-STATUS.md` agar sesuai kenyataan. Simpan salinan rencana ini sebagai `docs/RENCANA-INDUK.md` untuk acuan Claude Code.
-- [ ] 0.8 Buat folder `docs/keputusan/` beserta template keputusan dan change request.
+- [x] 0.8 Buat folder `docs/keputusan/` beserta template keputusan dan change request.
 
 **Gate 0:** CI hijau di GitHub, `make check` lulus, build berhasil tanpa internet, dan tidak ada commit lokal yang belum di-push.
 
