@@ -1,9 +1,17 @@
 import type { Metadata } from "next";
 import { Provider } from "@/components/ui/provider";
-import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+// Inter 4.1 resmi (rsms/inter, OFL), disimpan di repo agar build tidak butuh internet.
+// File lengkap ini memuat fitur cv05/cv08/zero/tnum yang dipakai di theme/system.ts.
+const inter = localFont({
+  src: "./fonts/InterVariable.woff2",
+  weight: "100 900",
+  style: "normal",
+  variable: "--font-inter",
+  display: "swap"
+});
 
 export const metadata: Metadata = {
   title: { default: "Aluraya · Ruang kerja", template: "%s · Aluraya" },
