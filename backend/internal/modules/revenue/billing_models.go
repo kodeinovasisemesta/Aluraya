@@ -11,6 +11,7 @@ type BillingInvoice struct {
 	FacilityID         string          `json:"facility_id"`
 	Number             string          `json:"number"`
 	EncounterID        string          `json:"encounter_id"`
+	ServiceKind        string          `json:"service_kind"`
 	OriginalPatientID  string          `json:"original_patient_id"`
 	CanonicalPatientID string          `json:"canonical_patient_id"`
 	PatientSnapshot    json.RawMessage `json:"patient_snapshot" gorm:"type:jsonb"`

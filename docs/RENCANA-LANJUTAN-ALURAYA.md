@@ -28,7 +28,7 @@ Semua butir di sini bisa dikerjakan tanpa keputusan RS. Butir yang menunggu kepu
 |---|---|---|
 | C1 | Bayar non-tunai dan gabungan cara bayar | ✅ 20 Des: master cara bayar (bawaan tunai, transfer, debit, kartu kredit, QRIS), non-tunai manual dengan nomor referensi dijurnal ke bank, gabungan hingga 5 cara bayar semua-atau-tidak, rekap non-tunai per shift; belum terhubung ke bank ([panduan](PANDUAN-KASIR-TUNAI.md)) |
 | C2 | Draft tagihan otomatis | ✅ 20 Des: daftar "Kunjungan selesai, siap ditagih" (rawat jalan, IGD, rawat inap; 30 hari; belum ada invoice), satu klik memilih semua charge layak; identitas tetap dicocokkan petugas ([panduan](PANDUAN-PETUGAS-INVOICE.md)) |
-| C5 | Tab kasir per layanan | Rawat jalan, IGD, rawat inap; rekap tutup kasir per layanan, tunai dan non-tunai |
+| C5 | Tab kasir per layanan | ✅ 20 Des: invoice mencatat layanan asal (rawat jalan, IGD, rawat inap), tab layanan di daftar invoice, rekap shift per layanan tunai dan non-tunai ([panduan](PANDUAN-KASIR-TUNAI.md)) |
 
 ## Sprint 4 · Papan untuk perawat dan pendaftaran
 

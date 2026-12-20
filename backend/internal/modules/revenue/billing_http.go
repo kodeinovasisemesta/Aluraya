@@ -491,6 +491,12 @@ func (s *BillingService) list(ctx context.Context, tx *gorm.DB, p identityapi.Pr
 			return nil, bInvalid("Filter invoice tidak berlaku pada daftar ini.")
 		}
 	}
+	if service := r.URL.Query().Get("service"); service != "" {
+		if kind != "invoices" || (service != "outpatient" && service != "emergency" && service != "inpatient" && service != "unknown") {
+			return nil, bInvalid("Filter layanan hanya untuk invoice: outpatient, emergency, inpatient atau unknown.")
+		}
+		q = q.Where("service_kind=?", service)
+	}
 	status := r.URL.Query().Get("status")
 	if status != "" {
 		q = q.Where("status=?", status)

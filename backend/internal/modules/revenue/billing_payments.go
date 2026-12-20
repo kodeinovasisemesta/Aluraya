@@ -79,7 +79,21 @@ func (s *BillingService) shiftTotals(ctx context.Context, tx *gorm.DB, v Billing
 	if e != nil {
 		return nil, e
 	}
-	return map[string]any{"opening_cash": v.OpeningCash, "cash_receipts": totals.Receipts, "cash_refunds": totals.Refunds, "expected_cash": expected, "noncash_receipts": totals.Noncash}, nil
+	// Per-service recap (C5): receipts by the invoice's service, deposits apart.
+	byService := []struct {
+		Service string         `json:"service"`
+		Cash    amount.Decimal `json:"cash"`
+		Noncash amount.Decimal `json:"noncash"`
+	}{}
+	if e := tx.WithContext(ctx).Raw(`SELECT COALESCE(i.service_kind,'deposit') AS service,
+  COALESCE(sum(p.amount) FILTER (WHERE p.method='cash'),0)::numeric(20,4) AS cash,
+  COALESCE(sum(p.amount) FILTER (WHERE p.method='digital' AND p.channel<>''),0)::numeric(20,4) AS noncash
+ FROM revenue.billing_payments p LEFT JOIN revenue.billing_invoices i ON i.id=p.invoice_id AND i.facility_id=p.facility_id
+ WHERE p.facility_id=? AND p.shift_id=? AND p.status='confirmed'
+ GROUP BY 1 ORDER BY 1`, v.FacilityID, v.ID).Scan(&byService).Error; e != nil {
+		return nil, e
+	}
+	return map[string]any{"opening_cash": v.OpeningCash, "cash_receipts": totals.Receipts, "cash_refunds": totals.Refunds, "expected_cash": expected, "noncash_receipts": totals.Noncash, "by_service": byService}, nil
 }
 func (s *BillingService) createShift(ctx context.Context, tx *gorm.DB, p identityapi.Principal, in BillingShiftInput, req string) (any, error) {
 	if e := bEvidence(in.Reason, in.EvidenceRef); e != nil {

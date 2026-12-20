@@ -1,5 +1,25 @@
 # Status Implementasi Aluraya
 
+**20 Desember 2026 · Kasir per layanan (C5).** Migrasi `000126_invoice_service_kind`.
+
+- **Data:**
+  - Kolom `billing_invoices.service_kind`, berisi outpatient, emergency, inpatient atau unknown.
+  - Invoice lama diisi dari `frontdesk.encounters`. Penjaga invoice dimatikan hanya selama pengisian itu.
+- **Backend:**
+  - `createInvoice` mengisi layanan dari `ResolveEncounter`.
+  - Daftar invoice menerima filter `service=`.
+  - `shiftTotals` menambah `by_service`: tunai dan non-tunai per layanan, dengan deposit sebagai baris tersendiri.
+- **Web:**
+  - Tab layanan dan label layanan di daftar invoice.
+  - Tabel **Rekap per layanan** di rincian shift.
+  - Baris non-tunai Rp 0 kini disembunyikan.
+- **Tes:**
+  - Asersi C5 di subtes C1 `TestBillingPostgresIntegration`: semua invoice uji tercatat rawat jalan, dan rekap rawat jalan berisi tunai dan non-tunai.
+  - Web `service-recap.test.mjs`. Total 250 tes web.
+- **Di layar (browser bawaan):**
+  - Akun petugas invoice demo: tab IGD kosong, dan invoice rawat inap berlabel "Rawat inap".
+  - Akun kasir demo: rekap shift menampilkan Rawat inap Rp 825.000 tunai dan Rp 0 non-tunai.
+
 **20 Desember 2026 · Kunjungan selesai siap ditagih (C2).** Tidak ada migrasi.
 
 - **Port dan API:**

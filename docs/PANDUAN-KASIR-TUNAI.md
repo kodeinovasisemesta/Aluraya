@@ -49,3 +49,15 @@ Cara bayar diambil dari master. Daftar bawaannya adalah Tunai, Transfer bank, Ka
 
 **Keterbatasan:** sistem belum terhubung ke bank atau mesin EDC. Kasir wajib memeriksa bukti fisik atau struk sebelum menyimpan.
 
+## Kasir per layanan
+
+**Tab layanan:** daftar **Invoice & piutang** punya tab **Semua layanan**, **Rawat jalan**, **IGD** dan **Rawat inap**.
+- Setiap invoice mencatat layanan asalnya dari jenis kunjungan saat invoice dibuat.
+- Nomor invoice di daftar diberi label layanannya.
+
+**Rekap per layanan saat tutup kasir:** di **Shift kas → Periksa rekonsiliasi shift**, tabel **Rekap per layanan** menjumlah penerimaan yang terkonfirmasi di shift itu.
+- Penerimaan dikelompokkan menurut layanan: Rawat jalan, IGD dan Rawat inap.
+- Deposit pasien yang tidak terkait invoice tampil di baris terpisah, **Deposit pasien**.
+- Setiap baris dipisah menjadi kolom tunai dan non-tunai.
+- Kas diharapkan tetap dihitung dari tunai saja.
+

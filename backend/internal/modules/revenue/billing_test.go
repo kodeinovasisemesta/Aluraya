@@ -153,7 +153,7 @@ func TestBillingPostgresIntegration(t *testing.T) {
 		if requireChargeTx(tx) != nil || f != facility || id != encounterID {
 			return nil, gorm.ErrRecordNotFound
 		}
-		return bRaw(map[string]any{"id": encounterID, "original_patient_id": patientID, "version": 1}), nil
+		return bRaw(map[string]any{"id": encounterID, "encounter_kind": "outpatient", "original_patient_id": patientID, "version": 1}), nil
 	}, LookupChargeFinance: financeSvc.LookupChargeFinance, RecordFinance: func(ctx context.Context, tx *gorm.DB, f, a string, in revenueapi.BillingFinanceInput, request string) (json.RawMessage, error) {
 		if requireChargeTx(tx) != nil || f != facility {
 			return nil, errors.New("Finance requires caller transaction")
@@ -499,6 +499,24 @@ func TestBillingPostgresIntegration(t *testing.T) {
 		must(e)
 		if nc := totals["noncash_receipts"].(amount.Decimal); nc.String() == "0" || nc.String() == "0.0000" {
 			t.Fatalf("shift noncash %v", totals)
+		}
+		// C5: invoices carry their service; the shift recap splits by it.
+		var unservice int64
+		must(db.Model(&BillingInvoice{}).Where("facility_id=? AND service_kind<>'outpatient'", facility).Count(&unservice).Error)
+		if unservice != 0 {
+			t.Fatalf("%d invoices without outpatient service kind", unservice)
+		}
+		raw, _ := json.Marshal(totals["by_service"])
+		var rows []struct{ Service, Cash, Noncash string }
+		must(json.Unmarshal(raw, &rows))
+		found := false
+		for _, r := range rows {
+			if r.Service == "outpatient" && r.Cash != "0.0000" && r.Noncash != "0.0000" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("by service recap %s", raw)
 		}
 	})
 	t.Run("ready to bill lists completed visits without an invoice (C2)", func(t *testing.T) {

@@ -10,6 +10,7 @@ import { useDetailPatient } from "./sources";
 import { DepositRefundForm } from "./oversight";
 import { activeMethods, methodLabel, type PaymentMethod } from "./payment-rules";
 import { SplitPayment } from "./split-payment";
+import { serviceLabels, sortedRecap } from "./service-rules";
 
 type ShiftHistory = { id: string; action: string; version: number; actor_id?: string | null; occurred_at?: string; snapshot: Shift };
 const shiftHistoryLabels: Record<string, string> = { shift_opened: "Shift dibuka", shift_close: "Penghitungan diajukan", shift_return_close: "Dikembalikan untuk hitung ulang", shift_recount: "Hitung ulang diajukan", shift_approve_close: "Penutupan disetujui" };
@@ -53,7 +54,11 @@ export function Shifts() {
     {current && <Panel title="Rincian dan hitung kas">
       <Details><Datum label="Shift / versi" value={`${shortID(current.id)} · v${current.version}`} /><Datum label="Status"><Status value={current.status} /></Datum><Datum label="Kas awal"><Money value={current.opening_cash} /></Datum><Datum label="Kas diharapkan"><Money value={current.expected_cash ?? detail.data?.totals?.expected_cash} /></Datum><Datum label="Kas dihitung"><Money value={current.counted_cash} /></Datum><Datum label="Selisih hitung"><Money value={current.difference} /></Datum></Details>
       {current.status === "recount_pending" && <Box p="4" mb="4" bg="#FEF3E2" borderRadius="md"><Text fontSize="sm" fontWeight="600">Reviewer meminta hitung ulang; pergerakan tunai tetap dibekukan.</Text><Text fontSize="sm" mt="2">Alasan: {current.reason}</Text><Text fontSize="sm">Bukti: {current.evidence_ref}</Text></Box>}
-      {detail.data?.totals?.noncash_receipts && <Text fontSize="12px" my="2">Penerimaan non-tunai di shift ini (tidak masuk laci kas): <Money value={detail.data.totals.noncash_receipts} /></Text>}
+      {!!detail.data?.totals?.by_service?.length && <Box border="1px solid #DAE1E7" borderRadius="md" my="3" fontSize="12px">
+        <HStack bg="#F1F4F6" px="3" py="1.5" fontWeight="700"><Text flex="2">Rekap per layanan</Text><Text flex="1" textAlign="right">Tunai</Text><Text flex="1" textAlign="right">Non-tunai</Text></HStack>
+        {sortedRecap(detail.data.totals.by_service).map(row => <HStack key={row.service} px="3" py="1.5" borderTop="1px solid #EEF1F4"><Text flex="2">{serviceLabels[row.service] ?? row.service}</Text><Text flex="1" textAlign="right"><Money value={row.cash} /></Text><Text flex="1" textAlign="right"><Money value={row.noncash} /></Text></HStack>)}
+      </Box>}
+      {hasPositiveAmount(detail.data?.totals?.noncash_receipts ?? "0") && <Text fontSize="12px" my="2">Penerimaan non-tunai di shift ini (tidak masuk laci kas): <Money value={detail.data?.totals?.noncash_receipts} /></Text>}
       {(detail.data?.payments ?? []).map(row => <Text key={row.id} fontSize="12px" my="2">Penerimaan {shortID(row.id)} · {methodLabel(row.method, row.channel)} · <Money value={row.amount} /> · {row.status}</Text>)}
       {(detail.data?.refunds ?? []).map(row => <Text key={row.id} fontSize="12px" my="2">Refund {shortID(row.id)} · <Money value={row.amount} /> · {row.status}</Text>)}
       <HStack gap="3" flexWrap="wrap" mt="4">

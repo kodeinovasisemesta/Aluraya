@@ -363,7 +363,11 @@ func (s *BillingService) createInvoice(ctx context.Context, tx *gorm.DB, p ident
 	if e != nil || len(charges)+len(groups) < 1 || len(charges)+len(groups) > 200 {
 		return nil, bInvalid("Invoice memerlukan1–200 charge/grup paket unik.")
 	}
-	v := BillingInvoice{ID: bID(), FacilityID: p.FacilityID, EncounterID: in.EncounterID, OriginalPatientID: in.PatientID, CanonicalPatientID: snap.Canonical.ID, PatientSnapshot: bRaw(snap), Currency: "IDR", DueDate: in.DueDate, Status: "draft", Version: 1, Reason: in.Reason, EvidenceRef: in.EvidenceRef, CreatedBy: p.ID, CreatedAt: s.now(), UpdatedAt: s.now()}
+	service, e := s.serviceKind(ctx, tx, p.FacilityID, in.EncounterID)
+	if e != nil {
+		return nil, e
+	}
+	v := BillingInvoice{ID: bID(), FacilityID: p.FacilityID, EncounterID: in.EncounterID, ServiceKind: service, OriginalPatientID: in.PatientID, CanonicalPatientID: snap.Canonical.ID, PatientSnapshot: bRaw(snap), Currency: "IDR", DueDate: in.DueDate, Status: "draft", Version: 1, Reason: in.Reason, EvidenceRef: in.EvidenceRef, CreatedBy: p.ID, CreatedAt: s.now(), UpdatedAt: s.now()}
 	v.Number, e = s.number(ctx, tx, p.FacilityID, "inv")
 	if e != nil {
 		return nil, e
@@ -610,4 +614,25 @@ func (s *BillingService) LookupBillingInvoice(ctx context.Context, tx *gorm.DB, 
 	}
 	v, e := s.invoiceRead(ctx, tx, facility, id)
 	return bRaw(v), e
+}
+
+// serviceKind is the service an invoice belongs to (C5), taken from the
+// encounter kind when the invoice is created.
+func (s *BillingService) serviceKind(ctx context.Context, tx *gorm.DB, facility, encounter string) (string, error) {
+	if s.ports.ResolveEncounter == nil {
+		return "unknown", nil
+	}
+	raw, e := s.ports.ResolveEncounter(ctx, tx, facility, encounter)
+	if e != nil {
+		return "", e
+	}
+	var ref struct {
+		Kind string `json:"encounter_kind"`
+	}
+	_ = json.Unmarshal(raw, &ref)
+	switch ref.Kind {
+	case "outpatient", "emergency", "inpatient":
+		return ref.Kind, nil
+	}
+	return "unknown", nil
 }
