@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
@@ -31,6 +32,9 @@ type Config struct {
 	EncryptionKey         []byte
 	RequireAdminMFA       bool
 	LocalDemoPasswordOnly bool
+	// TrustedProxies are web proxy addresses allowed to forward the browser's
+	// address (TRUSTED_PROXY_CIDRS). Empty: login limits use the peer address.
+	TrustedProxies []netip.Prefix
 }
 
 func ConfigFromEnv() (Config, error) {
@@ -63,6 +67,9 @@ func ConfigFromEnv() (Config, error) {
 		if err != nil {
 			return c, errors.New("invalid REQUIRE_ADMIN_MFA")
 		}
+	}
+	if c.TrustedProxies, err = parseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS")); err != nil {
+		return c, err
 	}
 	if v := os.Getenv("LOCAL_DEMO_PASSWORD_ONLY"); v != "" {
 		c.LocalDemoPasswordOnly, err = strconv.ParseBool(v)
@@ -367,10 +374,37 @@ func (s *Service) Bootstrap(ctx context.Context, email, password, name, facility
 var errCredentials = errors.New("invalid credentials")
 var errRateLimit = errors.New("too many login attempts")
 
-func (s *Service) consumeLimit(ctx context.Context, key string, max int) error {
+const (
+	// ipFailureLimit counts only failed sign-ins: staff behind one NAT address
+	// or proxy must not lock each other out by signing in successfully.
+	ipFailureLimit = 30
+	// accountAttemptLimit counts every attempt on one account.
+	accountAttemptLimit = 10
+)
+
+func (s *Service) limitBucket(key string) string {
 	mac := hmac.New(sha256.New, s.cfg.EncryptionKey)
 	_, _ = mac.Write([]byte("rate:" + key))
-	bucket := hex.EncodeToString(mac.Sum(nil))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// limitReached reports whether a bucket already holds max attempts in the
+// current window, without recording a new attempt.
+func (s *Service) limitReached(ctx context.Context, key string, max int) error {
+	var attempts []int
+	err := s.db.WithContext(ctx).Raw(`SELECT attempts FROM iam.login_limits WHERE bucket_key = ? AND window_start >= ?`,
+		s.limitBucket(key), s.now().Add(-15*time.Minute)).Scan(&attempts).Error
+	if err != nil {
+		return err
+	}
+	if len(attempts) > 0 && attempts[0] >= max {
+		return errRateLimit
+	}
+	return nil
+}
+
+func (s *Service) consumeLimit(ctx context.Context, key string, max int) error {
+	bucket := s.limitBucket(key)
 	now := s.now()
 	window := now.Add(-15 * time.Minute)
 	var attempts int
@@ -396,15 +430,27 @@ func (s *Service) localDemoAccount(email string) bool {
 func demoSessionHash(token string) string { return hash("local-demo:" + token) }
 
 func (s *Service) login(ctx context.Context, email, password, code, recovery, ip, requestID string, verifyMFA bool) (User, session, string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if err := s.limitReached(ctx, "ip:"+ip, ipFailureLimit); err != nil {
+		return User{}, session{}, "", err
+	}
+	if err := s.consumeLimit(ctx, "account:"+email, accountAttemptLimit); err != nil {
+		return User{}, session{}, "", err
+	}
+	u, sess, token, err := s.verifyLogin(ctx, email, password, code, recovery, requestID, verifyMFA)
+	if errors.Is(err, errCredentials) {
+		// Record the failure against the address. Reaching the limit here
+		// only affects the next attempt; this one already failed.
+		if e := s.consumeLimit(ctx, "ip:"+ip, ipFailureLimit); e != nil && !errors.Is(e, errRateLimit) {
+			return User{}, session{}, "", e
+		}
+	}
+	return u, sess, token, err
+}
+
+func (s *Service) verifyLogin(ctx context.Context, email, password, code, recovery, requestID string, verifyMFA bool) (User, session, string, error) {
 	var u User
 	var sess session
-	email = strings.ToLower(strings.TrimSpace(email))
-	if err := s.consumeLimit(ctx, "ip:"+ip, 30); err != nil {
-		return u, sess, "", err
-	}
-	if err := s.consumeLimit(ctx, "account:"+email, 10); err != nil {
-		return u, sess, "", err
-	}
 	err := s.db.WithContext(ctx).Where("lower(email) = ?", email).First(&u).Error
 	ph := s.dummyHash
 	if err == nil {

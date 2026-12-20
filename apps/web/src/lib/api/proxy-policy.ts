@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 export function permittedPath(segments: string[]): boolean {
   if (segments.some(s => !s || s === "." || s === ".." || /[/\\\x00-\x20]/.test(s))) return false;
   if (segments[0] === "people" && segments[1] === "attendance-assignments") return segments.length === 2;
@@ -119,6 +121,23 @@ export function permittedPath(segments: string[]): boolean {
     return /^pharmacy\/dispensing\/(?:references|worklist|policies(?:\/[^/]+\/(?:submit|approve))?|cases(?:\/[^/]+(?:\/(?:context|cancel|reviews|clarifications|stock|preparations|returns|reconciliations|adverse-reactions))?)?|clarifications(?:\/[^/]+\/(?:approve|reject))?|preparations\/[^/]+\/(?:verify|cancel|commit|label)|traces|recalls|disposals(?:\/[^/]+\/approve)?)$/.test(segments.join("/"));
   }
   return /^(auth(?:\/.*)?|admin\/(?:users|roles)(?:\/[^/]+)?|audit\/events|break-glass(?:\/[^/]+(?:\/review)?)?|access\/check|system\/status|platform\/(?:outbox|files|metrics)(?:\/.*)?|files(?:\/.*)?|outbox(?:\/.*)?|master\/letterhead|master\/(?:organization\/(?:facilities|units|rooms|beds|warehouses|service-classes)|catalogs)(?:\/[^/]+(?:\/(?:submit|approve|revise))?)?|pharmacy\/formulary(?:\/[^/]+(?:\/(?:submit|approve|revise))?)?|people\/(?:staff|assignments|credentials|privileges)(?:\/[^/]+(?:\/(?:submit|approve|revoke))?)?|people\/privilege-check|governance\/documents(?:\/[^/]+(?:\/(?:submit|approve|publish|retire|revisions|snapshot))?)?|quality\/cases(?:\/[^/]+(?:\/assign)?)?)$/.test(segments.join("/"));
+}
+
+/** TRUSTED_PROXY_HOPS: reverse proxies (such as Caddy) in front of Next.js, 0–5. Anything else means none. */
+export function trustedProxyHops(value: string | undefined): number {
+  return value && /^[0-5]$/.test(value) ? Number(value) : 0;
+}
+
+/**
+ * Browser address for the API's login limits. Each trusted proxy appends the
+ * address it received from, so the entry `hops` from the right was written by
+ * the outermost trusted proxy; anything further left came from the browser.
+ */
+export function forwardedClientIP(header: string | null, hops: number): string | undefined {
+  if (!header || !Number.isInteger(hops) || hops < 1) return undefined;
+  const entries = header.split(",").map(s => s.trim());
+  const candidate = entries[entries.length - hops];
+  return candidate && isIP(candidate) ? candidate : undefined;
 }
 
 export function sessionCookieOnly(header: string | null): string {

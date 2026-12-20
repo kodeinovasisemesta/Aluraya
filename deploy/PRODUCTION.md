@@ -32,7 +32,14 @@ This changes only `TRUSTED_ORIGINS`; it does not rotate database passwords, encr
 
 Verify `curl -fsS http://127.0.0.1:13100/health` from the host and `/health/ready` from an authorized container on the private Compose network. Use the documented bootstrap process with an explicit administrator, synthetic facility/unit identifiers and a password entered securely; immediately enroll MFA. There is no default administrator. Do not put passwords in shell history, source code, logs, or unprotected files.
 
-The API receives requests through the Next.js proxy. Its current IP limiter sees the proxy address, so users share an IP bucket; public use requires a reviewed trusted-proxy identity design and ingress throttling rather than trusting arbitrary forwarded headers.
+The API receives requests through the Next.js proxy. Login limits are 10 attempts per account and 30 **failed** attempts per browser address in 15 minutes; successful sign-ins do not count against the address, so staff behind one NAT address do not lock each other out.
+
+By default the API sees only the web container's address, so every browser shares one address bucket. To limit per browser address behind an HTTPS reverse proxy:
+
+- `TRUSTED_PROXY_HOPS` (web): the number of reverse proxies in front of Next.js, normally `1` for Caddy. The web proxy takes the browser address from that position of `X-Forwarded-For`, counted from the right, and forwards it as `X-Aluraya-Client-IP`. Keep `0` when nothing sits in front of Next.js: forwarded headers from browsers are then never used.
+- `TRUSTED_PROXY_CIDRS` (API): the web container's address range on the private Compose network, for example the subnet shown by `docker network inspect <project>_default`. The API accepts `X-Aluraya-Client-IP` only from these addresses. A range covering every address is refused.
+
+Set both, or neither. The reverse proxy must overwrite or append `X-Forwarded-For` itself (Caddy does by default) and must be the only route to the web port. Containers that share the proxy network can still choose the address they present, which affects only the per-address bucket; the per-account limit is unchanged. Ingress throttling at the reverse proxy remains recommended for public exposure.
 
 ## Key custody and recovery
 

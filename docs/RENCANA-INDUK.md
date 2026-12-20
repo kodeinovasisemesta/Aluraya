@@ -69,7 +69,7 @@ Tujuannya mengamankan kode dan lingkungan kerja sebelum fitur baru ditambah. Per
 - [ ] 0.1 Push 33 commit ke origin/staging. Lindungi branch main dan production, dan pastikan CI GitHub Actions hijau di setiap push.
 - [ ] 0.2 Jalankan `make check` lengkap di komputer sendiri (Go race, PostgreSQL, ClamAV), lalu catat hasilnya.
 - [x] 0.3 Simpan font Inter di project dan pakai `next/font/local`, supaya build tidak butuh internet.
-- [ ] 0.4 Perbaiki pembatas login: backend memakai IP asli klien dari header yang hanya dipercaya kalau datang dari proxy, dan batas per akun tetap dipertahankan. Tambahkan tes "40 staf login bersamaan tidak terkunci".
+- [x] 0.4 Perbaiki pembatas login: backend memakai IP asli klien dari header yang hanya dipercaya kalau datang dari proxy, dan batas per akun tetap dipertahankan. Tambahkan tes "40 staf login bersamaan tidak terkunci".
 - [ ] 0.5 Pasang Prettier untuk web, dan tulis aturan format di AGENTS.md. Format diterapkan hanya pada file yang sedang disentuh.
 - [ ] 0.6 Rapikan folder: hapus worktree lama dengan `git worktree remove`, dan pindahkan `Aluraya-repo.zip` serta file `.log` ke luar project.
 - [ ] 0.7 Perbarui `IMPLEMENTATION-STATUS.md` agar sesuai kenyataan. Simpan salinan rencana ini sebagai `docs/RENCANA-INDUK.md` untuk acuan Claude Code.

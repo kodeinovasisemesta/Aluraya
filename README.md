@@ -126,7 +126,7 @@ DPJP mencatat waktu pasien meninggalkan fasilitas pada panel **Penutupan kunjung
 
 ## Kemampuan yang tersedia
 
-- Sesi opaque berbasis database, logout/revocation, CSRF, exact trusted Origin dan rate limit login.
+- Sesi opaque berbasis database, logout/revocation, CSRF, exact trusted Origin dan rate limit login (10 percobaan per akun, 30 kegagalan per alamat browser per 15 menit; alamat asli dari reverse proxy lewat `TRUSTED_PROXY_HOPS`/`TRUSTED_PROXY_CIDRS`, lihat `deploy/PRODUCTION.md`).
 - Administrator, clinician dan viewer dengan izin serta scope fasilitas/unit di backend; perubahan akun mencabut sesi yang terdampak.
 - MFA TOTP untuk administrator, proteksi replay dan recovery code sekali pakai. SSO belum dikonfigurasi.
 - Audit append-only dengan runtime role yang tidak dapat mengubah/menghapus histori.

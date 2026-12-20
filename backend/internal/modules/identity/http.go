@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"strings"
 
@@ -175,10 +174,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		failure(w, r, 401, "INVALID_CREDENTIALS", "Email, kata sandi, atau kode verifikasi tidak sesuai.")
 		return
 	}
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
+	ip := clientIP(r, s.cfg.TrustedProxies)
 	u, sess, token, err := s.login(r.Context(), body.Email, body.Password, body.MFACode, body.RecoveryCode, ip, httpserver.RequestID(r.Context()), body.VerifyMFA)
 	if err != nil {
 		switch {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { permittedPath, sessionCookieOnly, boundedBody } from "../src/lib/api/proxy-policy.ts";
+import { permittedPath, sessionCookieOnly, boundedBody, forwardedClientIP, trustedProxyHops } from "../src/lib/api/proxy-policy.ts";
 
 test("inventory valuation allows only the worklist and scoped decisions or history", () => {
   const path = ["finance", "inventory-valuations"], id = "82fd8ab1-75be-454f-b49f-0249eb6517fb";
@@ -344,4 +344,21 @@ test("kasir: cara bayar dan pembayaran gabungan", () => {
 test("billing: daftar siap ditagih", () => {
   assert.equal(permittedPath("revenue/billing/ready-to-bill".split("/")), true);
   assert.equal(permittedPath("revenue/billing/ready-to-bill/x".split("/")), false);
+});
+
+test("client address is taken only from the configured number of trusted proxies", () => {
+  // No reverse proxy configured: forwarded headers are never trusted.
+  assert.equal(forwardedClientIP("203.0.113.7", 0), undefined);
+  assert.equal(forwardedClientIP("203.0.113.7", Number.NaN), undefined);
+  // One proxy (Caddy) in front of Next: it sets or appends the browser address last.
+  assert.equal(forwardedClientIP("203.0.113.7", 1), "203.0.113.7");
+  assert.equal(forwardedClientIP("198.51.100.66, 203.0.113.7", 1), "203.0.113.7", "a browser-supplied entry is ignored");
+  assert.equal(forwardedClientIP(" 2001:db8::1 ", 1), "2001:db8::1");
+  // Two proxies: the second-to-last entry was written by the outer proxy.
+  assert.equal(forwardedClientIP("198.51.100.66, 203.0.113.7, 10.0.0.2", 2), "203.0.113.7");
+  for (const bad of [null, "", "rumahsakit.local", "203.0.113.7:443", "<script>"]) assert.equal(forwardedClientIP(bad, 1), undefined, String(bad));
+  assert.equal(forwardedClientIP("203.0.113.7", 2), undefined, "fewer entries than proxies");
+  assert.equal(trustedProxyHops(undefined), 0);
+  assert.equal(trustedProxyHops("1"), 1);
+  for (const bad of ["", "-1", "1.5", "abc", "9"]) assert.equal(trustedProxyHops(bad), 0, bad);
 });

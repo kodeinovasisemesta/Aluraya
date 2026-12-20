@@ -1,6 +1,6 @@
 import { type NextRequest } from "next/server";
 import { apiBaseURL } from "@/lib/api/server";
-import { boundedBody, permittedPath, sessionCookieOnly } from "@/lib/api/proxy-policy";
+import { boundedBody, forwardedClientIP, permittedPath, sessionCookieOnly, trustedProxyHops } from "@/lib/api/proxy-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +16,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     if (value) headers.set(name, value);
   }
   headers.set("Cookie", sessionCookieOnly(request.headers.get("cookie")));
+  // The API trusts this only from TRUSTED_PROXY_CIDRS, for per-address login limits.
+  const clientIP = forwardedClientIP(request.headers.get("x-forwarded-for"), trustedProxyHops(process.env.TRUSTED_PROXY_HOPS));
+  if (clientIP) headers.set("X-Aluraya-Client-IP", clientIP);
   try {
     const body = ["GET", "HEAD"].includes(request.method) ? undefined : await boundedBody(request.body, 12 * 1024 * 1024);
     const response = await fetch(target, {
