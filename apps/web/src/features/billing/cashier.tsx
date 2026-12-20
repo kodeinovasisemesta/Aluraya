@@ -8,6 +8,8 @@ import { hasPositiveAmount, identityContext, type Allocation, type InvoiceContex
 import { PatientLookup } from "./patient";
 import { useDetailPatient } from "./sources";
 import { DepositRefundForm } from "./oversight";
+import { activeMethods, methodLabel, type PaymentMethod } from "./payment-rules";
+import { SplitPayment } from "./split-payment";
 
 type ShiftHistory = { id: string; action: string; version: number; actor_id?: string | null; occurred_at?: string; snapshot: Shift };
 const shiftHistoryLabels: Record<string, string> = { shift_opened: "Shift dibuka", shift_close: "Penghitungan diajukan", shift_return_close: "Dikembalikan untuk hitung ulang", shift_recount: "Hitung ulang diajukan", shift_approve_close: "Penutupan disetujui" };
@@ -51,7 +53,8 @@ export function Shifts() {
     {current && <Panel title="Rincian dan hitung kas">
       <Details><Datum label="Shift / versi" value={`${shortID(current.id)} · v${current.version}`} /><Datum label="Status"><Status value={current.status} /></Datum><Datum label="Kas awal"><Money value={current.opening_cash} /></Datum><Datum label="Kas diharapkan"><Money value={current.expected_cash ?? detail.data?.totals?.expected_cash} /></Datum><Datum label="Kas dihitung"><Money value={current.counted_cash} /></Datum><Datum label="Selisih hitung"><Money value={current.difference} /></Datum></Details>
       {current.status === "recount_pending" && <Box p="4" mb="4" bg="#FEF3E2" borderRadius="md"><Text fontSize="sm" fontWeight="600">Reviewer meminta hitung ulang; pergerakan tunai tetap dibekukan.</Text><Text fontSize="sm" mt="2">Alasan: {current.reason}</Text><Text fontSize="sm">Bukti: {current.evidence_ref}</Text></Box>}
-      {(detail.data?.payments ?? []).map(row => <Text key={row.id} fontSize="12px" my="2">Penerimaan {shortID(row.id)} · <Money value={row.amount} /> · {row.status}</Text>)}
+      {detail.data?.totals?.noncash_receipts && <Text fontSize="12px" my="2">Penerimaan non-tunai di shift ini (tidak masuk laci kas): <Money value={detail.data.totals.noncash_receipts} /></Text>}
+      {(detail.data?.payments ?? []).map(row => <Text key={row.id} fontSize="12px" my="2">Penerimaan {shortID(row.id)} · {methodLabel(row.method, row.channel)} · <Money value={row.amount} /> · {row.status}</Text>)}
       {(detail.data?.refunds ?? []).map(row => <Text key={row.id} fontSize="12px" my="2">Refund {shortID(row.id)} · <Money value={row.amount} /> · {row.status}</Text>)}
       <HStack gap="3" flexWrap="wrap" mt="4">
         {current.status === "open" && current.opened_by === session.user.id && <Button size="sm" colorPalette="brand" disabled={!canWrite || command.busy || !!action} onClick={() => setAction("close")}>Ajukan tutup dan hitung kas</Button>}
@@ -80,7 +83,11 @@ export function PaymentForm({ patient, invoice, changed, cancel }: {
   patient: Patient; invoice?: InvoiceCollection; changed: () => void; cancel: () => void;
 }) {
   const session = useSession(), shifts = useList<Shift>("revenue/billing/shifts", "&status=open&mine=true"), capability = useCapabilities();
-  const [method, setMethod] = useState("cash"), [occurredAt] = useState(jakartaInput), [amount, setAmount] = useState("");
+  const methodList = useDetail<{ items: PaymentMethod[] }>("revenue/billing/payment-methods");
+  const [method, setMethod] = useState("cash"), [occurredAt] = useState(jakartaInput), [amount, setAmount] = useState(""), [split, setSplit] = useState(false);
+  const noncash = activeMethods(methodList.data?.items ?? []).filter(m => m.settlement === "noncash");
+  const channel = method.startsWith("ch:") ? noncash.find(m => `ch:${m.code}` === method) : undefined;
+  const myShifts = shifts.items.filter(row => row.opened_by === session.user.id && row.status === "open");
   const command = useMutation(changed, true);
   const limitedCashier = session.permissions.includes("billing.cashier.write") && !session.permissions.includes("billing.write");
   const parties = [
@@ -92,7 +99,8 @@ export function PaymentForm({ patient, invoice, changed, cancel }: {
     const data = new FormData(event.currentTarget);
     try {
       const party = limitedCashier ? "patient" : invoice ? fv(data, "party") : "patient";
-      if (limitedCashier && (!invoice || method !== "cash")) throw new Error("Kasir ini hanya dapat menerima pembayaran tunai pasien pada invoice.");
+      if (limitedCashier && (!invoice || (method !== "cash" && !channel))) throw new Error("Kasir ini hanya dapat menerima pembayaran tunai atau non-tunai pasien pada invoice.");
+      if (channel?.requires_reference && fv(data, "external_reference").trim().length < 3) throw new Error(`Nomor referensi ${channel.name} wajib diisi.`);
       const nominal = money(fv(data, "amount"));
       if (invoice && (!parties.some(row => row.value === party) || subtractMoney(party === "patient" ? invoice.patientAvailable : invoice.payerAvailable, nominal).startsWith("-"))) {
         command.setError("Jumlah melebihi sisa yang dapat diterima untuk bagian pembayar ini.");
@@ -100,15 +108,17 @@ export function PaymentForm({ patient, invoice, changed, cancel }: {
       }
       const result = await command.run<{ item: Payment }>(limitedCashier ? "revenue/billing/cashier/payments" : "revenue/billing/payments", {
         ...identityContext(patient), ...(invoice ? { invoice_id: invoice.context.item.id } : {}),
-        kind: invoice ? "invoice" : "deposit", party, method, amount: nominal,
-        ...(method === "cash" ? { shift_id: fv(data, "shift_id") } : {}), received_at: utcInput(fv(data, "received_at")),
+        kind: invoice ? "invoice" : "deposit", party, method: channel ? "digital" : method, ...(channel ? { channel: channel.code } : {}), amount: nominal,
+        ...(method === "cash" || (channel && fv(data, "shift_id")) ? { shift_id: fv(data, "shift_id") } : {}), received_at: utcInput(fv(data, "received_at")),
         external_reference: fv(data, "external_reference"), reason: fv(data, "reason"), evidence_ref: fv(data, "evidence_ref"),
-      }, method === "cash" ? "Penerimaan tunai dan kuitansi tercatat." : "Intent digital tersimpan.");
+      }, method === "cash" ? "Penerimaan tunai dan kuitansi tercatat." : channel ? `Penerimaan ${channel.name} dan kuitansi tercatat.` : "Intent digital tersimpan.");
       if (result) cancel();
     } catch (error) { command.setError(error instanceof Error ? error.message : "Jumlah atau waktu belum sah."); }
   }
   return <Panel title={invoice ? undefined : "Terima deposit pasien"}>
-    <Feedback error={command.error || shifts.error || capability.error} />
+    <Feedback error={command.error || shifts.error || capability.error || methodList.error} />
+    {invoice && hasPositiveAmount(invoice.patientAvailable) && <HStack mb="3"><Button size="sm" variant={split ? "solid" : "outline"} onClick={() => setSplit(v => !v)}>{split ? "Kembali ke satu cara bayar" : "Bayar gabungan beberapa cara"}</Button></HStack>}
+    {split && invoice ? <SplitPayment patient={patient} invoiceID={invoice.context.item.id} available={invoice.patientAvailable} methods={methodList.data?.items ?? []} shifts={myShifts} limitedCashier={limitedCashier} changed={changed} cancel={cancel} /> :
     <form onSubmit={submit}><fieldset disabled={command.busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
       <Details>
         <Datum label="Pasien / MRN" value={`${patient.name} · ${patient.mrn}`} />
@@ -124,16 +134,16 @@ export function PaymentForm({ patient, invoice, changed, cancel }: {
         </>}
         <AmountField value={amount} onChange={setAmount} />
         <Select name="method" label="Metode penerimaan" value={method} onChange={setMethod}
-          options={[{ value: "cash", label: "Tunai aktual" }, ...(!limitedCashier && capability.data?.digital_payment ? [{ value: "digital", label: `Provider digital ${capability.data.provider ?? ""}` }] : [])]} />
-        {method === "cash" && <Select name="shift_id" label="Shift kas milik saya yang terbuka"
-          options={shifts.items.filter(row => row.opened_by === session.user.id && row.status === "open").map(row => ({ value: row.id, label: `${shortID(row.id)} · ${timeLabel(row.opened_at)}` }))} />}
-        <TextField name="received_at" label={method === "cash" ? "Waktu penerimaan aktual (WIB)" : "Waktu permintaan digital (WIB)"} type="datetime-local" initial={occurredAt} required />
-        <TextField name="external_reference" label="Referensi penerimaan / sumber (opsional)" maxLength={200} />
+          options={[{ value: "cash", label: "Tunai aktual" }, ...(invoice ? noncash.map(m => ({ value: `ch:${m.code}`, label: `${m.name} (catat manual)` })) : []), ...(!limitedCashier && capability.data?.digital_payment ? [{ value: "digital", label: `Provider digital ${capability.data.provider ?? ""}` }] : [])]} />
+        {(method === "cash" || channel) && <Select name="shift_id" key={channel ? "noncash" : "cash"} label={method === "cash" || limitedCashier ? "Shift kas milik saya yang terbuka" : "Shift kas untuk rekap (opsional)"} required={method === "cash" || limitedCashier}
+          options={myShifts.map(row => ({ value: row.id, label: `${shortID(row.id)} · ${timeLabel(row.opened_at)}` }))} />}
+        <TextField name="received_at" label={method === "digital" ? "Waktu permintaan digital (WIB)" : "Waktu penerimaan aktual (WIB)"} type="datetime-local" initial={occurredAt} required />
+        <TextField name="external_reference" key={channel?.code ?? "ref"} label={channel ? `Nomor referensi ${channel.name}${channel.requires_reference ? " (wajib)" : ""}` : "Referensi penerimaan / sumber (opsional)"} required={!!channel?.requires_reference} maxLength={200} />
       </Details>
       <Evidence />
-      <Confirmation>{method === "cash" ? "Saya telah mencocokkan identitas dan uang tunai yang diterima" : "Saya mengonfirmasi jumlah permintaan digital yang menunggu bukti provider"}{amount ? <> sebesar <Money value={amount} /></> : ""}.</Confirmation>
-      <FormButtons busy={command.busy} cancel={cancel} label={method === "cash" ? "Catat uang diterima dan receipt" : "Buat intent pembayaran digital"} />
-    </fieldset></form>
+      <Confirmation>{method === "cash" ? "Saya telah mencocokkan identitas dan uang tunai yang diterima" : channel ? `Saya telah mencocokkan identitas dan bukti ${channel.name} (struk EDC, bukti transfer atau QRIS)` : "Saya mengonfirmasi jumlah permintaan digital yang menunggu bukti provider"}{amount ? <> sebesar <Money value={amount} /></> : ""}.</Confirmation>
+      <FormButtons busy={command.busy} cancel={cancel} label={method === "cash" ? "Catat uang diterima dan receipt" : channel ? `Catat penerimaan ${channel.name}` : "Buat intent pembayaran digital"} />
+    </fieldset></form>}
   </Panel>;
 }
 export function PaymentRows({ rows, busy, inspect }: { rows: Payment[]; busy: boolean; inspect: (row: Payment) => void }) { return <>{rows.map(row => <Box key={row.id} borderTop="1px solid #DBE1E6" py="4" mt="3"><HStack justify="space-between" flexWrap="wrap"><Text fontWeight="600">{row.patient_snapshot?.canonical?.name ?? shortID(row.id)}</Text><Status value={row.status} /></HStack><Details><Datum label="Jumlah"><Money value={row.amount} /></Datum><Datum label="Jenis / bagian / metode" value={`${row.kind} / ${row.party} / ${row.method === "bank_transfer" ? "Transfer bank penjamin" : row.method}`} /><Datum label="Waktu dicatat" value={timeLabel(row.created_at)} /></Details><Button size="sm" variant="outline" disabled={busy} onClick={() => inspect(row)}>Periksa receipt dan status</Button></Box>)}</>; }

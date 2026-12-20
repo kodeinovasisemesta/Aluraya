@@ -4,6 +4,7 @@ import (
 	identityapi "aluraya/backend/internal/modules/identity/api"
 	amount "aluraya/backend/internal/platform/decimal"
 	"context"
+	"fmt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"strings"
@@ -28,6 +29,10 @@ type BillingPaymentInput struct {
 	ShiftID           *string   `json:"shift_id"`
 	ReceivedAt        time.Time `json:"received_at"`
 	ExternalReference string    `json:"external_reference"`
+	// Channel is a non-cash payment method code from master data (C1). With
+	// method "digital" it records a manual non-cash receipt instead of a gateway
+	// request.
+	Channel string `json:"channel"`
 }
 type BillingDepositInput struct {
 	BillingAction
@@ -62,8 +67,8 @@ func (s *BillingService) ownOpenShift(ctx context.Context, tx *gorm.DB, p identi
 	return v, nil
 }
 func (s *BillingService) shiftTotals(ctx context.Context, tx *gorm.DB, v BillingShift) (map[string]any, error) {
-	var totals struct{ Receipts, Refunds amount.Decimal }
-	if e := tx.WithContext(ctx).Raw(`SELECT COALESCE((SELECT sum(amount) FROM revenue.billing_payments WHERE facility_id=? AND shift_id=? AND method='cash' AND status='confirmed'),0)::numeric(20,4) AS receipts,COALESCE((SELECT sum(amount) FROM revenue.billing_refunds WHERE facility_id=? AND shift_id=? AND method='cash' AND status='confirmed'),0)::numeric(20,4) AS refunds`, v.FacilityID, v.ID, v.FacilityID, v.ID).Scan(&totals).Error; e != nil {
+	var totals struct{ Receipts, Refunds, Noncash amount.Decimal }
+	if e := tx.WithContext(ctx).Raw(`SELECT COALESCE((SELECT sum(amount) FROM revenue.billing_payments WHERE facility_id=? AND shift_id=? AND method='cash' AND status='confirmed'),0)::numeric(20,4) AS receipts,COALESCE((SELECT sum(amount) FROM revenue.billing_refunds WHERE facility_id=? AND shift_id=? AND method='cash' AND status='confirmed'),0)::numeric(20,4) AS refunds,COALESCE((SELECT sum(amount) FROM revenue.billing_payments WHERE facility_id=? AND shift_id=? AND method='digital' AND channel<>'' AND status='confirmed'),0)::numeric(20,4) AS noncash`, v.FacilityID, v.ID, v.FacilityID, v.ID, v.FacilityID, v.ID).Scan(&totals).Error; e != nil {
 		return nil, e
 	}
 	expected, e := bSum(v.OpeningCash, totals.Receipts)
@@ -74,7 +79,7 @@ func (s *BillingService) shiftTotals(ctx context.Context, tx *gorm.DB, v Billing
 	if e != nil {
 		return nil, e
 	}
-	return map[string]any{"opening_cash": v.OpeningCash, "cash_receipts": totals.Receipts, "cash_refunds": totals.Refunds, "expected_cash": expected}, nil
+	return map[string]any{"opening_cash": v.OpeningCash, "cash_receipts": totals.Receipts, "cash_refunds": totals.Refunds, "expected_cash": expected, "noncash_receipts": totals.Noncash}, nil
 }
 func (s *BillingService) createShift(ctx context.Context, tx *gorm.DB, p identityapi.Principal, in BillingShiftInput, req string) (any, error) {
 	if e := bEvidence(in.Reason, in.EvidenceRef); e != nil {
@@ -219,8 +224,19 @@ func (s *BillingService) createPayment(ctx context.Context, tx *gorm.DB, p ident
 	if e != nil {
 		return nil, e
 	}
-	if (in.Kind != "invoice" && in.Kind != "deposit") || (in.Party != "patient" && in.Party != "payer") || (in.Method != "cash" && in.Method != "digital") || len(in.ExternalReference) > 200 {
+	if (in.Kind != "invoice" && in.Kind != "deposit") || (in.Party != "patient" && in.Party != "payer") || (in.Method != "cash" && in.Method != "digital") || len(in.ExternalReference) > 200 || (in.Channel != "" && in.Method != "digital") {
 		return nil, bInvalid("Jenis, pihak, metode atau referensi pembayaran tidak sah.")
+	}
+	manual := in.Method == "digital" && in.Channel != ""
+	if manual {
+		method, e := s.noncashChannel(ctx, tx, p.FacilityID, in.Channel)
+		if e != nil {
+			return nil, e
+		}
+		in.ExternalReference = strings.TrimSpace(in.ExternalReference)
+		if method.RequiresReference && !textOK(in.ExternalReference, 3, 200) {
+			return nil, bInvalid("Nomor referensi " + method.Name + " wajib diisi (3-200 karakter).")
+		}
 	}
 	if in.ReceivedAt.IsZero() || in.ReceivedAt.After(s.now()) {
 		return nil, bInvalid("Waktu penerimaan/request harus aktual.")
@@ -251,11 +267,13 @@ func (s *BillingService) createPayment(ctx context.Context, tx *gorm.DB, p ident
 	} else if in.InvoiceID != nil || in.Party != "patient" {
 		return nil, bInvalid("Deposit hanya untuk pasien tanpa invoice.")
 	}
-	if in.Method == "cash" {
+	if in.Method == "cash" || (manual && in.ShiftID != nil) {
+		// Manual non-cash may name the cashier shift for the shift recap; it
+		// never counts as cash in the drawer.
 		if _, e = s.ownOpenShift(ctx, tx, p, in.ShiftID, in.ReceivedAt); e != nil {
 			return nil, e
 		}
-	} else {
+	} else if !manual {
 		if s.ports.Gateway == nil || !revCode.MatchString(s.ports.Provider) {
 			return nil, bUnavailable("Adapter pembayaran digital belum dikonfigurasi; gunakan alur yang tersedia.")
 		}
@@ -264,7 +282,11 @@ func (s *BillingService) createPayment(ctx context.Context, tx *gorm.DB, p ident
 		}
 	}
 	now := s.now()
-	v := BillingPayment{ID: bID(), FacilityID: p.FacilityID, OriginalPatientID: in.PatientID, CanonicalPatientID: snap.Canonical.ID, PatientSnapshot: bRaw(snap), InvoiceID: in.InvoiceID, Kind: in.Kind, Party: in.Party, Method: in.Method, Amount: value, Currency: "IDR", ShiftID: in.ShiftID, Status: "pending", Version: 1, Provider: s.ports.Provider, ExternalReference: in.ExternalReference, FinanceSnapshot: bRaw(map[string]any{}), Reason: in.Reason, EvidenceRef: in.EvidenceRef, CreatedBy: p.ID, ReceivedAt: in.ReceivedAt, CreatedAt: now, UpdatedAt: now}
+	provider := s.ports.Provider
+	if manual {
+		provider = ""
+	}
+	v := BillingPayment{ID: bID(), FacilityID: p.FacilityID, OriginalPatientID: in.PatientID, CanonicalPatientID: snap.Canonical.ID, PatientSnapshot: bRaw(snap), InvoiceID: in.InvoiceID, Kind: in.Kind, Party: in.Party, Method: in.Method, Amount: value, Currency: "IDR", ShiftID: in.ShiftID, Status: "pending", Version: 1, Provider: provider, ExternalReference: in.ExternalReference, Channel: in.Channel, FinanceSnapshot: bRaw(map[string]any{}), Reason: in.Reason, EvidenceRef: in.EvidenceRef, CreatedBy: p.ID, ReceivedAt: in.ReceivedAt, CreatedAt: now, UpdatedAt: now}
 	if e = tx.Create(&v).Error; e != nil {
 		return nil, e
 	}
@@ -273,6 +295,12 @@ func (s *BillingService) createPayment(ctx context.Context, tx *gorm.DB, p ident
 	}
 	if in.Method == "cash" {
 		if e = s.confirmPayment(ctx, tx, p, &v, "", in.EvidenceRef, in.ReceivedAt, req); e != nil {
+			return nil, e
+		}
+	} else if manual {
+		// The cashier saw the card slip, transfer proof or QRIS receipt; the
+		// unique external ID keeps manual receipts apart from gateway events.
+		if e = s.confirmPayment(ctx, tx, p, &v, "manual:"+v.ID, in.EvidenceRef, in.ReceivedAt, req); e != nil {
 			return nil, e
 		}
 	} else {
@@ -535,3 +563,60 @@ func (s *BillingService) cancelPayment(ctx context.Context, tx *gorm.DB, p ident
 }
 
 var _ = strings.TrimSpace
+
+// BillingSplitPaymentInput pays one invoice with several methods at once (C1),
+// for example part cash and part debit card. All parts are written in one
+// transaction: either every part is received or none.
+type BillingSplitPaymentInput struct {
+	BillingAction
+	InvoiceID  string          `json:"invoice_id"`
+	ShiftID    *string         `json:"shift_id"`
+	ReceivedAt time.Time       `json:"received_at"`
+	Tenders    []BillingTender `json:"tenders"`
+}
+
+type BillingTender struct {
+	// Channel is "TUNAI" for cash or a non-cash method code.
+	Channel           string `json:"channel"`
+	Amount            string `json:"amount"`
+	ExternalReference string `json:"external_reference"`
+}
+
+const maxTenders = 5
+
+func (s *BillingService) createSplitPayment(ctx context.Context, tx *gorm.DB, p identityapi.Principal, in BillingSplitPaymentInput, req string) (any, error) {
+	if len(in.Tenders) < 1 || len(in.Tenders) > maxTenders {
+		return nil, bInvalid("Pembayaran gabungan berisi 1 sampai 5 cara bayar.")
+	}
+	methods, e := s.paymentMethods(ctx, tx, p.FacilityID)
+	if e != nil {
+		return nil, e
+	}
+	settlement := map[string]string{}
+	for _, m := range methods {
+		if m.Active {
+			settlement[m.Code] = m.Settlement
+		}
+	}
+	seen := map[string]bool{}
+	payments := []any{}
+	for i, t := range in.Tenders {
+		kind, ok := settlement[t.Channel]
+		if !ok || seen[t.Channel] {
+			return nil, bInvalid("Setiap cara bayar harus aktif di master dan hanya muncul sekali.")
+		}
+		seen[t.Channel] = true
+		one := BillingPaymentInput{BillingAction: in.BillingAction, InvoiceID: &in.InvoiceID, Kind: "invoice", Party: "patient", Amount: t.Amount, ShiftID: in.ShiftID, ReceivedAt: in.ReceivedAt, ExternalReference: t.ExternalReference}
+		if kind == "cash" {
+			one.Method = "cash"
+		} else {
+			one.Method, one.Channel = "digital", t.Channel
+		}
+		result, e := s.createPayment(ctx, tx, p, one, fmt.Sprintf("%s:%d", req, i))
+		if e != nil {
+			return nil, e
+		}
+		payments = append(payments, result)
+	}
+	return map[string]any{"payments": payments}, nil
+}

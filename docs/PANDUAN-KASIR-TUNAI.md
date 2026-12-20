@@ -18,3 +18,34 @@ Untuk latihan, gunakan data sintetis dengan invoice pasien yang telah terbit dan
 6. Jika dikembalikan, kasir pemilik menghitung ulang kas fisik dan mengajukan hitungan serta bukti baru. Selama menunggu hitung ulang, shift tetap terkunci untuk pergerakan tunai dan tidak dapat diganti dengan shift baru. Reviewer berbeda meninjau pengajuan kembali; histori memperlihatkan hitungan dan keputusan sebelumnya. Selisih tetap tercatat dan tidak otomatis dihapus.
 
 Refund, deposit, pembayaran penjamin atau digital memerlukan kewenangan dan prosedur lain. Penetapan kebijakan, pemisahan tugas dan penerimaan operasional oleh rumah sakit tetap diperlukan sebelum penggunaan nyata.
+
+## Pembayaran non-tunai dan gabungan
+
+Kasir juga dapat mencatat pembayaran non-tunai bagian pasien pada invoice yang sudah terbit.
+
+Cara bayar diambil dari master. Daftar bawaannya adalah Tunai, Transfer bank, Kartu debit, Kartu kredit dan QRIS. Pengguna dengan izin `master.write` dapat menambah, mengaktifkan atau menonaktifkan cara bayar non-tunai di **Billing & kasir → Pengaturan keuangan → Cara bayar kasir**. Tunai tidak dapat dinonaktifkan.
+
+**Satu cara bayar non-tunai:**
+
+1. Di formulir penerimaan, pilih cara bayar, misalnya "Kartu debit (catat manual)".
+2. Isi nomor referensi, misalnya nomor struk EDC, nomor bukti transfer atau ID transaksi QRIS. Nomor ini wajib bila cara bayar itu diatur "referensi wajib".
+3. Pilih shift kas milik sendiri. Bagi role kasir tunai, shift wajib dipilih. Bagi pengguna lain, shift opsional dan hanya dipakai untuk rekap.
+4. Simpan. Penerimaan langsung terkonfirmasi dan kuitansinya terbit.
+
+**Beberapa cara bayar sekaligus:**
+
+1. Klik **Bayar gabungan beberapa cara**.
+2. Isi satu baris per cara bayar, paling banyak 5 baris. Setiap cara bayar hanya boleh dipakai sekali. Contoh: Tunai Rp 100.000 dan QRIS Rp 150.000.
+3. Total semua baris tidak boleh melebihi sisa tagihan pasien.
+4. Simpan. Semua bagian dicatat bersama. Bila satu bagian ditolak, tidak ada bagian lain yang tercatat.
+5. Setiap bagian mendapat kuitansi sendiri.
+
+**Dampak ke kas dan keuangan:**
+
+- Bagian tunai masuk ke kas diharapkan di shift.
+- Bagian non-tunai tidak masuk ke laci kas. Rincian shift menampilkannya sebagai "Penerimaan non-tunai di shift ini".
+- Di Keuangan, penerimaan non-tunai dijurnal ke akun bank, lalu dicocokkan dengan mutasi rekening saat rekonsiliasi bank.
+- Kuitansi mencetak nama cara bayar dan nomor referensinya.
+
+**Keterbatasan:** sistem belum terhubung ke bank atau mesin EDC. Kasir wajib memeriksa bukti fisik atau struk sebelum menyimpan.
+

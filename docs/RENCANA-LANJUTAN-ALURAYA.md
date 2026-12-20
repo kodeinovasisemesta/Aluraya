@@ -26,7 +26,7 @@ Semua butir di sini bisa dikerjakan tanpa keputusan RS. Butir yang menunggu kepu
 
 | Kode | Fitur | Hasil |
 |---|---|---|
-| C1 | Bayar non-tunai dan gabungan cara bayar | Daftar cara bayar dari master (bawaan: tunai, transfer, debit, kartu kredit, QRIS) dengan nomor referensi manual; belum terhubung ke bank |
+| C1 | Bayar non-tunai dan gabungan cara bayar | ✅ 20 Des: master cara bayar (bawaan tunai, transfer, debit, kartu kredit, QRIS), non-tunai manual dengan nomor referensi dijurnal ke bank, gabungan hingga 5 cara bayar semua-atau-tidak, rekap non-tunai per shift; belum terhubung ke bank ([panduan](PANDUAN-KASIR-TUNAI.md)) |
 | C2 | Draft tagihan otomatis | Begitu kunjungan selesai, draft invoice siap diperiksa kasir |
 | C5 | Tab kasir per layanan | Rawat jalan, IGD, rawat inap; rekap tutup kasir per layanan, tunai dan non-tunai |
 

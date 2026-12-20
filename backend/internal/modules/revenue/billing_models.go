@@ -140,6 +140,7 @@ type BillingPayment struct {
 	Provider           string          `json:"provider"`
 	ExternalID         string          `json:"external_id"`
 	ExternalReference  string          `json:"external_reference"`
+	Channel            string          `json:"channel"`
 	CheckoutURL        string          `json:"checkout_url"`
 	ProviderEvidence   string          `json:"provider_evidence"`
 	FinanceSnapshot    json.RawMessage `json:"finance_snapshot" gorm:"type:jsonb"`

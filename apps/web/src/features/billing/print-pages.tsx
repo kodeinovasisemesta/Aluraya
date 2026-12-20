@@ -7,6 +7,7 @@ import { PrintDocument, usePrintRecord } from "@/components/print/print-document
 import { terbilang } from "@/components/print/terbilang";
 import { useDeskRead } from "@/features/frontdesk/desk-read";
 import { formatIDR } from "@/features/revenue/decimal";
+import { methodLabel } from "./payment-rules";
 import { canPrintInvoice, canPrintReceipt, longDate, paymentMethodLabels, paymentPartyLabels, receiptPurpose } from "./print-rules";
 import { timeLabel } from "./shared";
 import type { InvoiceDetail, PaymentDetail } from "./types";
@@ -111,7 +112,7 @@ export function ReceiptPrint({ paymentID }: { paymentID: string }) {
         <Row label="Telah terima dari" value={payment.party === "patient" ? `${patient?.name ?? ""} (No. RM ${patient?.mrn ?? "—"})` : `Penjamin pasien ${patient?.name ?? ""}`} />
         <Row label="Uang sejumlah" value={words ? words.charAt(0).toUpperCase() + words.slice(1) : formatIDR(receipt.amount)} />
         <Row label="Untuk pembayaran" value={receiptPurpose(payment.kind, invoice.data?.item.number)} />
-        <Row label="Cara bayar" value={`${paymentMethodLabels[receipt.method] ?? receipt.method} · ${paymentPartyLabels[receipt.party] ?? receipt.party}`} />
+        <Row label="Cara bayar" value={`${payment.channel ? methodLabel(receipt.method, payment.channel) : paymentMethodLabels[receipt.method] ?? receipt.method} · ${paymentPartyLabels[receipt.party] ?? receipt.party}${payment.channel && payment.external_reference ? ` · ref. ${payment.external_reference}` : ""}`} />
         <Row label="Waktu diterima" value={timeLabel(payment.received_at ?? receipt.created_at)} />
       </Grid>
       <HStack justify="space-between" align="end" mt="8">

@@ -430,6 +430,76 @@ func TestBillingPostgresIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("manual noncash and split payments from master methods (C1)", func(t *testing.T) {
+		methods, e := svc.paymentMethods(ctx, db, facility)
+		must(e)
+		if len(methods) < 5 || methods[0].Code != "TUNAI" || methods[0].Settlement != "cash" {
+			t.Fatalf("default payment methods %+v", methods)
+		}
+		c := newCharge("300", "0", "SYN_BILL_C1", "1")
+		i := newInvoice(c)
+		issue(i)
+		debit := pay(i, "50")
+		debit.Method, debit.Channel = "digital", "DEBIT"
+		before := state()
+		_, e = newPayment(debit)
+		statusError(e, 422) // reference required
+		unknown := pay(i, "50")
+		unknown.Method, unknown.Channel, unknown.ExternalReference = "digital", "NOPE", "REF-1"
+		_, e = newPayment(unknown)
+		statusError(e, 422)
+		cashChannel := pay(i, "50")
+		cashChannel.Channel = "DEBIT"
+		_, e = newPayment(cashChannel)
+		statusError(e, 422)
+		if !reflect.DeepEqual(before, state()) {
+			t.Fatal("rejected noncash payment left effects")
+		}
+		debit.ExternalReference = "EDC-778812"
+		v, e := newPayment(debit)
+		must(e)
+		if item := v["item"].(map[string]any); item["status"] != "confirmed" || item["channel"] != "DEBIT" || item["method"] != "digital" || item["provider"] != "" {
+			t.Fatalf("manual debit %+v", v)
+		}
+		split := BillingSplitPaymentInput{BillingAction: action(), InvoiceID: i, ShiftID: &shiftID, ReceivedAt: time.Now().UTC(), Tenders: []BillingTender{{Channel: "TUNAI", Amount: "100"}, {Channel: "QRIS", Amount: "200", ExternalReference: "QR-1"}}}
+		runSplit := func(in BillingSplitPaymentInput) (map[string]any, error) {
+			out, _, e := run(p, "payment.split", in, in.IdempotencyKey, func(tx *gorm.DB) (any, error) { return svc.createSplitPayment(ctx, tx, p, in, "test") })
+			return out, e
+		}
+		before = state()
+		_, e = runSplit(split) // 100 + 200 exceeds the 250 still due: all-or-nothing
+		statusError(e, 409)
+		if !reflect.DeepEqual(before, state()) {
+			t.Fatal("rejected split left a partial payment")
+		}
+		dup := split
+		dup.BillingAction = action()
+		dup.Tenders = []BillingTender{{Channel: "TUNAI", Amount: "10"}, {Channel: "TUNAI", Amount: "10"}}
+		_, e = runSplit(dup)
+		statusError(e, 422)
+		split.BillingAction = action()
+		split.Tenders[1].Amount = "150"
+		out, e := runSplit(split)
+		must(e)
+		if n := len(out["payments"].([]any)); n != 2 {
+			t.Fatalf("split payments %d", n)
+		}
+		if view(i)["item"].(BillingInvoice).Status != "issued" {
+			t.Fatal("invoice changed status")
+		}
+		var due struct{ Paid string }
+		must(db.Raw("SELECT sum(amount)::text AS paid FROM revenue.billing_allocations WHERE invoice_id=? AND kind='payment'", i).Scan(&due).Error)
+		if due.Paid != "300.0000" {
+			t.Fatalf("allocated %s", due.Paid)
+		}
+		var sh BillingShift
+		must(db.Where("id=?", shiftID).Take(&sh).Error)
+		totals, e := svc.shiftTotals(ctx, db, sh)
+		must(e)
+		if nc := totals["noncash_receipts"].(amount.Decimal); nc.String() == "0" || nc.String() == "0.0000" {
+			t.Fatalf("shift noncash %v", totals)
+		}
+	})
 	t.Run("prints number issued invoices and receipts only (B3)", func(t *testing.T) {
 		post := func(kind, id string) (int, printing.Receipt) {
 			t.Helper()
@@ -1088,7 +1158,9 @@ func TestBillingPostgresIntegration(t *testing.T) {
 		must(db.Where("id=?", shiftID).Take(&shift).Error)
 		var totals map[string]any
 		must(db.Transaction(func(tx *gorm.DB) error { var e error; totals, e = svc.shiftTotals(ctx, tx, shift); return e }))
-		if totals["cash_receipts"].(amount.Decimal).String() != "261.0000" || totals["cash_refunds"].(amount.Decimal).String() != "80.0000" || totals["expected_cash"].(amount.Decimal).String() != "1181.0000" {
+		// Includes the 100 cash part of the C1 split payment; its QRIS and debit
+		// parts are noncash and stay out of the drawer.
+		if totals["cash_receipts"].(amount.Decimal).String() != "361.0000" || totals["cash_refunds"].(amount.Decimal).String() != "80.0000" || totals["expected_cash"].(amount.Decimal).String() != "1281.0000" {
 			t.Fatal("cash drawer did not conserve known confirmed inflows/outflows")
 		}
 		in := BillingShiftInput{IdempotencyKey: id(), Version: shift.Version, CountedCash: totals["expected_cash"].(amount.Decimal).String(), Reason: reason, EvidenceRef: evidence}

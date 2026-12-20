@@ -25,6 +25,7 @@ func (s *BillingService) RegisterRoutes(mux *http.ServeMux, a identityapi.Access
 	for _, path := range []string{"invoices/{id}", "invoices/{id}/context", "invoices/{id}/return-valuation", "shifts/{id}", "payments/{id}", "refunds/{id}", "receipts/{id}"} {
 		mux.Handle("GET "+prefix+path, a.Require("billing.read")(s.detailHTTP(path)))
 	}
+	mux.Handle("POST "+prefix+"payment-splits", a.Require("billing.write")(s.mutateHTTP("payment-splits")))
 	for _, path := range []string{"invoices", "invoices/{id}/issue", "invoices/{id}/void", "package-groups", "shifts", "shifts/{id}/close", "shifts/{id}/recount", "payments", "payments/{id}/dispatch", "payments/{id}/reconcile", "payments/{id}/cancel", "deposit-applications", "adjustments", "refunds", "refunds/{id}/execute", "refunds/{id}/dispatch", "refunds/{id}/reconcile"} {
 		mux.Handle("POST "+prefix+path, a.Require("billing.write")(s.mutateHTTP(path)))
 	}
@@ -36,12 +37,13 @@ func (s *BillingService) RegisterRoutes(mux *http.ServeMux, a identityapi.Access
 		path := "return-adjustments/{id}/" + action
 		mux.Handle("POST "+prefix+path, a.Require("billing.return_credit.review")(s.mutateHTTP(path)))
 	}
-	for _, path := range []string{"cashier/shifts", "cashier/shifts/{id}/close", "cashier/shifts/{id}/recount", "cashier/payments"} {
+	for _, path := range []string{"cashier/shifts", "cashier/shifts/{id}/close", "cashier/shifts/{id}/recount", "cashier/payments", "cashier/payment-splits"} {
 		mux.Handle("POST "+prefix+path, a.Require("billing.cashier.write")(s.mutateHTTP(path)))
 	}
 	for _, path := range []string{"cashier/shifts/{id}/approve-close", "cashier/shifts/{id}/return-close"} {
 		mux.Handle("POST "+prefix+path, a.Require("billing.shift.review")(s.mutateHTTP(path)))
 	}
+	s.registerPaymentMethodRoutes(mux, a)
 	mux.Handle("POST "+prefix+"invoices/{id}/prints", a.Require("billing.read")(s.printHTTP("invoice")))
 	mux.Handle("POST "+prefix+"receipts/{id}/prints", a.Require("billing.read")(s.printHTTP("receipt")))
 	mux.Handle("GET "+prefix+"shifts/{id}/history", a.Require("billing.read")(http.HandlerFunc(s.shiftHistory)))
@@ -164,14 +166,27 @@ func (s *BillingService) mutateHTTP(path string) http.HandlerFunc {
 			if !revDecode(w, r, &in) {
 				return
 			}
-			if path == "cashier/payments" && (in.Kind != "invoice" || in.Party != "patient" || in.Method != "cash" || in.InvoiceID == nil || !revUUID.MatchString(*in.InvoiceID) || in.ShiftID == nil || !revUUID.MatchString(*in.ShiftID)) {
-				bFailure(w, bInvalid("Kasir hanya menerima pembayaran tunai bagian pasien untuk invoice dan shift yang sah."))
+			if path == "cashier/payments" && (in.Kind != "invoice" || in.Party != "patient" || !(in.Method == "cash" || in.Method == "digital" && in.Channel != "") || in.InvoiceID == nil || !revUUID.MatchString(*in.InvoiceID) || in.ShiftID == nil || !revUUID.MatchString(*in.ShiftID)) {
+				bFailure(w, bInvalid("Kasir hanya menerima pembayaran tunai atau non-tunai manual bagian pasien untuk invoice dan shift yang sah."))
 				return
 			}
 			input = in
 			key = in.IdempotencyKey
 			guard = func(tx *gorm.DB) error { return s.guardContext(ctx, tx, p, in.BillingContext) }
 			fn = func(tx *gorm.DB) (any, error) { return s.createPayment(ctx, tx, p, in, request) }
+		case "payment-splits", "cashier/payment-splits":
+			var in BillingSplitPaymentInput
+			if !revDecode(w, r, &in) {
+				return
+			}
+			if path == "cashier/payment-splits" && (in.ShiftID == nil || !revUUID.MatchString(*in.ShiftID)) {
+				bFailure(w, bInvalid("Kasir memerlukan shift yang sah untuk pembayaran gabungan."))
+				return
+			}
+			input = in
+			key = in.IdempotencyKey
+			guard = func(tx *gorm.DB) error { return s.guardContext(ctx, tx, p, in.BillingContext) }
+			fn = func(tx *gorm.DB) (any, error) { return s.createSplitPayment(ctx, tx, p, in, request) }
 		case "deposit-applications":
 			var in BillingDepositInput
 			if !revDecode(w, r, &in) {

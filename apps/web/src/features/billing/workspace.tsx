@@ -8,6 +8,7 @@ import { InvoiceList, PackageGroups, Sources } from "./sources";
 import { Deposits, Payments, Shifts } from "./cashier";
 import { Adjustments, Reconciliation, Refunds } from "./oversight";
 import { FinanceSettings } from "./finance";
+import { PaymentMethodsPanel } from "./payment-methods";
 import { PendingProcedures } from "./pending-procedures";
 import { PendingCareItems } from "./pending-care-items";
 import { PharmacyReturns } from "./pharmacy-returns";
@@ -40,7 +41,7 @@ function Workspace({ initialTab }: BillingEntry) {
     {tab === "adjustments" && <Adjustments />}
     {tab === "refunds" && <Refunds />}
     {tab === "reconciliation" && <Reconciliation />}
-    {tab === "finance" && <FinanceSettings />}
+    {tab === "finance" && <><FinanceSettings /><PaymentMethodsPanel /></>}
     <Text fontSize="11px" color="fg.muted" lineHeight="1.8" mt="6">Nominal ditampilkan dalam rupiah. Setiap penerimaan, aplikasi deposit, kredit dan refund memiliki jejak terpisah. Provider digital harus terkonfigurasi dan memberi bukti sah; pending/unknown tetap direkonsiliasi. Koreksi dan refund menjaga sumber receipt, sedangkan status pulang klinis dimiliki layanan.</Text>
   </>}</WorkspaceState>;
 }

@@ -1,5 +1,32 @@
 # Status Implementasi Aluraya
 
+**20 Desember 2026 · Bayar non-tunai dan gabungan (C1).** Migrasi `000125_payment_methods`.
+
+- **Data:**
+  - Tabel `revenue.payment_methods`, diisi daftar bawaan per fasilitas: TUNAI, TRANSFER, DEBIT, KREDIT, QRIS.
+  - Kolom `billing_payments.channel`. Hanya boleh diisi untuk metode `digital`.
+- **API:**
+  - `GET/POST /api/v1/revenue/billing/payment-methods` dan `PATCH .../{id}`. Membaca butuh `billing.read`; mengubah butuh `master.write`, dengan audit.
+  - Pembayaran dengan `method=digital` dan `channel` adalah penerimaan non-tunai manual, tanpa gateway. Penerimaan ini langsung terkonfirmasi dengan `external_id=manual:{id}`, dan nomor referensi wajib bila master mengaturnya.
+  - Settlement memakai `digital_receipt`, yang mendebit akun bank lalu ikut rekonsiliasi bank yang sudah ada.
+  - `POST payment-splits` dan `cashier/payment-splits` menerima 1–5 cara bayar untuk satu invoice dalam satu transaksi. Satu bagian gagal berarti semua batal.
+  - Kasir terbatas kini boleh mencatat non-tunai manual. Shift tetap wajib baginya.
+  - `shiftTotals` menambah `noncash_receipts`. Kas diharapkan tidak berubah.
+- **Web:**
+  - Pilihan cara bayar dari master, termasuk nomor referensi.
+  - Formulir **Bayar gabungan beberapa cara**.
+  - Rekap non-tunai di rincian shift.
+  - Kuitansi mencetak nama cara bayar dan nomor referensi.
+  - Panel **Cara bayar kasir** di tab pengaturan keuangan.
+- **Tes:**
+  - Subtes C1 di `TestBillingPostgresIntegration`: referensi wajib, cara bayar tak dikenal, channel pada tunai, debit manual terkonfirmasi tanpa provider, gabungan yang melebihi sisa ditolak tanpa sisa data, cara bayar ganda ditolak, gabungan sah dialokasikan 300, rekap non-tunai di shift.
+  - Total kas di subtes shift disesuaikan.
+  - Web `payment-methods.test.mjs` dan proxy policy. Total 247 tes web.
+- **Belum diuji di layar:**
+  - Data demo tidak punya invoice terbit yang masih bersisa.
+  - Claude in Chrome terputus.
+  - Rute hanya diperiksa lewat HTTP.
+
 **20 Desember 2026 · Hasil laboratorium dan radiologi (B4).** Tidak ada migrasi.
 
 - **Endpoint baru:** `POST /api/v1/diagnostics/results/{id}/prints`, lewat gerbang baca penunjang dan `authorizeCase`, dengan izin per jenis kasus.
