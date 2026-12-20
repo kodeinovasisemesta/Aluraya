@@ -20,6 +20,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
 )
 
 type BillingPorts struct {
@@ -30,6 +32,7 @@ type BillingPorts struct {
 	MPIReferenceGroups          mpiapi.ReferenceGroupResolver
 	ResolveChargeSource         func(context.Context, *gorm.DB, string, string, string) (json.RawMessage, error)
 	ResolveEncounter            func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)
+	CompletedVisits             func(context.Context, *gorm.DB, string, time.Time, int) ([]frontdeskapi.CompletedVisit, error)
 	LookupChargeFinance         func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)
 	RecordFinance               func(context.Context, *gorm.DB, string, string, revenueapi.BillingFinanceInput, string) (json.RawMessage, error)
 	LookupReturn                func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)

@@ -4,6 +4,7 @@ import (
 	"aluraya/backend/internal/modules/finance"
 	financeapi "aluraya/backend/internal/modules/finance/api"
 	"aluraya/backend/internal/modules/frontdesk"
+	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
 	identityapi "aluraya/backend/internal/modules/identity/api"
 	"aluraya/backend/internal/modules/mpi"
 	peopleapi "aluraya/backend/internal/modules/people/api"
@@ -498,6 +499,25 @@ func TestBillingPostgresIntegration(t *testing.T) {
 		must(e)
 		if nc := totals["noncash_receipts"].(amount.Decimal); nc.String() == "0" || nc.String() == "0.0000" {
 			t.Fatalf("shift noncash %v", totals)
+		}
+	})
+	t.Run("ready to bill lists completed visits without an invoice (C2)", func(t *testing.T) {
+		unbilled := id()
+		snap := json.RawMessage(`{"canonical":{"name":"SYN READY","mrn":"RM-READY"}}`)
+		svc.ports.CompletedVisits = func(_ context.Context, _ *gorm.DB, fac string, since time.Time, limit int) ([]frontdeskapi.CompletedVisit, error) {
+			if fac != facility || time.Since(since) < 29*24*time.Hour || limit < 50 {
+				t.Fatalf("completed visits query %s %v %d", fac, since, limit)
+			}
+			return []frontdeskapi.CompletedVisit{
+				{EncounterID: encounterID, OriginalPatientID: patient.ID, CompletedAt: time.Now()},
+				{EncounterID: unbilled, EncounterKind: "emergency", OriginalPatientID: patient.ID, PatientSnapshot: snap, ServiceDate: "2026-12-20", CompletedAt: time.Now()},
+			}, nil
+		}
+		defer func() { svc.ports.CompletedVisits = nil }()
+		items, e := svc.readyToBill(ctx, facility)
+		must(e)
+		if len(items) != 1 || items[0]["encounter_id"] != unbilled || items[0]["patient_name"] != "SYN READY" || items[0]["mrn"] != "RM-READY" || items[0]["encounter_kind"] != "emergency" {
+			t.Fatalf("ready to bill %+v", items)
 		}
 	})
 	t.Run("prints number issued invoices and receipts only (B3)", func(t *testing.T) {

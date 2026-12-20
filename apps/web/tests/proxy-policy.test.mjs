@@ -340,3 +340,8 @@ test("kasir: cara bayar dan pembayaran gabungan", () => {
   for (const route of ["revenue/billing/payment-methods", "revenue/billing/payment-methods/id", "revenue/billing/payment-splits", "revenue/billing/cashier/payment-splits"]) assert.equal(permittedPath(route.split("/")), true, route);
   for (const route of ["revenue/billing/payment-methods/id/x", "revenue/billing/payment-splits/id"]) assert.equal(permittedPath(route.split("/")), false, route);
 });
+
+test("billing: daftar siap ditagih", () => {
+  assert.equal(permittedPath("revenue/billing/ready-to-bill".split("/")), true);
+  assert.equal(permittedPath("revenue/billing/ready-to-bill/x".split("/")), false);
+});

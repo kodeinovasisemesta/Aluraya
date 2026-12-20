@@ -8,6 +8,7 @@ import { PatientSummary } from "./patient";
 import { BillingPatientByMRN, type BillingPatientMatch } from "./patient-by-mrn";
 import { Confirmation, Datum, Details, Evidence, Feedback, FormButtons, fv, Money, Pagination, Panel, shortID, sumMoney, TextField, useList, useMutation, useWorkspaceNavigation } from "./shared";
 import { identityContext, type Invoice, type Patient, type SourceCharge } from "./types";
+import { eligibleForEncounter, todayJakarta, visitKindLabels, type ReadyVisit } from "./ready-rules";
 
 type SourceContext = { patient: Patient; encounter_id: string };
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -21,12 +22,28 @@ export function InvoiceOfficerSources() {
   const contextRequest = useRef<AbortController | null>(null), sequence = useRef(0);
   const sources = useList<SourceCharge>("revenue/billing/worklist", filter ? `&patient_id=${filter.patient.id}` : "", !context && (!filterActive || !!filter));
   const related = useList<SourceCharge>("revenue/billing/worklist", context ? `&patient_id=${context.patient.id}&encounter_id=${context.encounter_id}` : "", !!context);
+  const ready = useList<ReadyVisit>("revenue/billing/ready-to-bill", "", !context);
+  const [readyBusy, setReadyBusy] = useState("");
   const command = useMutation(() => { sources.reload(); related.reload(); }, true);
   const rows = Object.values(selected);
 
   useEffect(() => () => { sequence.current++; contextRequest.current?.abort(); }, []);
 
-  async function chooseContext(row: SourceCharge) {
+  // C2: buka draft dari kunjungan selesai dengan semua charge layak terpilih.
+  async function draftFromVisit(visit: ReadyVisit) {
+    if (readyBusy || contextBusy) return;
+    setReadyBusy(visit.encounter_id); setContextError("");
+    try {
+      const list = await apiRequest<{ items: SourceCharge[] }>(`revenue/billing/worklist?limit=100&patient_id=${visit.original_patient_id}&encounter_id=${visit.encounter_id}`);
+      const rows = eligibleForEncounter(list.items ?? [], visit.encounter_id);
+      if (!rows.length) throw new Error("Belum ada charge layak untuk kunjungan ini. Periksa layanan yang belum bertarif di daftar sumber.");
+      await chooseContext(rows[0], rows);
+    } catch (error) {
+      setContextError(error instanceof Error ? error.message : "Sumber kunjungan belum dapat dimuat.");
+    } finally { setReadyBusy(""); }
+  }
+
+  async function chooseContext(row: SourceCharge, preselect: SourceCharge[] = [row]) {
     if (!(row.eligible ?? row.eligibility ?? false) || !uuid.test(row.id) || contextBusy) return;
     contextRequest.current?.abort();
     const controller = new AbortController(), request = ++sequence.current;
@@ -40,7 +57,7 @@ export function InvoiceOfficerSources() {
         setFilter(null); sources.setOffset(0);
         throw new Error("Identitas pasien berubah setelah pencarian. Cari ulang nomor RM sebelum melanjutkan.");
       }
-      setContext(next); setSelected({ [row.id]: row }); related.setOffset(0);
+      setContext(next); setSelected(Object.fromEntries(preselect.map(item => [item.id, item]))); related.setOffset(0);
     } catch (error) {
       if (!controller.signal.aborted && sequence.current === request) setContextError(error instanceof Error ? error.message : "Konteks pasien belum tersedia.");
     } finally {
@@ -66,6 +83,14 @@ export function InvoiceOfficerSources() {
 
   return <>
     <Feedback error={contextError || command.error} message={command.message} />
+    {!context && <Panel title="Kunjungan selesai, siap ditagih">
+      <Text fontSize="sm" color="fg.muted">Kunjungan rawat jalan, IGD dan rawat inap yang sudah selesai dalam 30 hari terakhir dan belum punya invoice. Klik Buat draft untuk memuat semua charge yang layak; Anda tetap mencocokkan identitas sebelum menyimpan.</Text>
+      <Feedback error={ready.error} />
+      {ready.loading ? <Text role="status" mt="3" fontSize="sm">Memuat kunjungan…</Text> : !ready.items.length ? <Text mt="3" fontSize="sm">Tidak ada kunjungan selesai yang menunggu invoice.</Text> : ready.items.map(visit => <HStack key={visit.encounter_id} justify="space-between" borderTopWidth="1px" py="3" gap="3" flexWrap="wrap" data-encounter-id={visit.encounter_id}>
+        <Box><Text fontSize="sm" fontWeight="600">{visit.patient_name || "Pasien"} · {visit.mrn || "—"}</Text><Text fontSize="12px" color="fg.muted">{visitKindLabels[visit.encounter_kind ?? ""] ?? "Kunjungan"} {shortID(visit.encounter_id)} · layanan {visit.service_date || "—"}</Text></Box>
+        <Button size="sm" loading={readyBusy === visit.encounter_id} disabled={!!readyBusy || contextBusy} onClick={() => { void draftFromVisit(visit); }}>Buat draft</Button>
+      </HStack>)}
+    </Panel>}
     {!context ? <Panel title="Pilih sumber biaya untuk invoice">
       <Text fontSize="sm" color="fg.muted">Pilih sumber layanan yang layak untuk memuat identitas pasien dan kunjungan terbaru. Pemeriksaan ini tidak membuat invoice atau penerimaan uang.</Text>
       <BillingPatientByMRN mode="invoice" match={filter} onChange={(patient, active) => { contextRequest.current?.abort(); sequence.current++; setContextBusy(false); setContextError(""); setFilter(patient); setFilterActive(active); sources.setOffset(0); }} />
@@ -94,7 +119,7 @@ export function InvoiceOfficerSources() {
           </Box>)}
           <Pagination offset={related.offset} count={related.items.length} hasMore={related.hasMore} loading={related.loading || command.busy} change={related.setOffset} />
           <Box bg="#EFF3F5" borderRadius="lg" p="4" my="5"><Details><Datum label="Charge terpilih" value={rows.length} /><Datum label="Total tampilan"><Money value={sumMoney(rows.map(row => row.net_amount))} /></Datum></Details>{rows.map(row => <Button key={row.id} type="button" size="xs" variant="ghost" onClick={() => setSelected(current => { const next = { ...current }; delete next[row.id]; return next; })}>Lepas charge {shortID(row.id)}</Button>)}</Box>
-          <TextField name="due_date" label="Tanggal jatuh tempo" type="date" required /><Evidence />
+          <TextField name="due_date" label="Tanggal jatuh tempo" type="date" initial={todayJakarta()} required /><Evidence />
           <Confirmation>Saya telah mencocokkan nama, nomor RM, pembeda pasien, kunjungan dan sumber layanan aktual.</Confirmation>
           <FormButtons busy={command.busy} disabled={!rows.length || related.loading || !!related.error} cancel={clearContext} label="Buat draft invoice" />
         </fieldset></form>

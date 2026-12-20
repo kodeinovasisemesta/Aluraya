@@ -27,7 +27,7 @@ Semua butir di sini bisa dikerjakan tanpa keputusan RS. Butir yang menunggu kepu
 | Kode | Fitur | Hasil |
 |---|---|---|
 | C1 | Bayar non-tunai dan gabungan cara bayar | ✅ 20 Des: master cara bayar (bawaan tunai, transfer, debit, kartu kredit, QRIS), non-tunai manual dengan nomor referensi dijurnal ke bank, gabungan hingga 5 cara bayar semua-atau-tidak, rekap non-tunai per shift; belum terhubung ke bank ([panduan](PANDUAN-KASIR-TUNAI.md)) |
-| C2 | Draft tagihan otomatis | Begitu kunjungan selesai, draft invoice siap diperiksa kasir |
+| C2 | Draft tagihan otomatis | ✅ 20 Des: daftar "Kunjungan selesai, siap ditagih" (rawat jalan, IGD, rawat inap; 30 hari; belum ada invoice), satu klik memilih semua charge layak; identitas tetap dicocokkan petugas ([panduan](PANDUAN-PETUGAS-INVOICE.md)) |
 | C5 | Tab kasir per layanan | Rawat jalan, IGD, rawat inap; rekap tutup kasir per layanan, tunai dan non-tunai |
 
 ## Sprint 4 · Papan untuk perawat dan pendaftaran
@@ -107,3 +107,4 @@ Dicatat atas permintaan pemilik produk; akan ditanyakan bersama saat aplikasi su
 | 16 | Siapa boleh mencatat BHP: semua perawat yang bertugas atau per kewenangan | G6b | Semua perawat/bidan yang sedang bertugas di unit pasien |
 | 17 | Logo RS di kop cetak (berkas, ukuran, posisi) | B1 | Kop hanya teks: nama, alamat, kontak, izin |
 | 18 | Cetak ulang perlu alasan atau persetujuan | B1, B3 | Cetak ulang bebas, selalu bernomor dan tercatat di audit |
+| 19 | Draft invoice dibuat sistem tanpa klik saat kunjungan selesai | C2 | Diputuskan 20 Des: antrean "siap ditagih" plus satu klik; konfirmasi identitas tetap oleh petugas |

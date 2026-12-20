@@ -44,6 +44,7 @@ func (s *BillingService) RegisterRoutes(mux *http.ServeMux, a identityapi.Access
 		mux.Handle("POST "+prefix+path, a.Require("billing.shift.review")(s.mutateHTTP(path)))
 	}
 	s.registerPaymentMethodRoutes(mux, a)
+	mux.Handle("GET "+prefix+"ready-to-bill", a.Require("billing.read")(http.HandlerFunc(s.readyToBillHTTP)))
 	mux.Handle("POST "+prefix+"invoices/{id}/prints", a.Require("billing.read")(s.printHTTP("invoice")))
 	mux.Handle("POST "+prefix+"receipts/{id}/prints", a.Require("billing.read")(s.printHTTP("receipt")))
 	mux.Handle("GET "+prefix+"shifts/{id}/history", a.Require("billing.read")(http.HandlerFunc(s.shiftHistory)))

@@ -24,3 +24,23 @@ Periksa **Sumber & paket** untuk tindakan dengan biaya yang sudah tersimpan. Han
 4. Jika sumber tidak sesuai atau draft keliru, jangan menerbitkan. Ajukan void untuk reviewer melalui alur [pembatalan draft invoice](PANDUAN-PEMBATALAN-DRAFT-INVOICE.md); sumber tetap terikat sampai reviewer berbeda menyetujui.
 
 Increment ini hanya mendukung charge langsung; pemrosesan invoice dari paket yang telah disetujui tetap menggunakan kewenangan lain. Penerbitan invoice tidak berarti uang diterima, klaim dibayarkan, atau jurnal terposting ke buku besar.
+
+## Kunjungan selesai, siap ditagih
+
+Di **Billing & kasir → Sumber & paket**, panel **Kunjungan selesai, siap ditagih** menampilkan kunjungan yang sudah selesai secara administratif dalam 30 hari terakhir dan belum punya invoice. Kunjungan yang ditampilkan bisa berupa rawat jalan, IGD, atau rawat inap. Panel memuat paling banyak 50 kunjungan, yang terbaru di atas.
+
+1. Klik **Buat draft** pada kunjungan yang ingin ditagih.
+2. Sistem memuat semua charge yang layak dari kunjungan itu dan memilih semuanya.
+3. Cocokkan nama, nomor RM, pembeda pasien, dan kunjungan. Langkah ini tetap wajib.
+4. Bila perlu, hapus charge yang tidak ikut ditagih.
+5. Tanggal jatuh tempo terisi hari ini. Ubah bila perlu.
+6. Isi alasan dan bukti, lalu simpan. Hasilnya draft invoice yang diperiksa sebelum diterbitkan.
+
+Draft tidak dibuat tanpa klik petugas. Ini sengaja, karena identitas pasien harus dicocokkan oleh orang.
+
+Bila muncul pesan "Belum ada charge layak", kemungkinan penyebabnya:
+- semua charge kunjungan itu sudah ditagih di invoice lain, misalnya pasien IGD yang lanjut rawat inap;
+- layanan kunjungan itu belum bertarif.
+
+Kunjungan tersebut tetap tampil sampai punya invoice.
+

@@ -1,5 +1,24 @@
 # Status Implementasi Aluraya
 
+**20 Desember 2026 · Kunjungan selesai siap ditagih (C2).** Tidak ada migrasi.
+
+- **Port dan API:**
+  - Port baru `CompletedVisits` dari frontdesk ke revenue. Port ini mengembalikan kunjungan semua jenis dengan `administrative_status='completed'` sejak tanggal tertentu, maksimal 200.
+  - `GET /api/v1/revenue/billing/ready-to-bill` (`billing.read`) mengambil kunjungan selesai 30 hari terakhir, membuang yang sudah punya invoice non-void, lalu mengembalikan maksimal 50 kunjungan beserta nama, RM, jenis, dan tanggal layanan.
+- **Web:**
+  - Panel **Kunjungan selesai, siap ditagih** di sumber petugas invoice.
+  - **Buat draft** memuat worklist kunjungan itu, memakai alur konteks sumber yang sudah ada, dan memilih semua charge layak.
+  - Jatuh tempo bawaan diisi hari ini (WIB).
+  - Identitas tetap dicocokkan petugas (keputusan no. 19).
+- **Tes:**
+  - Subtes C2 di `TestBillingPostgresIntegration` memakai port tiruan dan memastikan kunjungan yang sudah ditagih tersaring.
+  - Web `ready-to-bill.test.mjs` dan proxy policy. Total 249 tes web.
+- **Di layar (browser bawaan, akun petugas invoice demo):**
+  - Panel menampilkan kunjungan IGD selesai yang belum ditagih.
+  - Buat draft menampilkan pesan tidak ada charge layak, karena charge-nya terbawa ke invoice rawat inap.
+  - Jalur pilih-semua belum dicoba di layar, karena kunjungan demo yang punya charge belum diselesaikan.
+- **Batas yang diketahui:** kunjungan yang charge-nya sudah ditagih lewat invoice kunjungan lain tetap tampil sampai punya invoice sendiri.
+
 **20 Desember 2026 · Bayar non-tunai dan gabungan (C1).** Migrasi `000125_payment_methods`.
 
 - **Data:**
