@@ -44,7 +44,7 @@ Tampilan staf Aluraya dirombak mengikuti dua referensi pengguna: halaman "Rekam 
 | Bahaya | `#B42318` di atas `#FEF3F2` | |
 | Triase | Tetap seperti sekarang (ATS 1–5, Merah/Kuning/Hijau, Hitam) | Standar klinis, tidak diubah |
 
-Huruf: Inter (dipilih pengguna 2026-12-17, menggantikan Plus Jakarta Sans), dimuat dengan `next/font/google` dan fallback `Segoe UI`, sans-serif. Fitur OpenType `zero`, `cv05`, `cv08` dan `tnum` aktif agar 0/O dan l/I/1 tidak tertukar pada No. RM, NIK dan dosis. Sapaan dashboard yang dulu memakai Georgia ikut diganti.
+Huruf: Inter (dipilih pengguna 2026-12-17, menggantikan Plus Jakarta Sans), dimuat dengan `next/font/local` dari file Inter 4.1 resmi di `apps/web/src/app/fonts/` (sejak 2026-12-20, paket 0.3; sebelumnya `next/font/google`) dan fallback `Segoe UI`, sans-serif. Fitur OpenType `zero`, `cv05`, `cv08` dan `tnum` aktif agar 0/O dan l/I/1 tidak tertukar pada No. RM, NIK dan dosis. Sapaan dashboard yang dulu memakai Georgia ikut diganti.
 
 ## Cara membangunnya
 

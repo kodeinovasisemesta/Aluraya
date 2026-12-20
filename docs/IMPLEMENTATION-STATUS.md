@@ -1,5 +1,21 @@
 # Status Implementasi Aluraya
 
+Urutan kerja sampai go-live mengikuti [RENCANA-INDUK.md](RENCANA-INDUK.md). Catatan per perubahan di bawah ini diurutkan dari yang terbaru.
+
+**20 Desember 2026 · Fase 0 beres-beres teknis (0.2–0.8).** Tidak ada migrasi.
+
+- **0.3 Font lokal:** Inter 4.1 resmi (`apps/web/src/app/fonts/InterVariable.woff2`, OFL) dimuat lewat `next/font/local`, jadi build tidak butuh internet. Fitur `cv05`/`cv08` (l berekor, I berkait) baru aktif sekarang, karena subset Google sebelumnya tidak memuatnya.
+- **0.4 Pembatas login:**
+  - Batas 10 percobaan per akun tetap. Batas per alamat kini hanya menghitung login gagal (30 per 15 menit), sehingga staf di belakang satu NAT tidak saling mengunci.
+  - API memakai `X-Aluraya-Client-IP` hanya dari `TRUSTED_PROXY_CIDRS`. Proxy Next.js mengambil alamat browser dari `X-Forwarded-For` sesuai `TRUSTED_PROXY_HOPS` (bawaan `0`: tidak meneruskan apa pun). Cara mengisi di production ada di `deploy/PRODUCTION.md`. Server production belum diisi.
+  - Tes `TestLoginLimitIntegration`: 40 staf login bersamaan dari satu alamat, batas per alamat dan per akun, serta header dari peer tak tepercaya.
+- **0.2 `make check` lengkap:** lulus, termasuk Go race dengan PostgreSQL dan ClamAV asli (675 tes Go, tanpa skip). Dua tes Node diperbaiki agar path benar di Windows. Hasil: [uat/fase0-make-check.md](uat/fase0-make-check.md).
+- **0.5 Prettier:** Prettier 3.10.3 hanya untuk file web yang diubah (`npm run web:format`, `web:format-check`). Aturan di `apps/web/AGENTS.md`.
+- **0.6 Folder:** worktree lama dan branch-nya dihapus. Zip dan file log dipindah ke luar repo.
+- **0.8 Keputusan RS:** folder [keputusan/](keputusan/) dengan template keputusan dan change request.
+- **Tes:** 253 tes web.
+- **Belum selesai (0.1):** CI GitHub Actions hijau di setiap push ke `staging`, tetapi branch `main`, `production` dan `staging` belum dilindungi.
+
 **20 Desember 2026 · Kasir per layanan (C5).** Migrasi `000126_invoice_service_kind`.
 
 - **Data:**
@@ -302,7 +318,7 @@ Paket lokal `DEMO_LAB_TEST` telah disiapkan bersama profil, tarif dan validator 
 | --- | --- | --- |
 | T00 | Baseline engineering dicatat; discovery RS belum selesai | ADR-0001 dan BRS OPEN-01–10. Kelas RS, unit pilot nyata, PIC, master dan kewenangan profesi belum disahkan oleh RS |
 | T01 | Terimplementasi dan diverifikasi lokal | Repo, stack pinned, Next/Chakra, Go API/worker/migrator, PostgreSQL/role, Docker, CI dan README |
-| T02 — sesi/akses/MFA | Terimplementasi untuk platform | Opaque session, CSRF/Origin, role/facility/unit, admin TOTP, recovery, revocation. Login POST/disabled sebelum hidrasi menjaga credential tidak masuk URL; uji browser tanpa JavaScript lulus. Relasi/privilege klinis tetap diperiksa owner layanan |
+| T02 — sesi/akses/MFA | Terimplementasi untuk platform | Opaque session, CSRF/Origin, role/facility/unit, admin TOTP, recovery, revocation. Batas login 10 percobaan per akun dan 30 kegagalan per alamat browser (alamat asli lewat proxy tepercaya, lihat Fase 0 · 0.4). Login POST/disabled sebelum hidrasi menjaga credential tidak masuk URL; uji browser tanpa JavaScript lulus. Relasi/privilege klinis tetap diperiksa owner layanan |
 | T02 — audit | Terimplementasi | Audit append-only dan pengujian runtime UPDATE/DELETE ditolak; aktivitas sensitif minimal dicatat |
 | T02 — file privat | Terimplementasi | Metadata/hash, quarantine, MIME/size limit, ClamAV nyata, download per-request dan penolakan infected/unscanned |
 | T02 — outbox/inbox | Terimplementasi untuk consumer internal | Transaksi, idempotency, lease/retry/dead letter dan satu efek internal. Workflow unknown outcome/replay konektor eksternal mengikuti adapter yang belum aktif |
@@ -395,7 +411,7 @@ T02 belum dinyatakan lulus keseluruhan gate operasional production. Kemampuan ya
 | Pemeriksaan | Hasil |
 | --- | --- |
 | npm lint dan TypeScript | Lulus |
-| Tes frontend | 21 lulus, termasuk allowlist Care/eMAR/Stop resep/Episode/ADT/Pilot/Billing/Claims/Dispensing, batas proxy/cookie/body dan3 tes uang exact/cap/desimal |
+| Tes frontend | 253 lulus per 20 Desember 2026 (`npm run web:test`), termasuk allowlist proxy, batas cookie/body, alamat klien dari proxy dan pemilih file format |
 | Next.js production build | Lulus, termasuk build di container |
 | Go vet + seluruh tes race | Lulus dengan PostgreSQL nyata pada database khusus `_test` |
 | Database roles / migrations | Migration1–39 diterapkan pada database test dan development utama.36–39 menambah Care, eMAR, source penghentian instruksi RME dan perbaikan additive guard evidence.31–35 tetap episode/ADT/kamar,30 kontrol pilot. Tidak ada reset atau perubahan migration lama yang sudah applied |
@@ -479,9 +495,10 @@ T02 belum dinyatakan lulus keseluruhan gate operasional production. Kemampuan ya
 | Browser IGD/ADT |10 kelompok aktual lulus: MFA, MPI sementara/IGD, bed blocked, inspeksi independen, reservasi→placement, cancel/receive transfer, charge kamar, triase dokter→edit RME umum mempertahankan metadata→finalisasi→taut sumber. Desktop1440/mobile390;0 runtime error/API gagal pada run sukses. Source allocation version pada form transfer diperbaiki dan diuji ulang |
 | Browser Care/eMAR |13 kelompok aktual lulus, desktop1440/mobile390; note/final/addendum, actual handover, pathway/evidence/evaluation, routine/independent check, held→administered, emergency/review/stock, RME projection+DPJP instruction stop+nurse reconciliation. Run sukses0 runtime/API/console error dan kedua screenshot diperiksa. Kode SKU vs formularium diperbaiki dari owner snapshot; login POST/disabled sebelum hidrasi lulus uji tanpa JavaScript. Sesi browser privat dihapus |
 | Docker development | Build backend/web T14 serta migrator/API/worker/web lulus dan berjalan memakai image hasil build. Migration_count/max39; API live/ready dan web health200. Care/eMAR API/proxy anonim401; `/care` dan `/care/medication-review`307 ke login. `make db-check` lulus; loopback3100/8080/5440/3310. Care assignment/note/plan/handover, MAR schedule/event dan prescription stop utama masing-masing0, tanpa seed otomatis |
-| CI remote | Workflow disiapkan; belum ada push atau run GitHub yang diklaim berhasil |
+| CI remote | Workflow `Aluraya CI` berjalan di setiap push ke `staging` dan hijau sejak 20 Desember 2026. Branch belum dilindungi (paket 0.1) |
+| `make check` lengkap | Lulus 20 Desember 2026, lihat [uat/fase0-make-check.md](uat/fase0-make-check.md) |
 
-Tes menyimpan fixture/database sintetis untuk pemeriksaan; tidak ada database aplikasi lain yang di-reset atau dihapus. Akun development utama tidak diberi credential default. Repository baru belum di-commit atau dipush.
+Tes menyimpan fixture/database sintetis untuk pemeriksaan; tidak ada database aplikasi lain yang di-reset atau dihapus. Akun development utama tidak diberi credential default. Semua commit di-push ke `origin/staging`.
 
 ## Menjalankan dan review
 
@@ -495,6 +512,8 @@ make bootstrap-admin
 Web: `http://localhost:3100`; API liveness: `http://127.0.0.1:8080/health/live`; readiness: `/health/ready`. Password bootstrap dimasukkan secara tersembunyi. Setelah login, enrollment TOTP admin wajib diselesaikan untuk fitur sensitif.
 
 ## Pekerjaan berikutnya
+
+Urutan dan gate pekerjaan sekarang mengikuti [RENCANA-INDUK.md](RENCANA-INDUK.md): Fase 0 (beres-beres teknis) dan Fase 1 (keputusan, data dan kredensial RS) lebih dulu. Daftar di bawah tetap berlaku sebagai catatan teknis dan sudah tercakup di fase rencana tersebut.
 
 1. Lengkapi scope T00 bersama pemilik proses RS; jangan gunakan asumsi engineering sebagai approval klinis/operasional.
 2. Hubungkan metrik/request spans lokal ke collector, dashboard dan alarm sesuai lingkungan serta kebutuhan operasi.

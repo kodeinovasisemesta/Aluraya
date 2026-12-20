@@ -66,13 +66,13 @@ Urutannya mengikuti aliran data. Klaim (Fase 4) dan laporan (Fase 6) memakai dat
 
 Tujuannya mengamankan kode dan lingkungan kerja sebelum fitur baru ditambah. Perkiraan: 3–5 hari kerja, berjalan bersamaan dengan Fase 1.
 
-- [ ] 0.1 Push 33 commit ke origin/staging. Lindungi branch main dan production, dan pastikan CI GitHub Actions hijau di setiap push.
+- [ ] 0.1 Push 33 commit ke origin/staging. Lindungi branch main dan production, dan pastikan CI GitHub Actions hijau di setiap push.  Status 20 Des 2026: push dan CI hijau sudah; proteksi branch belum.
 - [x] 0.2 Jalankan `make check` lengkap di komputer sendiri (Go race, PostgreSQL, ClamAV), lalu catat hasilnya.  Hasil: [docs/uat/fase0-make-check.md](uat/fase0-make-check.md).
 - [x] 0.3 Simpan font Inter di project dan pakai `next/font/local`, supaya build tidak butuh internet.
 - [x] 0.4 Perbaiki pembatas login: backend memakai IP asli klien dari header yang hanya dipercaya kalau datang dari proxy, dan batas per akun tetap dipertahankan. Tambahkan tes "40 staf login bersamaan tidak terkunci".
 - [x] 0.5 Pasang Prettier untuk web, dan tulis aturan format di AGENTS.md. Format diterapkan hanya pada file yang sedang disentuh.
 - [x] 0.6 Rapikan folder: hapus worktree lama dengan `git worktree remove`, dan pindahkan `Aluraya-repo.zip` serta file `.log` ke luar project.
-- [ ] 0.7 Perbarui `IMPLEMENTATION-STATUS.md` agar sesuai kenyataan. Simpan salinan rencana ini sebagai `docs/RENCANA-INDUK.md` untuk acuan Claude Code.
+- [x] 0.7 Perbarui `IMPLEMENTATION-STATUS.md` agar sesuai kenyataan. Simpan salinan rencana ini sebagai `docs/RENCANA-INDUK.md` untuk acuan Claude Code.
 - [x] 0.8 Buat folder `docs/keputusan/` beserta template keputusan dan change request.
 
 **Gate 0:** CI hijau di GitHub, `make check` lulus, build berhasil tanpa internet, dan tidak ada commit lokal yang belum di-push.
