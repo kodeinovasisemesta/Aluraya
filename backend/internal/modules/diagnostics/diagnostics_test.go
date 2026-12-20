@@ -516,6 +516,7 @@ func TestDiagnosticsIntegration(t *testing.T) {
 		perform(c)
 		r := draft(c, nil)
 		object(call("POST", "results/"+r["id"].(string)+"/release", releaseBody(r), b), 409)
+		object(call("POST", "results/"+r["id"].(string)+"/prints", nil, b), 409) // draft is not a report (B4)
 		object(call("POST", "results/"+r["id"].(string)+"/validate", mutation(map[string]any{"version": r["version"], "reason": reason, "evidence_ref": evidence}), a), 403)
 		r = validate(r)
 		body := releaseBody(r)
@@ -538,6 +539,12 @@ func TestDiagnosticsIntegration(t *testing.T) {
 			t.Fatal("first release missing exact charge")
 		}
 		item(call("POST", "results/"+r["id"].(string)+"/release", body, b), 200)
+		if printed := object(call("POST", "results/"+r["id"].(string)+"/prints", nil, b), 201); printed["sequence"] != float64(1) || printed["reprint"] != false {
+			t.Fatalf("first result print: %v", printed)
+		}
+		if printed := object(call("POST", "results/"+r["id"].(string)+"/prints", nil, a), 201); printed["sequence"] != float64(2) || printed["reprint"] != true {
+			t.Fatalf("result reprint: %v", printed)
+		}
 		qualified.Store(false)
 		object(call("POST", "results/"+r["id"].(string)+"/release", body, b), 403)
 		qualified.Store(true)
@@ -566,6 +573,15 @@ func TestDiagnosticsIntegration(t *testing.T) {
 		}
 		amended := validate(draft(c, map[string]any{"amendment_of_id": r["id"], "amendment_reason": "Synthetic corrected report keeps original version", "value": "13.0000"}))
 		item(call("POST", "results/"+amended["id"].(string)+"/release", releaseBody(amended), b), 201)
+		object(call("POST", "results/"+r["id"].(string)+"/prints", nil, b), 409) // superseded by the amendment
+		if printed := object(call("POST", "results/"+amended["id"].(string)+"/prints", nil, b), 201); printed["sequence"] != float64(1) {
+			t.Fatalf("amended result print: %v", printed)
+		}
+		var kinds []string
+		must(db.Raw("SELECT document_kind FROM audit.document_prints WHERE facility_id=? ORDER BY printed_at", facility).Scan(&kinds).Error)
+		if strings.Join(kinds, ",") != "lab_result,lab_result,lab_result" {
+			t.Fatalf("result prints: %v", kinds)
+		}
 		if effectCount("synthetic.diagnostics.charged") != before+1 {
 			t.Fatal("amendment charged a second time")
 		}

@@ -29,6 +29,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, access identityapi.Access) 
 	for _, path := range []string{"profiles/{id}/approve", "cases/{id}/resolve-mismatch", "results/{id}/validate", "results/{id}/release"} {
 		mux.Handle("POST /api/v1/diagnostics/"+path, access.Require("scope.read")(diagGate("review", s.mutateHTTP(path))))
 	}
+	mux.Handle("POST /api/v1/diagnostics/results/{id}/prints", access.Require("scope.read")(diagGate("read", s.printResultHTTP())))
 	mux.Handle("PATCH /api/v1/diagnostics/results/{id}", access.Require("scope.read")(diagGate("write", s.mutateHTTP("results/{id}/patch"))))
 }
 func respond(w http.ResponseWriter, status int, value any) {

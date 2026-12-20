@@ -12,9 +12,8 @@ Dokumen yang sudah memakai fondasi ini:
 - label pasien (50 x 30 mm);
 - tiket antrean loket (lebar 80 mm);
 - invoice (A4);
-- kuitansi pembayaran (A4).
-
-Hasil penunjang menyusul di B4.
+- kuitansi pembayaran (A4);
+- hasil laboratorium dan radiologi (A4).
 
 ## Mengisi kop RS
 
@@ -94,6 +93,25 @@ Isi kuitansi:
 
 Tautan lama "Buka kwitansi terlindungi" masih ada sebagai dokumen polos tanpa kop.
 
+## Mencetak hasil laboratorium dan radiologi
+
+1. Buka kasus penunjang. Tombol **Cetak hasil** hanya muncul bila kasus itu punya hasil yang sudah dirilis.
+2. Izin yang dibutuhkan: akses baca penunjang untuk jenis kasus itu (laboratorium atau radiologi).
+
+Aturan cetak:
+- Hanya hasil yang sudah dirilis yang bisa dicetak. Draft dan hasil yang baru divalidasi ditolak oleh server.
+- Bila hasil sudah diamandemen, hanya versi rilis terbaru yang bisa dicetak. Versi lama ditolak oleh server.
+
+Isi lembar hasil:
+- nama pasien, nomor rekam medis, tanggal lahir, dan jenis kelamin;
+- nomor accession, nama dan kode pemeriksaan, waktu pengamatan, dan waktu rilis;
+- untuk laboratorium: tabel hasil, satuan, nilai rujukan, penanda nilai kritis, dan jenis spesimen;
+- untuk radiologi: kesan atau laporan;
+- metode dan interpretasi;
+- keterangan amandemen bila ada;
+- nama dokter validator;
+- potongan kode integritas hasil.
+
 ## Ukuran kertas
 
 Setiap dokumen membawa ukuran kertasnya sendiri:
@@ -104,6 +122,7 @@ Setiap dokumen membawa ukuran kertasnya sendiri:
 | Label pasien | 50 x 30 mm |
 | Tiket antrean | 80 x 110 mm |
 | Invoice dan kuitansi | A4, margin 12 mm |
+| Hasil laboratorium dan radiologi | A4, margin 12 mm |
 
 Pada dialog cetak, pilih printer yang sesuai dan biarkan ukuran kertas "default" atau sesuai dokumen.
 

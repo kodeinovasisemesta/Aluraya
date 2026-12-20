@@ -1,5 +1,23 @@
 # Status Implementasi Aluraya
 
+**20 Desember 2026 · Hasil laboratorium dan radiologi (B4).** Tidak ada migrasi.
+
+- **Endpoint baru:** `POST /api/v1/diagnostics/results/{id}/prints`, lewat gerbang baca penunjang dan `authorizeCase`, dengan izin per jenis kasus.
+  - Ditolak dengan 409 bila hasil belum `released`, atau bila sudah ada rilis amandemen yang lebih baru.
+  - Jenis cetak tercatat sebagai `lab_result` atau `radiology_result`.
+- **Web:**
+  - Halaman `/diagnostics/cases/{id}/hasil` dengan `latestReleased`.
+  - Lab: tabel hasil, satuan, nilai rujukan, penanda kritis, dan spesimen. Radiologi: kesan atau laporan.
+  - Semua lembar memuat metode, interpretasi, amandemen, nama validator, dan potongan SHA-256.
+  - Tombol **Cetak hasil** di ruang kerja kasus.
+- **Tes:**
+  - Asersi cetak di `TestDiagnosticsIntegration`, subtes amandemen: draft 409, rilis 201, cetak ulang ke-2, versi yang diamandemen 409, amandemen 201.
+  - Web `result-print.test.mjs` dan proxy policy. Total 244 tes web.
+- **Belum diuji di layar dengan data nyata:**
+  - Data demo belum memiliki kasus penunjang yang dirilis.
+  - Akun lab dan radiologi demo belum ditautkan ke data staf validator.
+  - Claude in Chrome juga terputus saat pengujian. Rute halaman dan proxy hanya diperiksa lewat HTTP.
+
 **20 Desember 2026 · Invoice dan kuitansi (B3).** Tidak ada migrasi.
 
 - **Endpoint baru** (`billing.read`, lewat `BillingService.recordPrint`):
