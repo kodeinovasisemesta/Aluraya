@@ -1,3 +1,4 @@
+import type { DischargePlan } from "./discharge-plan-rules";
 export type ListResult<T> = { items: T[]; limit?: number; offset?: number; has_more?: boolean };
 export type Identity = {
   id: string;
@@ -172,7 +173,8 @@ export type ConsentChoice = {
   created_at?: string;
 };
 export type OrderReferences = Record<OrderKind, Reference[]>;
-export type DocumentKind = "assessment" | "soap" | "discharge_summary" | "instructions" | "medical_letter" | "visit";
+export type DocumentKind =
+  "assessment" | "soap" | "discharge_summary" | "instructions" | "medical_letter" | "visit" | "discharge_plan";
 export type Diagnosis = { code: string; role: "primary" | "secondary"; snapshot?: Reference };
 export type Vital = { code: string; value: string; unit: string; occurred_at: string };
 export type TriageAssessment = {
@@ -200,6 +202,7 @@ export type DocumentContent = {
   triage?: TriageAssessment;
   outcome?: EpisodeOutcome;
   visit?: { code: string; tariff_id?: string };
+  discharge_plan?: DischargePlan;
 };
 export type ClinicalDocument = {
   id: string;
@@ -309,5 +312,6 @@ export const documentKindLabels: Record<DocumentKind, string> = {
   discharge_summary: "Resume / ringkasan kunjungan",
   instructions: "Instruksi pasien",
   medical_letter: "Surat medis",
-  visit: "Visite dokter (rawat inap)"
+  visit: "Visite dokter (rawat inap)",
+  discharge_plan: "Rencana pulang (IGD/rawat inap)"
 };

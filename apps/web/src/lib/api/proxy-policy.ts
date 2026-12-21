@@ -52,7 +52,7 @@ export function permittedPath(segments: string[]): boolean {
     );
   }
   if (segments[0] === "emr") {
-    return /^emr\/(?:worklist|encounters\/[^/]+\/(?:context|references|timeline|documents|safety|consents|orders|tasks|critical-results|diagnostic-results|completion|visit-options|visits|satusehat\/(?:conditions|finished|departure(?:\/(?:corrections|publication))?))|documents\/[^/]+(?:\/(?:finalize|addenda|export))?|consents\/[^/]+\/revoke|orders\/[^/]+(?:\/(?:submit|cancel|corrections|stop|procedure-tariffs|performed))?|critical-results\/[^/]+\/(?:acknowledge|escalate)|visits\/[^/]+\/(?:cancel|charge))$/.test(
+    return /^emr\/(?:worklist|encounters\/[^/]+\/(?:context|references|timeline|documents|safety|consents|orders|tasks|critical-results|diagnostic-results|completion|visit-options|visits|satusehat\/(?:conditions|finished|departure(?:\/(?:corrections|publication))?))|documents\/[^/]+(?:\/(?:finalize|addenda|export|prints))?|consents\/[^/]+\/revoke|orders\/[^/]+(?:\/(?:submit|cancel|corrections|stop|procedure-tariffs|performed))?|critical-results\/[^/]+\/(?:acknowledge|escalate)|visits\/[^/]+\/(?:cancel|charge))$/.test(
       segments.join("/")
     );
   }

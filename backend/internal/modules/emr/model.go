@@ -17,18 +17,19 @@ type Vital struct {
 	OccurredAt time.Time `json:"occurred_at"`
 }
 type Content struct {
-	Assessment   string            `json:"assessment"`
-	Subjective   string            `json:"subjective"`
-	Objective    string            `json:"objective"`
-	Plan         string            `json:"plan"`
-	Summary      string            `json:"summary"`
-	Instructions string            `json:"instructions"`
-	Text         string            `json:"text"`
-	Diagnoses    []Diagnosis       `json:"diagnoses"`
-	Vitals       []Vital           `json:"vitals"`
-	Triage       *TriageAssessment `json:"triage,omitempty"`
-	Outcome      *EpisodeOutcome   `json:"outcome,omitempty"`
-	Visit        *VisitDetail      `json:"visit,omitempty"`
+	Assessment    string            `json:"assessment"`
+	Subjective    string            `json:"subjective"`
+	Objective     string            `json:"objective"`
+	Plan          string            `json:"plan"`
+	Summary       string            `json:"summary"`
+	Instructions  string            `json:"instructions"`
+	Text          string            `json:"text"`
+	Diagnoses     []Diagnosis       `json:"diagnoses"`
+	Vitals        []Vital           `json:"vitals"`
+	Triage        *TriageAssessment `json:"triage,omitempty"`
+	Outcome       *EpisodeOutcome   `json:"outcome,omitempty"`
+	Visit         *VisitDetail      `json:"visit,omitempty"`
+	DischargePlan *DischargePlan    `json:"discharge_plan,omitempty"`
 }
 type Document struct {
 	ID                 string          `json:"id"`

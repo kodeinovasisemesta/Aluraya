@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Box, Button, Grid, HStack, Table, Text } from "@chakra-ui/react";
 import { Notice, useSession } from "@/components/platform/shell";
@@ -24,6 +26,8 @@ import {
 } from "./shared";
 import { VisitPicker } from "./visits";
 import { teamDocumentKind, visitDocumentKinds, visitPayload, type VisitOptions } from "./visit-rules";
+import { dischargePlanKinds, dischargePlanPayload } from "./discharge-plan-rules";
+import { DischargePlanFields, DischargePlanView } from "./discharge-plan";
 import {
   contextInput,
   documentKindLabels,
@@ -107,6 +111,7 @@ export function DocumentContentView({ content }: { content: DocumentContent }) {
   return (
     <>
       <AcuteContentView content={content} />
+      {content.discharge_plan && <DischargePlanView plan={content.discharge_plan} />}
       {content.visit && (
         <Box bg="#ECF0F3" p="4" borderRadius="lg" mb="5">
           <Datum label="Kode visite" value={content.visit.code} />
@@ -256,6 +261,14 @@ function DocumentEditor({
                 )
               }
             : {}),
+          ...(kind === "discharge_plan"
+            ? {
+                discharge_plan: dischargePlanPayload(
+                  name => formValue(data, name),
+                  data.getAll("plan_medication").map(String)
+                )
+              }
+            : {}),
           diagnoses: diagnoses.map((row, index) => ({
             code: formValue(data, `diagnosis_${index}_code`),
             role: formValue(data, `diagnosis_${index}_role`)
@@ -309,6 +322,7 @@ function DocumentEditor({
               .filter(
                 ([value]) =>
                   (value !== "visit" || visitDocumentKinds(context.encounter.encounter_kind)) &&
+                  (value !== "discharge_plan" || dischargePlanKinds(context.encounter.encounter_kind)) &&
                   teamDocumentKind(value, context.team_role)
               )
               .map(([value, label]) => ({ value, label }))}
@@ -347,6 +361,9 @@ function DocumentEditor({
           )}
           {kind === "medical_letter" && <TextArea name="text" label="Isi surat medis" initial={content.text} />}
         </Grid>
+        {kind === "discharge_plan" && (
+          <DischargePlanFields encounterID={context.encounter.id} initial={content.discharge_plan} />
+        )}
         {kind === "visit" && !addendum && (
           <VisitPicker
             options={visitOptions}
@@ -729,6 +746,11 @@ export function Documents({
                 }}
               >
                 Buat addendum
+              </Button>
+            )}
+            {selected.item.kind === "discharge_plan" && selected.item.status === "final" && (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/emr/documents/${selected.item.id}/rencana-pulang`}>Cetak rencana pulang</Link>
               </Button>
             )}
             {session.permissions.includes("emr.export") && selected.item.status === "final" && (

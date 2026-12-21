@@ -19,7 +19,7 @@ import (
 
 func documentKind(kind string) bool {
 	switch kind {
-	case "assessment", "soap", "discharge_summary", "instructions", "medical_letter", "visit":
+	case "assessment", "soap", "discharge_summary", "instructions", "medical_letter", "visit", dischargePlanKind:
 		return true
 	}
 	return false
@@ -49,6 +49,8 @@ func (s *Service) validateContent(ctx context.Context, tx *gorm.DB, facility, ki
 			complete = emrText(content.Instructions, 1, 12000)
 		case "medical_letter":
 			complete = emrText(content.Text, 1, 12000)
+		case dischargePlanKind:
+			complete = content.DischargePlan != nil
 		}
 		if !complete {
 			return content, emrInvalid("Lengkapi bagian wajib dokumen sebelum finalisasi.")
@@ -56,6 +58,9 @@ func (s *Service) validateContent(ctx context.Context, tx *gorm.DB, facility, ki
 	}
 	if content.Visit != nil && (kind != "visit" || !visitCode(content.Visit.Code) || content.Visit.TariffID != nil && *content.Visit.TariffID != "" && !emrUUID.MatchString(*content.Visit.TariffID)) {
 		return content, emrInvalid("Kode visite hanya untuk dokumen visite dan harus berawalan VISITE.")
+	}
+	if e := checkDischargePlan(kind, content.DischargePlan, final); e != nil {
+		return content, e
 	}
 	if final && kind == "visit" && content.Visit == nil {
 		return content, emrInvalid("Pilih kode visite sebelum finalisasi.")
@@ -118,6 +123,9 @@ func (s *Service) createDocument(ctx context.Context, tx *gorm.DB, p identityapi
 	if bound.TeamRole != "" && in.Kind != "soap" && in.Kind != "visit" {
 		return item, emrForbidden("Dokter rawat bersama hanya dapat menulis catatan SOAP atau visite.")
 	}
+	if in.Kind == dischargePlanKind && bound.Encounter.EncounterKind != "inpatient" && bound.Encounter.EncounterKind != "emergency" {
+		return item, emrInvalid("Rencana pulang hanya untuk pasien IGD dan rawat inap.")
+	}
 	if in.Kind == "visit" && bound.Encounter.EncounterKind != "inpatient" {
 		return item, emrInvalid("Visite hanya untuk pasien rawat inap.")
 	}
@@ -125,6 +133,9 @@ func (s *Service) createDocument(ctx context.Context, tx *gorm.DB, p identityapi
 		return item, emrInvalid("Judul dan waktu kejadian dokumen wajib sah.")
 	}
 	content, e := s.validateContent(ctx, tx, p.FacilityID, in.Kind, in.Content, false)
+	if e == nil {
+		e = s.bindDischargeMedications(ctx, tx, p.FacilityID, in.EncounterID, content.DischargePlan)
+	}
 	if e != nil {
 		return item, e
 	}
@@ -216,6 +227,9 @@ func (s *Service) patchDocumentHTTP(w http.ResponseWriter, r *http.Request) {
 			return nil, emrInvalid("Judul/waktu dokumen tidak valid.")
 		}
 		content, e := s.validateContent(r.Context(), tx, p.FacilityID, item.Kind, in.Content, false)
+		if e == nil {
+			e = s.bindDischargeMedications(r.Context(), tx, p.FacilityID, item.EncounterID, content.DischargePlan)
+		}
 		if e != nil {
 			return nil, e
 		}
@@ -273,6 +287,9 @@ func (s *Service) finalizeDocumentHTTP(w http.ResponseWriter, r *http.Request) {
 			return nil, e
 		}
 		content, e := s.validateContent(r.Context(), tx, p.FacilityID, item.Kind, item.Content, true)
+		if e == nil {
+			e = s.bindDischargeMedications(r.Context(), tx, p.FacilityID, item.EncounterID, content.DischargePlan)
+		}
 		if e != nil {
 			return nil, e
 		}

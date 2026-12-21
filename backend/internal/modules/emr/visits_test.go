@@ -207,4 +207,67 @@ func TestDoctorVisitsIntegrationF1(t *testing.T) {
 			t.Fatalf("pending source %+v", src)
 		}
 	})
+
+	t.Run("discharge plan binds only submitted prescriptions of the encounter F4", func(t *testing.T) {
+		order := func(enc, kind, status string) string {
+			oid := id()
+			var rx any
+			if kind == "prescription" {
+				rx = `{"dose":"500","dose_unit":"mg","route":"oral","frequency":"3x sehari","duration":"5 hari"}`
+			}
+			submitted, cancelled, reason := any(nil), any(nil), ""
+			if status != "draft" {
+				submitted = time.Now()
+			}
+			if status == "cancelled" {
+				cancelled, reason = time.Now(), "Dibatalkan sintetis untuk uji"
+			}
+			check(tx.Exec(`INSERT INTO emr.orders(id,facility_id,encounter_id,original_patient_id,canonical_patient_id,patient_snapshot,doctor_snapshot,kind,code,priority,instructions,quantity,requested_at,prescription,source_snapshot,status,version,created_by,updated_by,submitted_at,cancelled_at,cancel_reason,created_at,updated_at)
+				VALUES(?,?,?,?,?,'{}','{}',?,'SYN_DRUG','routine','Sesudah makan',10,now(),?::jsonb,'{"name":"Obat sintetis"}',?,1,?,?,?,?,?,now(),now())`, oid, fac, enc, patient, patient, kind, rx, status, doctor, doctor, submitted, cancelled, reason).Error)
+			return oid
+		}
+		good, draft, cancelled, lab, foreign := order(inpatient, "prescription", "submitted"), order(inpatient, "prescription", "draft"), order(inpatient, "prescription", "cancelled"), order(inpatient, "lab", "submitted"), order(encounter("emergency"), "prescription", "submitted")
+		for _, bad := range []string{draft, cancelled, lab, foreign, id()} {
+			plan := &DischargePlan{Medications: []DischargeMedication{{OrderID: bad}}}
+			if e := s.bindDischargeMedications(ctx, tx, fac, inpatient, plan); e == nil {
+				t.Fatalf("order %s accepted as discharge medication", bad)
+			}
+		}
+		plan := &DischargePlan{PlannedDate: "2026-12-24", Education: "Minum obat teratur dan kontrol sesuai jadwal", Medications: []DischargeMedication{{OrderID: good, Code: "DIUBAH"}}}
+		check(s.bindDischargeMedications(ctx, tx, fac, inpatient, plan))
+		m := plan.Medications[0]
+		if m.Code != "SYN_DRUG" || m.Prescription == nil || m.Prescription.Frequency != "3x sehari" || m.Instructions != "Sesudah makan" {
+			t.Fatalf("discharge medication snapshot %+v", m)
+		}
+		if e := checkDischargePlan(dischargePlanKind, plan, true); e != nil {
+			t.Fatal(e)
+		}
+	})
+}
+
+func TestCheckDischargePlan(t *testing.T) {
+	ok := DischargePlan{PlannedDate: "2026-12-24", Education: "Edukasi sintetis yang cukup panjang"}
+	if e := checkDischargePlan(dischargePlanKind, &ok, true); e != nil {
+		t.Fatal(e)
+	}
+	if e := checkDischargePlan(dischargePlanKind, nil, false); e != nil {
+		t.Fatal("empty draft plan refused")
+	}
+	for name, c := range map[string]struct {
+		kind  string
+		plan  *DischargePlan
+		final bool
+	}{
+		"final without plan":       {dischargePlanKind, nil, true},
+		"plan on other kind":       {"soap", &ok, false},
+		"bad date":                 {dischargePlanKind, &DischargePlan{PlannedDate: "2026-02-30"}, false},
+		"control before discharge": {dischargePlanKind, &DischargePlan{PlannedDate: "2026-12-24", ControlDate: "2026-12-20", ControlPlace: "Poli Dalam"}, false},
+		"control without place":    {dischargePlanKind, &DischargePlan{ControlDate: "2026-12-30"}, false},
+		"duplicate medication":     {dischargePlanKind, &DischargePlan{Medications: []DischargeMedication{{OrderID: "11111111-1111-1111-1111-111111111111"}, {OrderID: "11111111-1111-1111-1111-111111111111"}}}, false},
+		"final without education":  {dischargePlanKind, &DischargePlan{PlannedDate: "2026-12-24"}, true},
+	} {
+		if e := checkDischargePlan(c.kind, c.plan, c.final); e == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
 }

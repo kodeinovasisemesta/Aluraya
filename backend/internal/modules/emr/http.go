@@ -16,6 +16,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, access identityapi.Access) 
 	add := func(method, path, permission string, h http.HandlerFunc) {
 		mux.Handle(method+" /api/v1/emr/"+path, access.Require(permission)(h))
 	}
+	s.registerDischargePlan(mux, access)
 	add("GET", "worklist", "emr.read", s.worklistHTTP)
 	add("GET", "encounters/{id}/context", "emr.read", s.contextHTTP)
 	add("GET", "encounters/{id}/timeline", "emr.read", s.timelineHTTP)
