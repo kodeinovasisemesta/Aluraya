@@ -531,6 +531,56 @@ func TestCarePostgresIntegration(t *testing.T) {
 			t.Fatal("cancelled procedure still proves a charge")
 		}
 	})
+	t.Run("fluid_entries_balance_per_shift_cancel_by_reason_and_refuse_doctor_F2", func(t *testing.T) {
+		in := FluidInput{Action: action(0), Direction: "intake", Route: "iv", VolumeML: "500", OccurredAt: now.Add(-10 * time.Minute)}
+		if _, _, e := svc.RecordFluid(ctx, doctor, enc, in); e == nil {
+			t.Fatal("doctor recorded fluid")
+		}
+		bad := in
+		bad.Action, bad.Route = action(0), "urine"
+		if _, _, e := svc.RecordFluid(ctx, nurse, enc, bad); e == nil {
+			t.Fatal("intake with output route accepted")
+		}
+		bad.Action, bad.Route, bad.VolumeML = action(0), "iv", "0"
+		if _, _, e := svc.RecordFluid(ctx, nurse, enc, bad); e == nil {
+			t.Fatal("zero volume accepted")
+		}
+		data, _, e := svc.RecordFluid(ctx, nurse, enc, in)
+		must(e)
+		if _, _, e = svc.RecordFluid(ctx, nurse, enc, in); e != nil {
+			t.Fatal("idempotent retry failed", e)
+		}
+		var first struct{ Item FluidEntry }
+		must(json.Unmarshal(data, &first))
+		out := FluidInput{Action: action(0), Direction: "output", Route: "urine", VolumeML: "150.5", OccurredAt: now.Add(-5 * time.Minute)}
+		_, _, e = svc.RecordFluid(ctx, nurse, enc, out)
+		must(e)
+		var rows []FluidEntry
+		must(db.Where("facility_id=? AND encounter_id=?", fac, enc).Order("occurred_at").Find(&rows).Error)
+		sum := summarizeFluids(rows, fluidDayStart(now))
+		if len(rows) != 2 || sum.Day.Intake != "500" || sum.Day.Output != "150.5" || sum.Day.Balance != "349.5" {
+			t.Fatalf("fluid rows %d summary %+v", len(rows), sum.Day)
+		}
+		if e = db.Exec("UPDATE care.fluid_entries SET volume_ml=1,version=version+1 WHERE id=?", first.Item.ID).Error; e == nil {
+			t.Fatal("SQL rewrote fluid entry")
+		}
+		if _, _, e = svc.CancelFluid(ctx, doctor, first.Item.ID, action(1)); e == nil {
+			t.Fatal("doctor cancelled fluid entry")
+		}
+		data, _, e = svc.CancelFluid(ctx, nurse, first.Item.ID, action(1))
+		must(e)
+		must(json.Unmarshal(data, &first))
+		if first.Item.Status != "cancelled" || first.Item.Version != 2 {
+			t.Fatalf("cancel result %+v", first.Item)
+		}
+		if _, _, e = svc.CancelFluid(ctx, nurse, first.Item.ID, action(2)); e == nil {
+			t.Fatal("fluid cancelled twice")
+		}
+		must(db.Where("facility_id=? AND encounter_id=?", fac, enc).Find(&rows).Error)
+		if sum = summarizeFluids(rows, fluidDayStart(now)); sum.Day.Intake != "0" || sum.Day.Balance != "-150.5" {
+			t.Fatalf("cancelled entry still counted: %+v", sum.Day)
+		}
+	})
 	t.Run("consumable_use_issues_unit_stock_charges_or_waits_for_billing_and_returns_on_cancel", func(t *testing.T) {
 		batch, location, tariffID := newID(), newID(), newID()
 		stock := fakeInventory{}

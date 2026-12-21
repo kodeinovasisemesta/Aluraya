@@ -33,7 +33,7 @@ export function permittedPath(segments: string[]): boolean {
       return /^care\/mar\/(?:encounters\/[^/]+(?:\/(?:sources|reconcile))?|policies\/[^/]+|prescriptions\/[^/]+|dispenses\/[^/]+|stock|drug|schedules(?:\/[^/]+\/(?:verify|events|stop))?|emergencies|events\/[^/]+\/(?:review-source|reviews|addenda|stock))$/.test(
         segments.join("/")
       );
-    return /^care\/(?:worklist|references\/[^/]+|assignments(?:\/[^/]+\/revoke)?|encounters\/[^/]+(?:\/(?:notes|handovers|plans|critical|critical-records|nursing-procedures|consumables))?|(?:nursing-procedures|consumables)\/[^/]+\/cancel|notes\/[^/]+\/(?:finalize|addenda)|handovers\/[^/]+\/acknowledge|tasks\/[^/]+\/record|plans\/[^/]+\/evaluate)$/.test(
+    return /^care\/(?:worklist|references\/[^/]+|assignments(?:\/[^/]+\/revoke)?|encounters\/[^/]+(?:\/(?:notes|handovers|plans|critical|critical-records|nursing-procedures|consumables|fluids))?|(?:nursing-procedures|consumables|fluids)\/[^/]+\/cancel|notes\/[^/]+\/(?:finalize|addenda)|handovers\/[^/]+\/acknowledge|tasks\/[^/]+\/record|plans\/[^/]+\/evaluate)$/.test(
       segments.join("/")
     );
   }

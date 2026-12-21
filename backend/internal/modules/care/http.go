@@ -91,6 +91,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, auth identityapi.Access) {
 		mux.Handle(method+" /api/v1/care"+path, auth.Require(permission)(h))
 	}
 	add("GET", "/worklist", "care.read", s.worklistHTTP)
+	s.registerFluids(mux, auth)
 	add("GET", "/encounters/{id}", "care.read", s.detailHTTP)
 	add("GET", "/assignments", "care.assign", s.assignmentsHTTP)
 	add("GET", "/references/{kind}", "care.read", s.referencesHTTP)

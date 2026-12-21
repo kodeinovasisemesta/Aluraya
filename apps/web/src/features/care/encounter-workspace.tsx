@@ -12,6 +12,7 @@ import { NursingNotes } from "./notes";
 import { CareHandovers, CarePlans, CriticalResults } from "./continuity";
 import { MedicationWorkspace } from "./medication";
 import { NursingProcedureWorkspace } from "./nursing-procedures";
+import { FluidBalanceWorkspace } from "./fluids";
 import { ConsumableWorkspace } from "./consumables";
 
 export function CareEncounterWorkspace({ encounterID }: { encounterID: string }) {
@@ -109,7 +110,10 @@ function Workspace({ encounterID }: { encounterID: string }) {
               ["plans", "Rencana & pathway"],
               ["medication", "Pemberian obat"],
               ...(["emergency", "inpatient"].includes(context.encounter.encounter_kind)
-                ? [["procedures", "Tindakan & BHP"]]
+                ? [
+                    ["procedures", "Tindakan & BHP"],
+                    ["fluids", "Cairan"]
+                  ]
                 : []),
               ["critical", "Hasil kritis & eskalasi"]
             ].map(([value, label]) => (
@@ -140,6 +144,7 @@ function Workspace({ encounterID }: { encounterID: string }) {
               <ConsumableWorkspace context={context} revision={revision} changed={changed} />
             </>
           )}
+          {tab === "fluids" && <FluidBalanceWorkspace context={context} revision={revision} changed={changed} />}
           {tab === "critical" && <CriticalResults context={context} revision={revision} changed={changed} />}
         </>
       )}
