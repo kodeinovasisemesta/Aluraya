@@ -28,6 +28,7 @@ type Content struct {
 	Vitals       []Vital           `json:"vitals"`
 	Triage       *TriageAssessment `json:"triage,omitempty"`
 	Outcome      *EpisodeOutcome   `json:"outcome,omitempty"`
+	Visit        *VisitDetail      `json:"visit,omitempty"`
 }
 type Document struct {
 	ID                 string          `json:"id"`

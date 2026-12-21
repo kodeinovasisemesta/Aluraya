@@ -23,6 +23,8 @@ type ProcedurePorts struct {
 	Coverage func(context.Context, *gorm.DB, string, string, time.Time) (frontdeskapi.ProcedureCoverage, error)
 	Tariffs  func(context.Context, *gorm.DB, string, string, time.Time, *string, *string) ([]json.RawMessage, error)
 	Capture  func(context.Context, *gorm.DB, string, revenueapi.ProcedureCharge, string, string) (revenueapi.ChargeResult, error)
+	// Reverse cancels a visit charge (F1).
+	Reverse func(ctx context.Context, tx *gorm.DB, facility, chargeID, key, reason, actor, request string) error
 }
 type OutpatientProcedure struct {
 	ID                   string          `json:"id"`
@@ -236,6 +238,8 @@ func (s *Service) captureOutpatientProcedure(ctx context.Context, tx *gorm.DB, p
 	return receipt, nil
 }
 func (s *Service) RegisterPerformedProcedures(mux *http.ServeMux, access identityapi.Access, ports ProcedurePorts) {
+	s.visits = ports
+	s.registerVisits(mux, access)
 	mux.Handle("GET /api/v1/emr/orders/{id}/procedure-tariffs", access.Require("emr.read")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := emrPrincipal(w, r)
 		if !ok {

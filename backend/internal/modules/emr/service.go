@@ -34,9 +34,10 @@ type Ports struct {
 	ListReferences       func(context.Context, *gorm.DB, string, string, time.Time, int, int) ([]json.RawMessage, error)
 }
 type Service struct {
-	db    *gorm.DB
-	ports Ports
-	now   func() time.Time
+	db     *gorm.DB
+	ports  Ports
+	visits ProcedurePorts
+	now    func() time.Time
 }
 
 func New(db *gorm.DB, ports Ports) *Service {

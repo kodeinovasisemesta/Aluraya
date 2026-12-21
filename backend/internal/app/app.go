@@ -156,7 +156,7 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	emrService.RegisterSandboxConditions(router.Mux, access, ihsProvider, frontdeskService.SandboxConditionEncounter(ihsProvider, mpiService.CurrentSandboxIHS))
 	emrService.RegisterSandboxFinished(router.Mux, access, ihsProvider, frontdeskService.SandboxConditionEncounter(ihsProvider, mpiService.CurrentSandboxIHS), frontdeskService.SandboxFinishedEncounter(ihsProvider, mpiService.CurrentSandboxIHS))
 	emrService.RegisterSandboxDeparturePublication(router.Mux, access, ihsProvider, frontdeskService.SandboxConditionEncounter(ihsProvider, mpiService.CurrentSandboxIHS), frontdeskService.SandboxFinishedEncounter(ihsProvider, mpiService.CurrentSandboxIHS))
-	emrService.RegisterPerformedProcedures(router.Mux, access, emr.ProcedurePorts{Coverage: frontdeskService.LookupProcedureCoverage, Tariffs: revenueService.ListProcedureTariffs, Preview: revenueService.PreviewProcedureTariff, Capture: revenueService.CaptureProcedure})
+	emrService.RegisterPerformedProcedures(router.Mux, access, emr.ProcedurePorts{Coverage: frontdeskService.LookupProcedureCoverage, Tariffs: revenueService.ListProcedureTariffs, Preview: revenueService.PreviewProcedureTariff, Capture: revenueService.CaptureProcedure, Reverse: revenueService.ReverseSourceCharge})
 	episodeService := frontdesk.NewEpisodes(gdb, frontdesk.EpisodePorts{Frontdesk: frontdeskService, ListReferences: func(ctx context.Context, tx *gorm.DB, facility, kind string, limit, offset int) ([]json.RawMessage, error) {
 		if kind == "doctor" {
 			return peopleapi.ListEpisodeDoctors(ctx, tx, facility, limit, offset)
@@ -374,6 +374,8 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 				return emrService.LookupProcedureBillingSource(ctx, tx, facility, key)
 			case "care.nursing_procedure":
 				return careService.LookupNursingProcedureBillingSource(ctx, tx, facility, key)
+			case "emr.visit":
+				return emrService.LookupVisitBillingSource(ctx, tx, facility, key)
 			case "care.consumable_use":
 				return careService.LookupConsumableBillingSource(ctx, tx, facility, key)
 			case "diagnostics.lab":

@@ -19,7 +19,7 @@ import (
 
 func documentKind(kind string) bool {
 	switch kind {
-	case "assessment", "soap", "discharge_summary", "instructions", "medical_letter":
+	case "assessment", "soap", "discharge_summary", "instructions", "medical_letter", "visit":
 		return true
 	}
 	return false
@@ -41,7 +41,7 @@ func (s *Service) validateContent(ctx context.Context, tx *gorm.DB, facility, ki
 		switch kind {
 		case "assessment":
 			complete = emrText(content.Assessment, 1, 12000)
-		case "soap":
+		case "soap", "visit":
 			complete = emrText(content.Subjective, 1, 12000) && emrText(content.Objective, 1, 12000) && emrText(content.Assessment, 1, 12000) && emrText(content.Plan, 1, 12000)
 		case "discharge_summary":
 			complete = emrText(content.Summary, 1, 12000) && emrText(content.Instructions, 1, 12000)
@@ -53,6 +53,12 @@ func (s *Service) validateContent(ctx context.Context, tx *gorm.DB, facility, ki
 		if !complete {
 			return content, emrInvalid("Lengkapi bagian wajib dokumen sebelum finalisasi.")
 		}
+	}
+	if content.Visit != nil && (kind != "visit" || !visitCode(content.Visit.Code) || content.Visit.TariffID != nil && *content.Visit.TariffID != "" && !emrUUID.MatchString(*content.Visit.TariffID)) {
+		return content, emrInvalid("Kode visite hanya untuk dokumen visite dan harus berawalan VISITE.")
+	}
+	if final && kind == "visit" && content.Visit == nil {
+		return content, emrInvalid("Pilih kode visite sebelum finalisasi.")
 	}
 	if len(content.Diagnoses) > 30 || len(content.Vitals) > 50 {
 		return content, emrInvalid("Diagnosis atau vital sign melebihi batas satu dokumen.")
@@ -108,6 +114,9 @@ func (s *Service) createDocument(ctx context.Context, tx *gorm.DB, p identityapi
 	bound, e := s.authorize(ctx, tx, p, in.EncounterID, &in.ContextInput, "document:"+id+":1")
 	if e != nil {
 		return item, e
+	}
+	if in.Kind == "visit" && bound.Encounter.EncounterKind != "inpatient" {
+		return item, emrInvalid("Visite hanya untuk pasien rawat inap.")
 	}
 	if !emrText(in.Title, 1, 200) || in.OccurredAt.IsZero() || in.OccurredAt.After(s.now().Add(5*time.Minute)) {
 		return item, emrInvalid("Judul dan waktu kejadian dokumen wajib sah.")
@@ -285,6 +294,11 @@ func (s *Service) finalizeDocumentHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if e = s.documentHistory(r.Context(), tx, item, p, "finalized"); e != nil {
 			return nil, e
+		}
+		if item.Kind == "visit" && item.AddendumOfID == nil {
+			if _, e = s.recordVisit(r.Context(), tx, p, item, bound, httpserver.RequestID(r.Context())); e != nil {
+				return nil, e
+			}
 		}
 		if _, e = s.emitEvent(r.Context(), tx, p.FacilityID, "emr.document.finalized.v1", "document:"+id+":"+strconvInt(item.Version), map[string]any{"document_id": id, "encounter_id": item.EncounterID, "revision": item.Version, "sha256": item.SHA256}); e != nil {
 			return nil, e

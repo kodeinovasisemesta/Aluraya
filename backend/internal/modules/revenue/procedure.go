@@ -77,6 +77,8 @@ func procedureSource(domain string) (kind, event, component string, ok bool) {
 		return "procedure", "performed_procedure", "outpatient-procedure", true
 	case "care.nursing_procedure":
 		return "procedure", "performed_procedure", "nursing-procedure", true
+	case "emr.visit":
+		return "procedure", "performed_procedure", "doctor-visit", true
 	case "care.consumable_use":
 		return "consumable", "used_consumable", "nursing-consumable", true
 	}

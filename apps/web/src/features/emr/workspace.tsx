@@ -26,6 +26,7 @@ import { SectionCard } from "@/components/platform/section-card";
 import { UnderlineTabs, type TabItem } from "@/components/platform/underline-tabs";
 import { ageLabel } from "@/lib/age";
 import { Notice, PageIntro } from "@/components/platform/shell";
+import { VisitList } from "./visits";
 import { ChiefComplaintPanel } from "@/features/frontdesk/chief-complaint";
 import { apiRequest } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
@@ -500,6 +501,9 @@ function Workspace({ encounterID, initialTab }: EncounterEntry) {
                   )}
                 </SectionCard>
                 {context.encounter.encounter_kind === "outpatient" && <ClinicalCompletion encounterID={encounterID} />}
+                {context.encounter.encounter_kind === "inpatient" && (
+                  <VisitList encounterID={encounterID} revision={timeline.documents.length} />
+                )}
               </Box>
             </Grid>
           )}
