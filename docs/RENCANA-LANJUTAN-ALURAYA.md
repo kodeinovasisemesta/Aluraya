@@ -59,11 +59,11 @@ Disusun ulang dari hasil [uji G0](UJI-G0-PERJALANAN-IGD.md): sisi klinis IGD sud
 
 | Kode | Fitur | Hasil |
 |---|---|---|
-| F1 | Laporan visite dokter | Diisi dokter sendiri; biaya visite dari master tarif |
-| F2 | Pemantauan cairan | Intake, output dan balance per shift |
-| F3 | Konsultasi, rawat bersama, ganti DPJP | Permintaan, jawaban dan riwayat penanggung jawab |
-| F4 | Rencana pulang lengkap | Obat pulang dan catatan untuk pasien, untuk rawat inap dan IGD |
-| F5 | Pemeriksaan tagihan rawat inap per kategori | Obat, visite, tindakan, BHP, lab, radiologi, kamar; periksa lalu teruskan ke kasir, tanpa mengetik ulang |
+| F1 | Laporan visite dokter | ✅ 22 Des: dokumen RME "Visite dokter" untuk pasien rawat inap, ditulis DPJP atau dokter rawat bersama; saat final menjadi biaya dari master tarif (satu tarif berlaku dipakai otomatis, lebih dari satu dipilih, tanpa tarif menunggu billing); peringatan visite kedua di hari yang sama; batal dengan alasan menarik biayanya ([panduan](PANDUAN-RAWAT-INAP-HARIAN.md)) |
+| F2 | Pemantauan cairan | ✅ 22 Des: tab "Cairan" di asuhan keperawatan IGD/rawat inap; masuk/keluar per jalur dan ml, balance per shift dan 24 jam (hari cairan mulai 07.00 WIB); batal dengan alasan ([panduan](PANDUAN-RAWAT-INAP-HARIAN.md)) |
+| F3 | Konsultasi, rawat bersama, ganti DPJP | ✅ 22 Des: DPJP mengajukan konsultasi, rawat bersama atau alih DPJP (rawat inap); konsulen membaca RME sampai menjawab, dokter rawat bersama menulis SOAP/visite sampai diakhiri; alih DPJP berlaku saat dokter tujuan menerima; riwayat DPJP dengan rentang waktu ([panduan](PANDUAN-RAWAT-INAP-HARIAN.md)) |
+| F4 | Rencana pulang lengkap | ✅ 22 Des: dokumen RME "Rencana pulang" (IGD/rawat inap): tanggal pulang, obat pulang dari e-resep terkirim, edukasi, jadwal kontrol, catatan pasien; lembar pasien dicetak bernomor ([panduan](PANDUAN-RAWAT-INAP-HARIAN.md)) |
+| F5 | Pemeriksaan tagihan rawat inap per kategori | ✅ 22 Des: tab billing "Tagihan rawat inap": biaya per kategori dengan total, visite tanpa tarif bisa ditetapkan di tempat, tanda "sudah diperiksa" yang gugur bila ada biaya baru; episode yang diperiksa masuk "siap ditagih" dengan draft invoice sekali klik ([panduan](PANDUAN-RAWAT-INAP-HARIAN.md)) |
 
 ## Sprint 7 · Keuangan
 
@@ -108,3 +108,9 @@ Dicatat atas permintaan pemilik produk; akan ditanyakan bersama saat aplikasi su
 | 17 | Logo RS di kop cetak (berkas, ukuran, posisi) | B1 | Kop hanya teks: nama, alamat, kontak, izin |
 | 18 | Cetak ulang perlu alasan atau persetujuan | B1, B3 | Cetak ulang bebas, selalu bernomor dan tercatat di audit |
 | 19 | Draft invoice dibuat sistem tanpa klik saat kunjungan selesai | C2 | Diputuskan 20 Des: antrean "siap ditagih" plus satu klik; konfirmasi identitas tetap oleh petugas |
+| 20 | Jam shift untuk balance cairan | F2 | Pagi 07–14, sore 14–21, malam 21–07 WIB; hari cairan mulai 07.00 |
+| 21 | Visite kedua oleh dokter yang sama di hari yang sama | F1 | Tetap ditagih, dokter melihat peringatan sebelum menyimpan |
+| 22 | Komponen tarif visite: per kelas, per dokter atau per spesialisasi | F1 | Memakai tarif visite yang ada di master untuk penjamin dan kelas pasien |
+| 23 | Dokter konsulen/rawat bersama wajib punya penugasan dan kewenangan di unit pasien | F3 | Cukup akun dokter aktif dan permintaan dari DPJP; alih DPJP tetap memeriksa penugasan dan kewenangan di unit pasien |
+| 24 | Siapa mencetak rencana pulang (dokter saja, atau perawat juga) | F4 | Dokter yang dapat membuka RME pasien |
+| 25 | Biaya baru dari kunjungan lain pasien yang sama ikut menggugurkan tanda periksa tagihan | F5 | Ya, setiap biaya baru untuk pasien itu setelah diperiksa (aman: periksa ulang) |

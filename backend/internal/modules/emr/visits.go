@@ -19,13 +19,14 @@ import (
 
 // F1 Visite dokter rawat inap. The clinical note is an EMR document of kind
 // "visit" (SOAP). Finalizing it records one DoctorVisit with a visit code from
-// the procedure catalog (codes starting with VISITE) and, when one tariff
+// the procedure catalog (codes starting with VISITE or RI-VISITE, the
+// inpatient prefix the tariff master already uses) and, when one tariff
 // applies, a charge from the tariff master. Without a tariff the visit is kept
 // and Billing sets the tariff later. Only the responsible doctor records a
 // visit (deferred decision 9); co-care doctors follow in F3.
 
 const visitDomain = "emr.visit"
-const visitCodePrefix = "VISITE"
+const visitCodePrefix = "VISITE / RI-VISITE"
 
 var wib = time.FixedZone("WIB", 7*3600)
 
@@ -73,7 +74,8 @@ type visitOption struct {
 func visitDay(t time.Time) string { return t.In(wib).Format("2006-01-02") }
 
 func visitCode(code string) bool {
-	return emrCode.MatchString(code) && strings.HasPrefix(strings.ToUpper(code), visitCodePrefix)
+	upper := strings.ToUpper(code)
+	return emrCode.MatchString(code) && (strings.HasPrefix(upper, "VISITE") || strings.HasPrefix(upper, "RI-VISITE"))
 }
 
 func (s *Service) visitConfigured() error {
@@ -93,7 +95,7 @@ func visitCharge(v DoctorVisit, tariff string, coverage frontdeskapi.ProcedureCo
 // visitCatalog returns the active catalog procedure for a visit code.
 func visitCatalog(ctx context.Context, tx *gorm.DB, facility, code string, at time.Time) (string, json.RawMessage, error) {
 	if !visitCode(code) {
-		return "", nil, emrInvalid("Kode visite harus kode tindakan berawalan VISITE.")
+		return "", nil, emrInvalid("Kode visite harus kode tindakan berawalan VISITE atau RI-VISITE.")
 	}
 	raw, e := masterapi.LookupClinicalReference(ctx, tx, facility, "procedure", code, at)
 	if e != nil {

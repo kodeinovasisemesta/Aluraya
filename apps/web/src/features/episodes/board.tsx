@@ -115,8 +115,8 @@ export function EpisodeBoard() {
   const [delegated, setDelegated] = useState<string | null>(null);
   // Session storage exists only in the browser; read the one-time note after
   // hydration so the server and client render the same board first.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDelegated(takeDelegatedNote(window.sessionStorage));
   }, []);
   const [triageFilter, setTriageFilter] = useState<string | null>(null);

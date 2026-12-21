@@ -19,7 +19,7 @@ import (
 )
 
 func TestVisitCode(t *testing.T) {
-	for code, want := range map[string]bool{"VISITE_SP": true, "visite-umum": true, "VISIT": false, "KONSUL": false, "VISITE SP": false, "": false} {
+	for code, want := range map[string]bool{"VISITE_SP": true, "visite-umum": true, "RI-VISITE-SP": true, "RI-VISIT": false, "XRI-VISITE": false, "VISIT": false, "KONSUL": false, "VISITE SP": false, "": false} {
 		if visitCode(code) != want {
 			t.Errorf("visitCode(%q)=%v, want %v", code, !want, want)
 		}

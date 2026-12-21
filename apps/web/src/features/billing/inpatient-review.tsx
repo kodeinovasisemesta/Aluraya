@@ -118,7 +118,7 @@ function InpatientReview({ bill, close }: { bill: InpatientBill; close: () => vo
     setError("");
     setMessage("");
     try {
-      await apiRequest(path, { method: "POST", body: JSON.stringify(body) });
+      await apiRequest(path, { method: "POST", body: JSON.stringify(body) }, session.csrf_token);
       setMessage(done);
       setRevision(v => v + 1);
     } catch (e) {

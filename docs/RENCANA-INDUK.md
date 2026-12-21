@@ -124,7 +124,7 @@ Di akhir fase ini, pasien bisa dilayani dari IGD, dirawat, pindah ruang, sampai 
 - [ ] 3.1 Penyesuaian hasil validasi alur IGD dan rawat inap dari paket 1.3, beserta keputusan visite, titip kamar dan BHP.
 - [ ] 3.2 **Kelengkapan IGD.** SEP gawat darurat tanpa rujukan, pasien tanpa identitas, kasus medikolegal (visum, kecelakaan lalu lintas dengan penjamin Jasa Raharja), observasi, dan disposisi: pulang, dirawat, dirujuk atau meninggal.
 - [ ] 3.3 **Rujukan keluar** melalui SISRUTE dan rujukan VClaim, beserta catatan serah terima pasien.
-- [ ] 3.4 **Rawat inap harian** (F1–F5): visite dokter dan biayanya, balance cairan per shift, konsultasi, rawat bersama dan ganti DPJP, rencana pulang dengan obat pulang dan edukasi, serta pemeriksaan tagihan per kategori.
+- [x] 3.4 **Rawat inap harian** (F1–F5, ✅ 22 Des, [panduan](PANDUAN-RAWAT-INAP-HARIAN.md)): visite dokter dan biayanya, balance cairan per shift, konsultasi, rawat bersama dan ganti DPJP, rencana pulang dengan obat pulang dan edukasi, serta pemeriksaan tagihan per kategori.
 - [ ] 3.5 **CPPT terintegrasi.** Catatan dokter, perawat, apoteker dan gizi tampil dalam satu linimasa format SOAP, dengan verifikasi DPJP. Bentuknya dicocokkan dengan kebutuhan akreditasi RS.
 - [ ] 3.6 **Early Warning Score** dewasa, anak dan obstetri, dihitung dari tanda vital, dengan eskalasi otomatis ke dokter.
 - [ ] 3.7 **Kelas rawat** (F6): titip kamar, naik kelas, dan selisih biaya terhadap hak kelas BPJS, sesuai keputusan RS. Data ini dibutuhkan E-Klaim.
@@ -262,6 +262,12 @@ Ada 29 keputusan yang harus disetujui RS sebelum fase yang membutuhkannya dimula
 | 27 | Standar akuntansi dan format laporan keuangan | 4.6 | Fase 4 | Format Aluraya sekarang | |
 | 28 | Aturan pembagian jasa medis | 4.9 | Fase 4 | Belum dibuat | |
 | 29 | Alat lab dan radiologi yang diintegrasikan | 5.8 | Fase 5 | Alur manual | |
+| 30 | Jam shift untuk balance cairan | F2, 3.4 | Fase 3 | Pagi 07–14, sore 14–21, malam 21–07 WIB | |
+| 31 | Visite kedua oleh dokter yang sama di hari yang sama | F1, 3.4 | Fase 3 | Tetap ditagih, dengan peringatan | |
+| 32 | Komponen tarif visite per kelas, dokter atau spesialisasi | F1, 3.4 | Fase 3 | Tarif visite di master untuk penjamin dan kelas | |
+| 33 | Konsulen/rawat bersama wajib punya penugasan di unit pasien | F3, 3.4 | Fase 3 | Cukup akun dokter aktif; alih DPJP tetap diperiksa | |
+| 34 | Siapa mencetak rencana pulang | F4, 3.4 | Fase 3 | Dokter yang membuka RME | |
+| 35 | Biaya dari kunjungan lain menggugurkan tanda periksa tagihan | F5, 3.4 | Fase 3 | Ya, periksa ulang | |
 
 ## Template kerja per paket dan prompt Claude Code
 

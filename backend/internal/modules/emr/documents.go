@@ -57,7 +57,7 @@ func (s *Service) validateContent(ctx context.Context, tx *gorm.DB, facility, ki
 		}
 	}
 	if content.Visit != nil && (kind != "visit" || !visitCode(content.Visit.Code) || content.Visit.TariffID != nil && *content.Visit.TariffID != "" && !emrUUID.MatchString(*content.Visit.TariffID)) {
-		return content, emrInvalid("Kode visite hanya untuk dokumen visite dan harus berawalan VISITE.")
+		return content, emrInvalid("Kode visite hanya untuk dokumen visite dan harus berawalan VISITE atau RI-VISITE.")
 	}
 	if e := checkDischargePlan(kind, content.DischargePlan, final); e != nil {
 		return content, e
