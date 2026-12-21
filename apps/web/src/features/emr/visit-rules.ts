@@ -30,6 +30,11 @@ export type DoctorVisit = {
 
 export const visitDocumentKinds = (encounterKind: string) => encounterKind === "inpatient";
 
+// F3. Dokter rawat bersama hanya menulis SOAP atau visite; DPJP semua jenis.
+export function teamDocumentKind(kind: string, teamRole?: string) {
+  return !teamRole || kind === "soap" || kind === "visit";
+}
+
 // Tarif yang dipakai saat finalisasi: satu tarif dipilih server, beberapa tarif dipilih dokter,
 // tanpa tarif visite tetap tercatat dan kasir menetapkan tarif kemudian.
 export function visitTariffState(option?: VisitOption): "auto" | "choose" | "pending" | "none" {

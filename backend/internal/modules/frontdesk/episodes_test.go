@@ -605,6 +605,141 @@ func TestEpisodesPostgresIntegration(t *testing.T) {
 			t.Fatal("doctor changed after the outcome")
 		}
 	})
+	t.Run("consultation_co_care_and_inpatient_DPJP_transfer_F3", func(t *testing.T) {
+		staffOf := map[string]string{doctorUser: doctorStaff, secondDoctorUser: secondDoctorStaff}
+		s.ports.DoctorStaffForUser = func(_ context.Context, tx *gorm.DB, f, user string) (string, error) {
+			if f != fac || staffOf[user] == "" {
+				return "", errors.New("no doctor staff")
+			}
+			return staffOf[user], nil
+		}
+		s.ports.LookupDoctorAccount = func(_ context.Context, _ *gorm.DB, f, staff string) (DoctorRef, error) {
+			for user, st := range staffOf {
+				if f == fac && st == staff {
+					return DoctorRef{ID: staff, UserID: user, Name: "Synthetic Consultant", Snapshot: epJSON(map[string]string{"id": staff, "name": "Synthetic Consultant"})}, nil
+				}
+			}
+			return DoctorRef{}, errors.New("no account")
+		}
+		patient := id()
+		must(db.Exec("INSERT INTO mpi.patients(id,facility_id,mrn,name,sex,identity_status,identity_kind,verification_source,created_by,updated_by) VALUES(?,?,?,'Synthetic Consult Patient','unknown','temporary','unknown','unknown',?,?)", patient, fac, patient, clerk, clerk).Error)
+		v, _, e := create(admin, input(patient, "inpatient"))
+		must(e)
+		ask := func(p identityapi.Principal, kind, staff, question string) (EpisodeConsultation, error) {
+			cur := get(v.ID)
+			data, _, e := s.RequestConsultation(ctx, p, v.ID, consultRequest{EpisodeAction: action(patient, cur.Version), Kind: kind, DoctorStaffID: staff, Question: question}, "test")
+			var out struct{ Item EpisodeConsultation }
+			if e == nil {
+				must(json.Unmarshal(data, &out))
+			}
+			return out.Item, e
+		}
+		respond := func(p identityapi.Principal, c EpisodeConsultation, decision, answer string) (EpisodeConsultation, error) {
+			data, _, e := s.RespondConsultation(ctx, p, c.ID, consultResponse{EpisodeAction: action(patient, c.Version), Decision: decision, Answer: answer}, "test")
+			var out struct{ Item EpisodeConsultation }
+			if e == nil {
+				must(json.Unmarshal(data, &out))
+			}
+			return out.Item, e
+		}
+		question := "Mohon pendapat tatalaksana sintetis pasien ini"
+		if _, e := ask(secondDoctor, "consult", doctorStaff, question); e == nil {
+			t.Fatal("non-DPJP requested a consultation")
+		}
+		if _, e := ask(doctor, "consult", secondDoctorStaff, "pendek"); e == nil {
+			t.Fatal("short question accepted")
+		}
+		if _, e := ask(doctor, "consult", doctorStaff, question); e == nil {
+			t.Fatal("consultation to the DPJP accepted")
+		}
+		if _, e := ask(doctor, "consult", id(), question); e == nil {
+			t.Fatal("consultation to a doctor without account accepted")
+		}
+		consult, e := ask(doctor, "consult", secondDoctorStaff, question)
+		must(e)
+		if _, e := ask(doctor, "consult", secondDoctorStaff, question); e == nil {
+			t.Fatal("second open consultation to the same doctor accepted")
+		}
+		member, e := s.CareTeamMember(ctx, db, fac, v.ID, secondDoctorUser)
+		if e != nil || member.Role != "consultant" || member.StaffID != secondDoctorStaff {
+			t.Fatalf("consultant access %+v %v", member, e)
+		}
+		if _, e := s.readableCtx(ctx, db, secondDoctor, v.ID); e != nil {
+			t.Fatal("consultant could not read the episode", e)
+		}
+		if _, e := respond(doctor, consult, "answer", "Jawaban sintetis dari DPJP sendiri"); e == nil {
+			t.Fatal("requester answered own consultation")
+		}
+		if _, e := respond(secondDoctor, consult, "accept", ""); e == nil {
+			t.Fatal("consultation accepted instead of answered")
+		}
+		answered, e := respond(secondDoctor, consult, "answer", "Lanjutkan terapi sintetis, evaluasi 24 jam")
+		must(e)
+		if answered.Status != "answered" || answered.Version != 2 || answered.RespondedBy == nil {
+			t.Fatalf("answer %+v", answered)
+		}
+		if _, e := s.CareTeamMember(ctx, db, fac, v.ID, secondDoctorUser); e == nil {
+			t.Fatal("consultant kept access after answering")
+		}
+		if _, e := s.readableCtx(ctx, db, secondDoctor, v.ID); e == nil {
+			t.Fatal("answered consultant still reads the episode")
+		}
+		if _, e := respond(secondDoctor, answered, "answer", "Jawaban kedua yang tidak boleh masuk"); e == nil {
+			t.Fatal("consultation answered twice")
+		}
+		if e := db.Exec("UPDATE frontdesk.episode_consultations SET question='Pertanyaan diubah lewat SQL',version=version+1 WHERE id=?", consult.ID).Error; e == nil {
+			t.Fatal("SQL rewrote the consultation question")
+		}
+		if e := db.Exec("DELETE FROM frontdesk.episode_consultations WHERE id=?", consult.ID).Error; e == nil {
+			t.Fatal("consultation deleted")
+		}
+
+		coCare, e := ask(doctor, "co_care", secondDoctorStaff, question)
+		must(e)
+		coCare, e = respond(secondDoctor, coCare, "accept", "")
+		must(e)
+		if member, e = s.CareTeamMember(ctx, db, fac, v.ID, secondDoctorUser); e != nil || member.Role != "co_care" {
+			t.Fatalf("co-care access %+v %v", member, e)
+		}
+		closeIn := action(patient, coCare.Version)
+		closeIn.Reason = "Rawat bersama sintetis selesai, pasien stabil"
+		data, _, e := s.CloseConsultation(ctx, secondDoctor, coCare.ID, closeIn, "test")
+		must(e)
+		var closed struct{ Item EpisodeConsultation }
+		must(json.Unmarshal(data, &closed))
+		if closed.Item.Status != "ended" || closed.Item.ClosedBy == nil {
+			t.Fatalf("end co-care %+v", closed.Item)
+		}
+		if _, e := s.CareTeamMember(ctx, db, fac, v.ID, secondDoctorUser); e == nil {
+			t.Fatal("co-care access survived the end")
+		}
+
+		transfer, e := ask(doctor, "transfer", secondDoctorStaff, "Alih DPJP sintetis ke dokter spesialis terkait")
+		must(e)
+		if _, e := ask(doctor, "transfer", secondDoctorStaff, question); e == nil {
+			t.Fatal("second open transfer accepted")
+		}
+		before := get(v.ID)
+		moved, e := respond(secondDoctor, transfer, "accept", "")
+		must(e)
+		after := get(v.ID)
+		if moved.Status != "accepted" || after.DoctorUserID != secondDoctorUser || after.DoctorStaffID != secondDoctorStaff || after.Version != before.Version+1 {
+			t.Fatalf("transfer result %+v %+v", moved, after)
+		}
+		var history EpisodeHistory
+		must(db.Where("episode_id=? AND version=?", v.ID, after.Version).Take(&history).Error)
+		if history.Action != "doctor_transferred" || history.EvidenceRef != "consultation:"+transfer.ID {
+			t.Fatalf("transfer history %+v", history)
+		}
+		periods, e := s.DPJPPeriods(ctx, db, fac, v.ID)
+		must(e)
+		if len(periods) != 2 || periods[0].StaffID != doctorStaff || periods[0].To == nil || periods[1].StaffID != secondDoctorStaff || periods[1].To != nil {
+			t.Fatalf("DPJP periods %+v", periods)
+		}
+		if _, e := ask(doctor, "consult", secondDoctorStaff, question); e == nil {
+			t.Fatal("former DPJP still requests consultations")
+		}
+	})
 	t.Run("supporting_documents_link_clean_own_files_and_follow_episode_access", func(t *testing.T) {
 		file := func(owner, status string) string {
 			fid := id()

@@ -42,3 +42,13 @@ type ClinicalWorklistItem struct {
 type Worklist interface {
 	ListDoctorEncounters(context.Context, *gorm.DB, string, string, int, int) ([]ClinicalWorklistItem, error)
 }
+
+// CareTeamMember is a doctor other than the responsible doctor who may open
+// the episode record because of a consultation request (F3): "consultant"
+// reads it, "co_care" reads and writes clinical notes.
+type CareTeamMember struct {
+	ConsultationID string          `json:"consultation_id"`
+	StaffID        string          `json:"staff_id"`
+	Role           string          `json:"role"`
+	Snapshot       json.RawMessage `json:"snapshot"`
+}

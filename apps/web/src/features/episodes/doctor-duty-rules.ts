@@ -13,12 +13,15 @@ export function canTakeOver(item: DoctorChangeItem, userID: string, permissions:
 }
 
 export function canDelegate(item: DoctorChangeItem, userID: string, permissions: readonly string[], admin = false) {
-  return openForDoctorChange(item) && permissions.includes("episodes.clinical") && (admin || item.doctor_user_id === userID);
+  return (
+    openForDoctorChange(item) && permissions.includes("episodes.clinical") && (admin || item.doctor_user_id === userID)
+  );
 }
 
 export const doctorHistoryLabels: Record<string, string> = {
   doctor_taken_over: "Diambil alih dokter jaga",
   doctor_delegated: "Didelegasikan ke dokter lain",
+  doctor_transferred: "Alih DPJP (rawat inap)"
 };
 
 // After delegating, the former doctor no longer opens the episode. The episode
@@ -35,5 +38,7 @@ export function takeDelegatedNote(store: NoteStore) {
   const value = store.getItem(delegatedKey);
   if (value === null) return null;
   store.removeItem(delegatedKey);
-  return value.trim() ? `Pasien sudah diserahkan kepada ${value.trim()}.` : "Pasien sudah diserahkan kepada dokter tujuan.";
+  return value.trim()
+    ? `Pasien sudah diserahkan kepada ${value.trim()}.`
+    : "Pasien sudah diserahkan kepada dokter tujuan.";
 }

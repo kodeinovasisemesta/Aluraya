@@ -32,7 +32,28 @@ type Ports struct {
 	ResolveDrug          func(context.Context, *gorm.DB, string, string, time.Time) (json.RawMessage, error)
 	ResolveTemplate      func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)
 	ListReferences       func(context.Context, *gorm.DB, string, string, time.Time, int, int) ([]json.RawMessage, error)
+	// CareTeam resolves a consultant or co-care doctor of an episode (F3).
+	CareTeam func(ctx context.Context, tx *gorm.DB, facility, encounter, user string) (frontdeskapi.CareTeamMember, error)
 }
+
+// SetCareTeam wires the episode owner after both services exist (F3).
+func (s *Service) SetCareTeam(fn func(ctx context.Context, tx *gorm.DB, facility, encounter, user string) (frontdeskapi.CareTeamMember, error)) {
+	s.ports.CareTeam = fn
+}
+
+// Team access (F3) is opt-in per route: a consultant may only read the routes
+// marked teamRead; a co-care doctor may also write on routes marked teamWrite.
+// Every other route stays limited to the responsible doctor.
+type teamAccessKey struct{}
+
+func teamRead(ctx context.Context) context.Context {
+	return context.WithValue(ctx, teamAccessKey{}, "read")
+}
+func teamWrite(ctx context.Context) context.Context {
+	return context.WithValue(ctx, teamAccessKey{}, "write")
+}
+func teamLevel(ctx context.Context) string { v, _ := ctx.Value(teamAccessKey{}).(string); return v }
+
 type Service struct {
 	db     *gorm.DB
 	ports  Ports
@@ -55,6 +76,10 @@ type ClinicalContext struct {
 	Encounter frontdeskapi.EncounterReference `json:"encounter"`
 	Patient   mpiapi.IdentitySnapshot         `json:"patient"`
 	Doctor    json.RawMessage                 `json:"doctor"`
+	// StaffID is the acting doctor: the DPJP, or the care-team doctor.
+	StaffID string `json:"staff_id"`
+	// TeamRole is empty for the DPJP, else "consultant" or "co_care".
+	TeamRole string `json:"team_role,omitempty"`
 }
 type problem struct {
 	Status        int
@@ -102,12 +127,27 @@ func (s *Service) authorize(ctx context.Context, tx *gorm.DB, p identityapi.Prin
 	if e != nil {
 		return result, e
 	}
+	staffID, role := ref.DoctorStaffID, ""
+	var doctor json.RawMessage
 	if ref.DoctorUserID == "" || !strings.EqualFold(ref.DoctorUserID, p.ID) {
-		return result, emrForbidden("Hanya dokter penanggung jawab kunjungan yang masih berwenang dapat mengakses RME ini.")
-	}
-	doctor, e := s.ports.AuthorizeDoctor(ctx, tx, p.FacilityID, p.ID, ref.DoctorStaffID, ref.UnitID, ref.ActionCode, s.now())
-	if e != nil {
-		return result, emrForbidden("Penugasan, credential atau privilege dokter tidak lagi sah.")
+		level := teamLevel(ctx)
+		if level == "" || s.ports.CareTeam == nil {
+			return result, emrForbidden("Hanya dokter penanggung jawab kunjungan yang masih berwenang dapat mengakses RME ini.")
+		}
+		member, e := s.ports.CareTeam(ctx, tx, p.FacilityID, ref.ID, p.ID)
+		if e != nil {
+			return result, emrForbidden("Hanya dokter penanggung jawab atau dokter konsultasi/rawat bersama yang aktif dapat mengakses RME ini.")
+		}
+		if (in != nil || level == "write") && (level != "write" || member.Role != "co_care") {
+			return result, emrForbidden("Dokter konsulen hanya dapat membaca RME. Dokter rawat bersama hanya dapat menulis catatan dokter miliknya.")
+		}
+		staffID, role, doctor = member.StaffID, member.Role, member.Snapshot
+	} else {
+		var e error
+		doctor, e = s.ports.AuthorizeDoctor(ctx, tx, p.FacilityID, p.ID, ref.DoctorStaffID, ref.UnitID, ref.ActionCode, s.now())
+		if e != nil {
+			return result, emrForbidden("Penugasan, credential atau privilege dokter tidak lagi sah.")
+		}
 	}
 	if in != nil {
 		if !in.IdentityConfirmed || !strings.EqualFold(in.EncounterID, ref.ID) || !emrUUID.MatchString(in.PatientID) || in.EncounterVersion != ref.Version {
@@ -136,7 +176,7 @@ func (s *Service) authorize(ctx context.Context, tx *gorm.DB, p identityapi.Prin
 	if e != nil {
 		return result, e
 	}
-	result = ClinicalContext{Encounter: ref, Patient: snapshot, Doctor: doctor}
+	result = ClinicalContext{Encounter: ref, Patient: snapshot, Doctor: doctor, StaffID: staffID, TeamRole: role}
 	return result, nil
 }
 

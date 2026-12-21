@@ -40,7 +40,7 @@ export function permittedPath(segments: string[]): boolean {
   if (segments[0] === "frontdesk") {
     if (segments[1] === "daily-demo") return segments.length === 2;
     if (segments[1] === "episodes")
-      return /^frontdesk\/episodes(?:\/(?:references|[^/]+(?:\/(?:context|coverage|triage|outcome|physical-exit|administrative-completion|cancel|doctor-candidates|take-over|delegate|documents(?:\/[^/]+\/(?:download|withdraw))?))?))?$/.test(
+      return /^frontdesk\/episodes(?:\/(?:references|consultation-inbox|consultations\/[^/]+\/(?:respond|close)|[^/]+(?:\/(?:context|coverage|triage|outcome|physical-exit|administrative-completion|cancel|doctor-candidates|take-over|delegate|consultations|consultation-candidates|documents(?:\/[^/]+\/(?:download|withdraw))?))?))?$/.test(
         segments.join("/")
       );
     if (segments[1] === "adt")

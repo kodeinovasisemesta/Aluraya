@@ -27,6 +27,7 @@ func (s *EpisodeService) RegisterRoutes(mux *http.ServeMux, auth identityapi.Acc
 	add("POST", "/{id}/administrative-completion", "episodes.review", s.administrativeHTTP)
 	add("POST", "/{id}/cancel", "episodes.write", s.cancelHTTP)
 	s.registerDoctorRoutes(add)
+	s.registerConsultRoutes(add)
 	s.registerDocumentRoutes(add)
 }
 func (s *EpisodeService) answer(w http.ResponseWriter, data json.RawMessage, replay bool, e error) {
@@ -61,7 +62,9 @@ func (s *EpisodeService) readableCtx(ctx context.Context, tx *gorm.DB, p identit
 			return v, e
 		}
 		if e := s.doctor(ctx, tx, p, v); e != nil && !s.triageNurse(p, v) {
-			return v, e
+			if _, team := s.CareTeamMember(ctx, tx, p.FacilityID, v.ID, p.ID); team != nil {
+				return v, e
+			}
 		}
 	}
 	return v, nil

@@ -162,11 +162,15 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			return peopleapi.ListEpisodeDoctors(ctx, tx, facility, limit, offset)
 		}
 		return revenueService.ListEpisodePayers(ctx, tx, facility, kind, limit, offset)
-	}, DoctorStaffForUser: peopleapi.DoctorStaffForUser, ResolveClass: func(ctx context.Context, tx *gorm.DB, facility, id string) (json.RawMessage, error) {
+	}, DoctorStaffForUser: peopleapi.DoctorStaffForUser, LookupDoctorAccount: func(ctx context.Context, tx *gorm.DB, facility, staffID string) (frontdesk.DoctorRef, error) {
+		d, e := peopleapi.LookupDoctorAccount(ctx, tx, facility, staffID)
+		return frontdesk.DoctorRef{ID: d.ID, UserID: d.UserID, Name: d.Name, Profession: d.Profession, Version: d.Version, Snapshot: d.Snapshot}, e
+	}, ResolveClass: func(ctx context.Context, tx *gorm.DB, facility, id string) (json.RawMessage, error) {
 		v, e := masterapi.LookupPricingClass(ctx, tx, facility, id)
 		return v.Snapshot, e
 	}, LookupClinicalProof: emrService.LookupEpisodeClinicalProof})
 	episodeService.RegisterRoutes(router.Mux, access)
+	emrService.SetCareTeam(episodeService.CareTeamMember)
 	adtService := frontdesk.NewADT(gdb, frontdesk.ADTPorts{Episodes: episodeService, ListRoomTariffs: revenueService.ListRoomTariffs,
 		ResolveBed: func(ctx context.Context, tx *gorm.DB, facility, id string) (frontdeskapi.ADTBedReference, error) {
 			v, e := masterapi.LookupADTBed(ctx, tx, facility, id)

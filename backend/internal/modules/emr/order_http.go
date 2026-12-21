@@ -161,7 +161,7 @@ func (s *Service) listOrdersHTTP(w http.ResponseWriter, r *http.Request) {
 	items := []Order{}
 	e = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 		enc := r.PathValue("id")
-		if _, e := s.authorize(r.Context(), tx, p, enc, nil, ""); e != nil {
+		if _, e := s.authorize(teamRead(r.Context()), tx, p, enc, nil, ""); e != nil {
 			return e
 		}
 		q := tx.Where("facility_id=? AND encounter_id=?", p.FacilityID, enc)
@@ -198,7 +198,7 @@ func (s *Service) listTasksHTTP(w http.ResponseWriter, r *http.Request) {
 	items := []Task{}
 	e = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 		enc := r.PathValue("id")
-		if _, e := s.authorize(r.Context(), tx, p, enc, nil, ""); e != nil {
+		if _, e := s.authorize(teamRead(r.Context()), tx, p, enc, nil, ""); e != nil {
 			return e
 		}
 		return tx.Where("facility_id=? AND encounter_id=?", p.FacilityID, enc).Order("created_at DESC,id").Limit(limit).Offset(offset).Find(&items).Error
@@ -222,7 +222,7 @@ func (s *Service) listCriticalHTTP(w http.ResponseWriter, r *http.Request) {
 	items := []CriticalResult{}
 	e = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 		enc := r.PathValue("id")
-		if _, e := s.authorize(r.Context(), tx, p, enc, nil, ""); e != nil {
+		if _, e := s.authorize(teamRead(r.Context()), tx, p, enc, nil, ""); e != nil {
 			return e
 		}
 		return tx.Where("facility_id=? AND encounter_id=?", p.FacilityID, enc).Order("received_at DESC,id").Limit(limit).Offset(offset).Find(&items).Error

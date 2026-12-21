@@ -2,6 +2,7 @@ package emr
 
 import (
 	"aluraya/backend/internal/modules/frontdesk"
+	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
 	"aluraya/backend/internal/modules/identity"
 	"aluraya/backend/internal/modules/mpi"
 	"aluraya/backend/internal/platform/audit"
@@ -334,6 +335,34 @@ func TestClinicalCoreIntegration(t *testing.T) {
 		}
 		return object(w, w.Code)
 	})
+
+	// F3: a consultant reads only; a co-care doctor also writes own SOAP/visite.
+	role := "consultant"
+	svc.SetCareTeam(func(_ context.Context, tx *gorm.DB, f, enc, user string) (frontdeskapi.CareTeamMember, error) {
+		if !emrTx(tx) || f != facility || enc != encounter.ID || user != other || role == "" {
+			return frontdeskapi.CareTeamMember{}, errors.New("not in care team")
+		}
+		return frontdeskapi.CareTeamMember{ConsultationID: id(), StaffID: id(), Role: role, Snapshot: json.RawMessage(`{"name":"Synthetic Consultant"}`)}, nil
+	})
+	if got := call("GET", "encounters/"+encounter.ID+"/context", nil, b); got.Code != 200 || !strings.Contains(got.Body.String(), `"team_role":"consultant"`) {
+		t.Fatalf("consultant context %d %s", got.Code, got.Body.String())
+	}
+	object(call("GET", "encounters/"+encounter.ID+"/documents", nil, b), 200)
+	object(call("GET", "documents/"+docID, nil, b), 200)
+	teamDoc := input
+	teamDoc.IdempotencyKey = id()
+	object(call("POST", "encounters/"+encounter.ID+"/documents", teamDoc, b), 403)
+	role = "co_care"
+	teamDoc.IdempotencyKey = id()
+	if got := item(call("POST", "encounters/"+encounter.ID+"/documents", teamDoc, b), 201); got["author_id"] != other {
+		t.Fatalf("co-care document author %+v", got["author_id"])
+	}
+	letter := teamDoc
+	letter.IdempotencyKey, letter.Kind = id(), "medical_letter"
+	object(call("POST", "encounters/"+encounter.ID+"/documents", letter, b), 403)
+	role = ""
+	object(call("GET", "encounters/"+encounter.ID+"/context", nil, b), 403)
+	svc.SetCareTeam(nil)
 }
 func mustJSON(v any) []byte {
 	raw, e := json.Marshal(v)

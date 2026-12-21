@@ -40,8 +40,12 @@ func (s *Service) readContext(w http.ResponseWriter, r *http.Request, fn func(*g
 		return
 	}
 	var value any
-	e := s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
-		bound, e := s.authorize(r.Context(), tx, p, r.PathValue("id"), nil, "")
+	ctx := r.Context()
+	if r.Method == http.MethodGet {
+		ctx = teamRead(ctx)
+	}
+	e := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		bound, e := s.authorize(ctx, tx, p, r.PathValue("id"), nil, "")
 		if e != nil {
 			return e
 		}
@@ -199,7 +203,7 @@ func (s *Service) readDocument(r *http.Request, p identityapi.Principal, tx *gor
 	if e := tx.Where("facility_id=? AND id=?", p.FacilityID, r.PathValue("id")).Take(&item).Error; e != nil {
 		return item, nil, e
 	}
-	if _, e := s.authorize(r.Context(), tx, p, item.EncounterID, nil, ""); e != nil {
+	if _, e := s.authorize(teamRead(r.Context()), tx, p, item.EncounterID, nil, ""); e != nil {
 		return item, nil, e
 	}
 	history := []DocumentHistory{}

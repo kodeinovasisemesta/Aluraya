@@ -178,12 +178,16 @@ func (s *Service) recordVisit(ctx context.Context, tx *gorm.DB, p identityapi.Pr
 		return v, e
 	}
 	coverageRaw, _ := json.Marshal(coverage)
+	staff := bound.StaffID
+	if staff == "" {
+		staff = bound.Encounter.DoctorStaffID
+	}
 	doctor := bound.Doctor
 	if len(doctor) == 0 || doctor[0] != '{' {
 		doctor = json.RawMessage(`{}`)
 	}
 	v = DoctorVisit{ID: emrID(), FacilityID: p.FacilityID, EncounterID: doc.EncounterID, OriginalPatientID: doc.OriginalPatientID, DocumentID: doc.ID,
-		Code: strings.ToUpper(detail.Code), Name: name, OccurredAt: doc.OccurredAt, DoctorUserID: p.ID, DoctorStaffID: bound.Encounter.DoctorStaffID,
+		Code: strings.ToUpper(detail.Code), Name: name, OccurredAt: doc.OccurredAt, DoctorUserID: p.ID, DoctorStaffID: staff,
 		DoctorSnapshot: doctor, CatalogSnapshot: catalog, CoverageSnapshot: coverageRaw, Status: "recorded", Version: 1, CreatedAt: s.now()}
 	items, preview := s.visitTariffs(ctx, tx, p.FacilityID, v, coverage)
 	tariff := ""
@@ -230,7 +234,7 @@ func (s *Service) visitOptionsHTTP(w http.ResponseWriter, r *http.Request) {
 	options := []visitOption{}
 	today := 0
 	err := s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
-		bound, e := s.authorize(r.Context(), tx, p, strings.ToLower(r.PathValue("id")), nil, "")
+		bound, e := s.authorize(teamRead(r.Context()), tx, p, strings.ToLower(r.PathValue("id")), nil, "")
 		if e != nil {
 			return e
 		}
@@ -283,7 +287,7 @@ func (s *Service) visitsHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows []DoctorVisit
 	err := s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
-		bound, e := s.authorize(r.Context(), tx, p, strings.ToLower(r.PathValue("id")), nil, "")
+		bound, e := s.authorize(teamRead(r.Context()), tx, p, strings.ToLower(r.PathValue("id")), nil, "")
 		if e != nil {
 			return e
 		}

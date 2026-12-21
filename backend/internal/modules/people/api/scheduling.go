@@ -117,3 +117,22 @@ func DoctorStaffForUser(ctx context.Context, tx *gorm.DB, facility, userID strin
 	err := tx.WithContext(ctx).Where("facility_id=? AND user_id=? AND active AND profession='doctor'", facility, userID).Order("id").Take(&staff).Error
 	return staff.ID, err
 }
+
+// LookupDoctorAccount returns an active doctor staff record with its linked
+// account, for consultation and co-care requests (F3). It proves identity
+// only: no unit assignment or privilege is implied.
+func LookupDoctorAccount(ctx context.Context, tx *gorm.DB, facility, staffID string) (SchedulingDoctor, error) {
+	var result SchedulingDoctor
+	if tx == nil {
+		return result, errors.New("doctor lookup requires transaction")
+	}
+	var staff people.Staff
+	if err := tx.WithContext(ctx).Where("facility_id=? AND id=? AND active AND profession='doctor' AND user_id IS NOT NULL", facility, staffID).Take(&staff).Error; err != nil {
+		return result, err
+	}
+	snapshot, err := json.Marshal(map[string]any{"id": staff.ID, "name": staff.Name, "employee_code": staff.EmployeeCode, "profession": staff.Profession})
+	if err != nil {
+		return result, err
+	}
+	return SchedulingDoctor{ID: staff.ID, UserID: *staff.UserID, Name: staff.Name, Profession: staff.Profession, Version: staff.Version, Snapshot: snapshot}, nil
+}

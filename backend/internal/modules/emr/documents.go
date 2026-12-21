@@ -115,6 +115,9 @@ func (s *Service) createDocument(ctx context.Context, tx *gorm.DB, p identityapi
 	if e != nil {
 		return item, e
 	}
+	if bound.TeamRole != "" && in.Kind != "soap" && in.Kind != "visit" {
+		return item, emrForbidden("Dokter rawat bersama hanya dapat menulis catatan SOAP atau visite.")
+	}
 	if in.Kind == "visit" && bound.Encounter.EncounterKind != "inpatient" {
 		return item, emrInvalid("Visite hanya untuk pasien rawat inap.")
 	}
@@ -160,6 +163,7 @@ func (s *Service) lockDocument(ctx context.Context, tx *gorm.DB, facility, id st
 	return item, e
 }
 func (s *Service) createDocumentHTTP(w http.ResponseWriter, r *http.Request) {
+	r = r.WithContext(teamWrite(r.Context()))
 	p, ok := emrPrincipal(w, r)
 	if !ok {
 		return
@@ -177,6 +181,7 @@ func (s *Service) createDocumentHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 func (s *Service) patchDocumentHTTP(w http.ResponseWriter, r *http.Request) {
+	r = r.WithContext(teamWrite(r.Context()))
 	p, ok := emrPrincipal(w, r)
 	if !ok {
 		return
@@ -236,6 +241,7 @@ func (s *Service) patchDocumentHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 func (s *Service) finalizeDocumentHTTP(w http.ResponseWriter, r *http.Request) {
+	r = r.WithContext(teamWrite(r.Context()))
 	p, ok := emrPrincipal(w, r)
 	if !ok {
 		return
@@ -310,6 +316,7 @@ func (s *Service) finalizeDocumentHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 func (s *Service) addendumHTTP(w http.ResponseWriter, r *http.Request) {
+	r = r.WithContext(teamWrite(r.Context()))
 	p, ok := emrPrincipal(w, r)
 	if !ok {
 		return

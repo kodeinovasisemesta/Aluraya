@@ -21,6 +21,8 @@ type EpisodePorts struct {
 	LookupNurseTriageProof func(ctx context.Context, tx *gorm.DB, facility, actor, encounter, document string) (frontdeskapi.EpisodeClinicalReference, error)
 	// DoctorStaffForUser maps a doctor account to its People staff record (G5).
 	DoctorStaffForUser func(ctx context.Context, tx *gorm.DB, facility, userID string) (string, error)
+	// LookupDoctorAccount proves an active doctor with a linked account (F3).
+	LookupDoctorAccount func(ctx context.Context, tx *gorm.DB, facility, staffID string) (DoctorRef, error)
 	// ServeFile streams a clean private file after the episode authorized the
 	// actor (G7). It writes its own error response.
 	ServeFile func(w http.ResponseWriter, r *http.Request, actorID, facility, fileID string)

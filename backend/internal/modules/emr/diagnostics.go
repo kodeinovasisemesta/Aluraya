@@ -200,7 +200,7 @@ func (s *Service) listDiagnosticResultsHTTP(w http.ResponseWriter, r *http.Reque
 	}
 	items := []diagnosticResult{}
 	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
-		if _, err := s.authorize(r.Context(), tx, p, r.PathValue("id"), nil, ""); err != nil {
+		if _, err := s.authorize(teamRead(r.Context()), tx, p, r.PathValue("id"), nil, ""); err != nil {
 			return err
 		}
 		if err := tx.Where("facility_id=? AND encounter_id=?", p.FacilityID, r.PathValue("id")).Order("received_at DESC,id").Limit(limit).Offset(offset).Find(&items).Error; err != nil {
