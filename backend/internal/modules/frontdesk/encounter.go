@@ -67,6 +67,11 @@ func (s *Service) checkin(ctx context.Context, tx *gorm.DB, p identityapi.Princi
 	if e = s.event(ctx, tx, p, "frontdesk.encounter.registered", "frontdesk_encounter", encounter.ID, request); e != nil {
 		return empty, e
 	}
+	if !in.ChiefComplaint.empty() {
+		if _, e = s.recordComplaint(ctx, tx, p, encounter.ID, *in.ChiefComplaint, request); e != nil {
+			return empty, e
+		}
+	}
 	return encounter, nil
 }
 func (s *Service) checkinHTTP(w http.ResponseWriter, r *http.Request) {

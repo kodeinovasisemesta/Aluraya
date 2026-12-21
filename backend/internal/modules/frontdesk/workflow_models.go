@@ -190,4 +190,6 @@ type CheckinInput struct {
 	PatientID              string `json:"patient_id"`
 	ExpectedPatientVersion int64  `json:"expected_patient_version"`
 	IdentityConfirmed      bool   `json:"identity_confirmed"`
+	// ChiefComplaint is optional at check-in (A4).
+	ChiefComplaint *ComplaintInput `json:"chief_complaint,omitempty"`
 }

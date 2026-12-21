@@ -139,7 +139,16 @@ func TestCarePostgresIntegration(t *testing.T) {
 		if resolve(admin) == nil || resolve(nurse) == nil {
 			t.Fatal("role alone opened clinical Care")
 		}
+		if units, e := DutyUnits(ctx, db, fac, nurse.ID, now); e != nil || len(units) != 0 {
+			t.Fatalf("duty units before assignment: %v %v", units, e)
+		}
 		assignment = assign(nurse)
+		if units, e := DutyUnits(ctx, db, fac, nurse.ID, now); e != nil || len(units) != 1 || units[0].ID != unit {
+			t.Fatalf("nurse board duty units (A3): %v %v", units, e)
+		}
+		if units, e := DutyUnits(ctx, db, fac, nurse.ID, now.Add(2*time.Hour)); e != nil || len(units) != 0 {
+			t.Fatalf("duty after shift end: %v %v", units, e)
+		}
 		must(resolve(nurse))
 		must(resolve(doctor))
 		bad := action(0)

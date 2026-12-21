@@ -311,6 +311,13 @@ func TestDiagnosticsIntegration(t *testing.T) {
 	t.Run("permissions profile immutability acceptance concurrency and context", func(t *testing.T) {
 		object(call("GET", "cases", nil, nil), 401)
 		object(call("GET", "cases", nil, v), 403)
+		object(call("GET", "case-counts", nil, v), 403)
+		object(call("GET", "case-counts?kind=x", nil, a), 422)
+		acceptedLab := func() float64 {
+			t.Helper()
+			return object(call("GET", "case-counts?kind=lab", nil, a), 200)["counts"].(map[string]any)["accepted"].(float64)
+		}
+		labBefore := acceptedLab()
 		if e := db.Exec("UPDATE diagnostics.profiles SET name='tamper',version=version+1 WHERE id=?", labProfile["id"]).Error; e == nil {
 			t.Fatal("active profile content rewritten")
 		}
@@ -342,6 +349,9 @@ func TestDiagnosticsIntegration(t *testing.T) {
 		}
 		if winners != 1 {
 			t.Fatalf("acceptance had%d winners", winners)
+		}
+		if got := acceptedLab(); got != labBefore+1 {
+			t.Fatalf("stage tab count (D2): before %v after %v", labBefore, got)
 		}
 		c := newCase("lab")
 		cid := c["id"].(string)

@@ -1,20 +1,91 @@
 // Logika tampilan papan rawat jalan. Data berasal dari GET frontdesk/outpatient-board.
 export type BoardAge = { years: number; months: number; days: number };
 export type BoardBooking = {
-  id: string; patient_id: string; patient_name: string; mrn: string; sex: string; age?: BoardAge;
-  unit_id: string; unit_name: string; payer: "bpjs" | "other"; payer_name: string; sep_reference?: string; sep_externally_verified: boolean;
-  visit: "self" | "control" | "referral"; status: string; priority: string; encounter_id: string | null; schedule_starts_at: string; created_at: string; verification_pending: boolean;
-  queue?: BoardQueue; stages?: BoardStages;
+  id: string;
+  patient_id: string;
+  patient_name: string;
+  mrn: string;
+  sex: string;
+  age?: BoardAge;
+  unit_id: string;
+  unit_name: string;
+  payer: "bpjs" | "other";
+  payer_name: string;
+  sep_reference?: string;
+  sep_externally_verified: boolean;
+  visit: "self" | "control" | "referral";
+  status: string;
+  priority: string;
+  encounter_id: string | null;
+  schedule_starts_at: string;
+  created_at: string;
+  verification_pending: boolean;
+  queue?: BoardQueue;
+  stages?: BoardStages;
+  complaint?: BoardComplaint;
 };
-export type BoardQueue = { ticket_id: string; stage: "registration" | "clinic" | "doctor"; number: string; status: string; version: number };
+// A4. Keluhan utama terakhir; hanya dikirim di papan perawat.
+export type BoardComplaint = { names: string[]; note: string };
+export function boardComplaintText(c: BoardComplaint | undefined): string {
+  if (!c) return "";
+  return [c.names.join(", "), c.note.trim()].filter(Boolean).join(" — ");
+}
+export type BoardQueue = {
+  ticket_id: string;
+  stage: "registration" | "clinic" | "doctor";
+  number: string;
+  status: string;
+  version: number;
+};
 export type StageState = "none" | "pending" | "done";
-export type BoardStages = { assessment: StageState; exam: StageState; support: StageState; pharmacy: StageState; payment: StageState };
-export type BoardCounts = { total: number; bpjs: number; bpjs_with_sep_reference: number; bpjs_without_sep_reference: number; other: number; waiting: number; checked_in: number; no_show_or_cancelled: number };
-export type BoardDoctor = { doctor_staff_id: string; name: string; units: string[]; quota: number; starts_at: string; ends_at: string; bookings: BoardBooking[]; counts: BoardCounts };
-export type Board = { date: string; payer: string; q: string; summary: BoardCounts; doctors: BoardDoctor[]; sep_note: string };
+export type BoardStages = {
+  assessment: StageState;
+  exam: StageState;
+  support: StageState;
+  pharmacy: StageState;
+  payment: StageState;
+};
+export type BoardCounts = {
+  total: number;
+  bpjs: number;
+  bpjs_with_sep_reference: number;
+  bpjs_without_sep_reference: number;
+  other: number;
+  waiting: number;
+  checked_in: number;
+  no_show_or_cancelled: number;
+};
+export type BoardDoctor = {
+  doctor_staff_id: string;
+  name: string;
+  units: string[];
+  quota: number;
+  starts_at: string;
+  ends_at: string;
+  bookings: BoardBooking[];
+  counts: BoardCounts;
+};
+export type DutyUnit = { id: string; name: string };
+// `duty_units` hanya ada di papan perawat (A3): unit tempat perawat sedang bertugas.
+export type Board = {
+  date: string;
+  payer: string;
+  q: string;
+  scope?: "all" | "nurse";
+  duty_units?: DutyUnit[] | null;
+  summary: BoardCounts;
+  doctors: BoardDoctor[];
+  sep_note: string;
+};
+// Papan petugas pendaftaran ("desk") atau papan perawat ("nurse", A3).
+export type BoardMode = "desk" | "nurse";
 export type BoardTab = "all" | "bpjs" | "other";
 
-export const boardTabs: [BoardTab, string][] = [["all", "Semua"], ["bpjs", "BPJS"], ["other", "Umum"]];
+export const boardTabs: [BoardTab, string][] = [
+  ["all", "Semua"],
+  ["bpjs", "BPJS"],
+  ["other", "Umum"]
+];
 
 export function ageLabel(age?: BoardAge): string {
   if (!age) return "Umur belum diketahui";
@@ -36,12 +107,19 @@ export function visitLabel(visit: string): string {
 export type StatusTone = "waiting" | "arrived" | "closed" | "attention";
 export function statusLabel(status: string): { label: string; tone: StatusTone } {
   switch (status) {
-    case "booked": case "confirmed": return { label: "Menunggu kedatangan", tone: "waiting" };
-    case "checked_in": return { label: "Sudah datang", tone: "arrived" };
-    case "needs_reschedule": return { label: "Perlu jadwal ulang", tone: "attention" };
-    case "no_show": return { label: "Tidak hadir", tone: "closed" };
-    case "cancelled": return { label: "Dibatalkan", tone: "closed" };
-    default: return { label: "Status tidak dikenal", tone: "attention" };
+    case "booked":
+    case "confirmed":
+      return { label: "Menunggu kedatangan", tone: "waiting" };
+    case "checked_in":
+      return { label: "Sudah datang", tone: "arrived" };
+    case "needs_reschedule":
+      return { label: "Perlu jadwal ulang", tone: "attention" };
+    case "no_show":
+      return { label: "Tidak hadir", tone: "closed" };
+    case "cancelled":
+      return { label: "Dibatalkan", tone: "closed" };
+    default:
+      return { label: "Status tidak dikenal", tone: "attention" };
   }
 }
 
@@ -62,38 +140,51 @@ export function tabCount(doctor: BoardDoctor, tab: BoardTab): number {
 
 // Tujuan klik kartu: check-in bila pasien belum datang dan petugas boleh check-in; kunjungan bila sudah ada.
 // `from` adalah alamat papan saat ini; halaman check-in memakainya untuk tombol kembali.
-export function cardHref(b: BoardBooking, canCheckIn: boolean, from = ""): string | null {
-  if (b.encounter_id) return `/frontdesk/encounters/${b.encounter_id}`;
+export function cardHref(b: BoardBooking, canCheckIn: boolean, from = "", mode: BoardMode = "desk"): string | null {
+  if (b.encounter_id)
+    return mode === "nurse" ? `/care/encounters/${b.encounter_id}` : `/frontdesk/encounters/${b.encounter_id}`;
+  if (mode === "nurse") return null;
   if (canCheckIn && (b.status === "booked" || b.status === "confirmed")) {
     return `/frontdesk/bookings/${b.id}/check-in` + (from ? `?kembali=${encodeURIComponent(from)}` : "");
   }
   return null;
 }
 
-export function boardQuery(date: string, doctor: string, q: string): string {
+export function boardQuery(date: string, doctor: string, q: string, mode: BoardMode = "desk"): string {
   const params = new URLSearchParams({ date });
   if (doctor) params.set("doctor_staff_id", doctor);
   if (q.trim().length >= 2) params.set("q", q.trim());
-  return `frontdesk/outpatient-board?${params}`;
+  return `frontdesk/outpatient-board${mode === "nurse" ? "/nurse" : ""}?${params}`;
 }
+
+export const boardPaths: Record<BoardMode, string> = { desk: "/frontdesk/papan", nurse: "/care/papan" };
 
 // Pilihan papan disimpan di alamat halaman (?date=&doctor=&q=) agar kembali dari check-in
 // membuka papan yang sama. Nilai yang tidak sah diabaikan.
 export type BoardParams = { date: string; doctor: string; q: string };
-const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(`${v}T00:00:00Z`).getTime()) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+const isDate = (v: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+  !Number.isNaN(new Date(`${v}T00:00:00Z`).getTime()) &&
+  new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 
 export function readBoardParams(search: URLSearchParams, today: string): BoardParams {
-  const date = search.get("date") ?? "", doctor = search.get("doctor") ?? "", q = (search.get("q") ?? "").trim().slice(0, 80);
-  return { date: isDate(date) ? date : today, doctor: /^[0-9a-f-]{36}$/i.test(doctor) ? doctor : "", q: q.length >= 2 ? q : "" };
+  const date = search.get("date") ?? "",
+    doctor = search.get("doctor") ?? "",
+    q = (search.get("q") ?? "").trim().slice(0, 80);
+  return {
+    date: isDate(date) ? date : today,
+    doctor: /^[0-9a-f-]{36}$/i.test(doctor) ? doctor : "",
+    q: q.length >= 2 ? q : ""
+  };
 }
 
-export function boardPageURL(p: BoardParams, today: string): string {
+export function boardPageURL(p: BoardParams, today: string, mode: BoardMode = "desk"): string {
   const params = new URLSearchParams();
   if (p.date && p.date !== today) params.set("date", p.date);
   if (p.doctor) params.set("doctor", p.doctor);
   if (p.q.trim().length >= 2) params.set("q", p.q.trim());
   const query = params.toString();
-  return query ? `/frontdesk/papan?${query}` : "/frontdesk/papan";
+  return query ? `${boardPaths[mode]}?${query}` : boardPaths[mode];
 }
 
 export function dayHint(total: number, date: string, today: string): string {
@@ -105,26 +196,58 @@ export function dayHint(total: number, date: string, today: string): string {
 export function boardBackHref(raw: string | null): string | null {
   if (!raw || !raw.startsWith("/frontdesk/papan")) return null;
   let url: URL;
-  try { url = new URL(raw, "http://aluraya.invalid"); } catch { return null; }
+  try {
+    url = new URL(raw, "http://aluraya.invalid");
+  } catch {
+    return null;
+  }
   if (url.origin !== "http://aluraya.invalid" || url.pathname !== "/frontdesk/papan") return null;
   return boardPageURL(readBoardParams(url.searchParams, ""), "");
 }
 
 // A1. Aksi pada menu (>) kartu, sesuai hak akses. Server tetap memeriksa ulang.
-export type CardAction = { key: "summary" | "checkin" | "call" | "patient"; label: string; href?: string };
-const queueStageNames: Record<BoardQueue["stage"], string> = { registration: "loket", clinic: "poli", doctor: "dokter" };
+export type CardAction = { key: "summary" | "checkin" | "call" | "patient" | "care"; label: string; href?: string };
 
-export function cardActions(b: BoardBooking, permissions: readonly string[], from = ""): CardAction[] {
+// A3. Keterangan unit bertugas di papan perawat.
+export function dutyLabel(units: DutyUnit[] | null | undefined): string {
+  if (!units?.length)
+    return "Anda sedang tidak bertugas di unit mana pun. Papan perawat hanya menampilkan pasien di unit dengan penugasan aktif.";
+  return `Unit bertugas: ${units.map(u => u.name || "Unit tanpa nama").join(", ")}`;
+}
+const queueStageNames: Record<BoardQueue["stage"], string> = {
+  registration: "loket",
+  clinic: "poli",
+  doctor: "dokter"
+};
+
+export function cardActions(
+  b: BoardBooking,
+  permissions: readonly string[],
+  from = "",
+  mode: BoardMode = "desk"
+): CardAction[] {
   const actions: CardAction[] = [];
+  if (mode === "nurse") {
+    if (b.encounter_id)
+      actions.push({ key: "care", label: "Buka asuhan keperawatan", href: `/care/encounters/${b.encounter_id}` });
+    return actions;
+  }
   const canCheckIn = permissions.includes("frontdesk.write") && permissions.includes("mpi.read");
-  if (b.encounter_id) actions.push({ key: "summary", label: "Ringkasan kunjungan", href: `/frontdesk/encounters/${b.encounter_id}` });
+  if (b.encounter_id)
+    actions.push({ key: "summary", label: "Ringkasan kunjungan", href: `/frontdesk/encounters/${b.encounter_id}` });
   if (!b.encounter_id && canCheckIn && (b.status === "booked" || b.status === "confirmed")) {
     actions.push({ key: "checkin", label: "Check-in", href: cardHref(b, true, from) ?? undefined });
   }
-  if (b.queue && b.status === "checked_in" && ["waiting", "skipped"].includes(b.queue.status) && permissions.includes("frontdesk.queue")) {
+  if (
+    b.queue &&
+    b.status === "checked_in" &&
+    ["waiting", "skipped"].includes(b.queue.status) &&
+    permissions.includes("frontdesk.queue")
+  ) {
     actions.push({ key: "call", label: `Panggil ${b.queue.number} (${queueStageNames[b.queue.stage]})` });
   }
-  if (permissions.includes("mpi.read") && b.patient_id) actions.push({ key: "patient", label: "Detail pasien", href: `/patients/${b.patient_id}` });
+  if (permissions.includes("mpi.read") && b.patient_id)
+    actions.push({ key: "patient", label: "Detail pasien", href: `/patients/${b.patient_id}` });
   return actions;
 }
 
@@ -135,14 +258,20 @@ export const stageStateLabels: Record<StageState, string> = { none: "belum", pen
 export function journeySteps(b: BoardBooking): JourneyStep[] {
   const arrived = b.status === "checked_in" || !!b.encounter_id;
   const waiting = b.status === "booked" || b.status === "confirmed";
-  const st: BoardStages = b.stages ?? { assessment: "none", exam: "none", support: "none", pharmacy: "none", payment: "none" };
+  const st: BoardStages = b.stages ?? {
+    assessment: "none",
+    exam: "none",
+    support: "none",
+    pharmacy: "none",
+    payment: "none"
+  };
   return [
     { key: "register", label: "Daftar", state: arrived ? "done" : waiting ? "pending" : "none" },
     { key: "assessment", label: "Asesmen", state: arrived ? st.assessment : "none" },
     { key: "exam", label: "Periksa", state: arrived ? st.exam : "none" },
     { key: "support", label: "Penunjang", state: arrived ? st.support : "none" },
     { key: "pharmacy", label: "Farmasi", state: arrived ? st.pharmacy : "none" },
-    { key: "payment", label: "Bayar", state: arrived ? st.payment : "none" },
+    { key: "payment", label: "Bayar", state: arrived ? st.payment : "none" }
   ];
 }
 

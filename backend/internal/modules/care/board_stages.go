@@ -2,6 +2,7 @@ package care
 
 import (
 	"context"
+	"time"
 
 	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
 	"gorm.io/gorm"
@@ -27,4 +28,15 @@ func AssessmentStages(ctx context.Context, tx *gorm.DB, facility string, encount
 		}
 	}
 	return result, err
+}
+
+// DutyUnits lists the units where the user has an active care assignment at
+// now (A3). Units are de-duplicated and ordered by name.
+func DutyUnits(ctx context.Context, tx *gorm.DB, facility, user string, now time.Time) ([]frontdeskapi.DutyUnit, error) {
+	units := []frontdeskapi.DutyUnit{}
+	err := tx.WithContext(ctx).Raw(`SELECT DISTINCT a.unit_id AS id, COALESCE(n.name, '') AS name FROM care.assignments a
+		LEFT JOIN master.organization_nodes n ON n.id=a.unit_id AND n.facility_id=a.facility_id
+		WHERE a.facility_id=? AND a.user_id=? AND a.status='active' AND a.shift_start<=? AND a.shift_end>?
+		ORDER BY name, id`, facility, user, now, now).Scan(&units).Error
+	return units, err
 }

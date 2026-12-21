@@ -22,6 +22,7 @@ func (s *DispensingService) RegisterRoutes(mux *http.ServeMux, access identityap
 	for _, kind := range []string{"references", "worklist", "policies", "cases", "traces", "disposals"} {
 		mux.Handle("GET "+prefix+kind, access.Require("pharmacy.dispensing.read")(s.listHTTP(kind)))
 	}
+	mux.Handle("GET "+prefix+"case-counts", access.Require("pharmacy.dispensing.read")(s.caseCountsHTTP()))
 	for _, suffix := range []string{"", "/context"} {
 		mux.Handle("GET "+prefix+"cases/{id}"+suffix, access.Require("scope.read")(s.caseHTTP(suffix)))
 	}
@@ -365,6 +366,9 @@ func (s *DispensingService) listHTTP(kind string) http.HandlerFunc {
 						v = append(v, raw)
 					}
 				}
+				if v, e = s.withPayment(ctx, tx, p.FacilityID, v); e != nil {
+					return e
+				}
 				items = v
 			case "policies":
 				v := []DispensingPolicy{}
@@ -393,7 +397,16 @@ func (s *DispensingService) listHTTP(kind string) http.HandlerFunc {
 					}
 					v[i] = c
 				}
-				items = v
+				raws := make([]json.RawMessage, len(v))
+				for i := range v {
+					if raws[i], e = json.Marshal(v[i]); e != nil {
+						return e
+					}
+				}
+				if raws, e = s.withPayment(ctx, tx, p.FacilityID, raws); e != nil {
+					return e
+				}
+				items = raws
 			case "clarifications":
 				encounterID := r.URL.Query().Get("encounter_id")
 				if p.Role != "admin" || encounterID != "" {

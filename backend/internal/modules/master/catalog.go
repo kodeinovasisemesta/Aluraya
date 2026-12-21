@@ -68,7 +68,7 @@ func (in *CatalogInput) valid() bool {
 	if len(in.Mapping) == 0 {
 		in.Mapping = json.RawMessage(`{}`)
 	}
-	return (in.Kind == "diagnosis" || in.Kind == "procedure" || in.Kind == "examination" || in.Kind == "unit") && code.MatchString(in.Code) && textOK(in.Name, 2, 200) && textOK(in.CodeSystem, 2, 120) && textOK(in.CodeVersion, 1, 64) && dateOK(in.EffectiveFrom, in.EffectiveTo) && object(in.Mapping)
+	return (in.Kind == "diagnosis" || in.Kind == "procedure" || in.Kind == "examination" || in.Kind == "unit" || in.Kind == "complaint") && code.MatchString(in.Code) && textOK(in.Name, 2, 200) && textOK(in.CodeSystem, 2, 120) && textOK(in.CodeVersion, 1, 64) && dateOK(in.EffectiveFrom, in.EffectiveTo) && object(in.Mapping)
 }
 func (e *CatalogEntry) dates() {
 	if len(e.EffectiveFrom) > 10 {

@@ -19,6 +19,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, access identityapi.Access) 
 	for _, kind := range []string{"profiles", "worklist", "cases", "references"} {
 		mux.Handle("GET /api/v1/diagnostics/"+kind, access.Require("scope.read")(diagGate("read", s.listHTTP(kind))))
 	}
+	mux.Handle("GET /api/v1/diagnostics/case-counts", access.Require("scope.read")(diagGate("read", s.caseCountsHTTP())))
 	for _, suffix := range []string{"", "/context", "/label", "/viewer", "/equipment"} {
 		mux.Handle("GET /api/v1/diagnostics/cases/{id}"+suffix, access.Require("scope.read")(diagGate("read", s.caseHTTP(suffix))))
 	}

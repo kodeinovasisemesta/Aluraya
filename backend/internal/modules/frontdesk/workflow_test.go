@@ -213,6 +213,46 @@ func TestWorkflowIntegration(t *testing.T) {
 	if enc.ClinicalStatus != "not_documented" || enc.FinancialStatus != "not_invoiced" {
 		t.Fatal("registration claimed clinical or financial completion")
 	}
+	t.Run("chief_complaint_revisions_from_active_master_A4", func(t *testing.T) {
+		reviewer, entry := id(), id()
+		must(db.Exec(`INSERT INTO iam.users(id,email,name,password_hash,role,facility_id,unit_id) VALUES(?,?,'Synthetic Complaint Reviewer','unused-test-password','admin',?,?)`, reviewer, reviewer+"@example.test", fac, unit).Error)
+		must(db.Exec(`INSERT INTO master.catalog_entries(id,lineage_id,facility_id,kind,code,name,code_system,code_version,effective_from,mapping,status,created_by,reviewed_by)
+			VALUES(?,?,?,'complaint','SYN_DEMAM','Demam sintetis','aluraya-keluhan','1',current_date-3,'{"snomed":{"system":"http://snomed.info/sct","code":"386661006","display":"Fever"}}'::jsonb,'active',?,?)`, entry, entry, fac, actor, reviewer).Error)
+		record := func(in ComplaintInput) (ChiefComplaint, error) {
+			var out ChiefComplaint
+			e := db.Transaction(func(tx *gorm.DB) error {
+				var e error
+				out, e = s.recordComplaint(ctx, tx, p, enc.ID, in, "test")
+				return e
+			})
+			return out, e
+		}
+		for _, bad := range []ComplaintInput{{}, {Codes: []string{"TIDAK_ADA"}}, {Note: strings.Repeat("x", 501)}} {
+			if _, e := record(bad); e == nil {
+				t.Fatalf("invalid complaint accepted: %+v", bad)
+			}
+		}
+		first, e := record(ComplaintInput{Codes: []string{"syn_demam", "SYN_DEMAM"}, Note: "  sejak 2 hari  "})
+		must(e)
+		if first.Revision != 1 || len(first.Items) != 1 || first.Items[0].Name != "Demam sintetis" || first.Items[0].SNOMEDCode != "386661006" || first.Note != "sejak 2 hari" {
+			t.Fatalf("complaint snapshot wrong: %+v", first)
+		}
+		second, e := record(ComplaintInput{Note: "Batuk"})
+		must(e)
+		latest, e := LatestComplaints(ctx, db, fac, []string{enc.ID})
+		must(e)
+		if second.Revision != 2 || latest[enc.ID].Revision != 2 || latest[enc.ID].Note != "Batuk" {
+			t.Fatalf("latest revision wrong: %+v", latest)
+		}
+		if e := db.Exec("UPDATE frontdesk.chief_complaints SET note='diubah' WHERE id=?", first.ID).Error; e == nil {
+			t.Fatal("runtime role could rewrite a complaint revision")
+		}
+		var audits int64
+		must(db.Raw("SELECT count(*) FROM audit.events WHERE object_id=? AND action='frontdesk.chief_complaint.recorded'", enc.ID).Scan(&audits).Error)
+		if audits != 2 {
+			t.Fatalf("complaint audit events: %d", audits)
+		}
+	})
 	if _, e = s.LookupEncounter(ctx, db, fac, enc.ID); e == nil {
 		t.Fatal("encounter read reference accepted nontransaction DB")
 	}

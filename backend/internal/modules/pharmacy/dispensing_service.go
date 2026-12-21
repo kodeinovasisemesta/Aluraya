@@ -24,9 +24,12 @@ import (
 )
 
 type DispensingPorts struct {
-	CareUsedQuantity     func(context.Context, *gorm.DB, string, string) (string, error)
-	LookupOrder          func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)
-	ListOrders           func(context.Context, *gorm.DB, string, int, int) ([]json.RawMessage, error)
+	CareUsedQuantity func(context.Context, *gorm.DB, string, string) (string, error)
+	LookupOrder      func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)
+	ListOrders       func(context.Context, *gorm.DB, string, int, int) ([]json.RawMessage, error)
+	// PaymentFlags and PayerCovered feed the payment marker of the queue (D1).
+	PaymentFlags         func(context.Context, *gorm.DB, string, []string) (map[string]string, error)
+	PayerCovered         func(context.Context, *gorm.DB, string, []string) (map[string]bool, error)
 	ResolveDrug          func(context.Context, *gorm.DB, string, string, time.Time) (json.RawMessage, error)
 	ResolveTemplate      func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)
 	ResolveCatalog       func(context.Context, *gorm.DB, string, string, string, time.Time) (json.RawMessage, error)

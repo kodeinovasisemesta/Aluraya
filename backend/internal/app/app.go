@@ -419,6 +419,8 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}
 		return billingService.PaymentStages(ctx, tx, facility, encounters, stages)
 	})
+	frontdeskService.SetDutyUnits(care.DutyUnits)
+	dispensingService.SetPaymentReaders(billingService.PatientPaymentFlags, frontdesk.PayerCovered)
 	billingService.RegisterRoutes(router.Mux, access)
 	financeService.RegisterPayerRemittances(router.Mux, access, billingService)
 	frontdeskService.RegisterVisitSummary(router.Mux, access, careService.LatestVisitNote, emrService.LatestVisitDocument, emrService.LatestOutpatientCompletion, billingService.LatestVisitInvoice, func(facility string) frontdesk.VisitIntegrations {

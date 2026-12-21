@@ -23,7 +23,7 @@ func clinicalQuery(ctx context.Context, tx *gorm.DB, facility, kind string, at t
 	if kind == "unit" {
 		return q.Table("master.organization_nodes").Where("facility_id=? AND kind='unit' AND active=true", facility).Select("jsonb_strip_nulls(jsonb_build_object('id',id,'kind',kind,'code',code,'name',name,'version',version,'service_setting',attributes->>'service_setting')) AS snapshot"), nil
 	}
-	if kind != "diagnosis" && kind != "procedure" && kind != "examination" {
+	if kind != "diagnosis" && kind != "procedure" && kind != "examination" && kind != "complaint" {
 		return nil, gorm.ErrRecordNotFound
 	}
 	loc, e := time.LoadLocation("Asia/Jakarta")
@@ -32,7 +32,7 @@ func clinicalQuery(ctx context.Context, tx *gorm.DB, facility, kind string, at t
 	}
 	date := at.In(loc).Format("2006-01-02")
 	snapshot := "jsonb_build_object('id',id,'kind',kind,'code',code,'name',name,'code_system',code_system,'code_version',code_version,'revision',revision,'version',version,'effective_from',effective_from,'effective_to',effective_to,'consent_required',COALESCE(mapping->>'consent_required','true')<>'false')"
-	if kind == "diagnosis" {
+	if kind == "diagnosis" || kind == "complaint" {
 		// Freeze just the approved terminology pair with the clinical document.
 		// Other catalog mapping data can contain unrelated integration metadata.
 		snapshot += ` || CASE WHEN mapping #>> '{snomed,system}' = 'http://snomed.info/sct'

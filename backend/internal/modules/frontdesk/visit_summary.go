@@ -154,3 +154,22 @@ func (s *Service) episodeSummary(ctx context.Context, tx *gorm.DB, p identityapi
 	}
 	return nil
 }
+
+// PayerCovered reports, per encounter, whether a payer other than the patient
+// (BPJS, insurance or corporate) is recorded in the coverage snapshot (D1).
+func PayerCovered(ctx context.Context, tx *gorm.DB, facility string, encounters []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(encounters) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		ID   string
+		Kind string
+	}
+	err := tx.WithContext(ctx).Raw(`SELECT id, COALESCE(coverage_snapshot #>> '{guarantor,kind}', '') AS kind
+		FROM frontdesk.encounters WHERE facility_id=? AND id IN ?`, facility, encounters).Scan(&rows).Error
+	for _, r := range rows {
+		out[r.ID] = r.Kind != "" && r.Kind != "self_pay"
+	}
+	return out, err
+}

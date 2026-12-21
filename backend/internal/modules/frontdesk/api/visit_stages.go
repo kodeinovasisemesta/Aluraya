@@ -21,3 +21,9 @@ const (
 func NewVisitStages() VisitStages {
 	return VisitStages{Assessment: StageNone, Exam: StageNone, Support: StageNone, Pharmacy: StageNone, Payment: StageNone}
 }
+
+// DutyUnit is a unit where a nurse is on duty now, for the nurse board (A3).
+type DutyUnit struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}

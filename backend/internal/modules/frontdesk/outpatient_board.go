@@ -48,6 +48,13 @@ type BoardBooking struct {
 	Queue *BoardQueue `json:"queue,omitempty"`
 	// Stages is the visit's progress (A2); absent before check-in.
 	Stages *frontdeskapi.VisitStages `json:"stages,omitempty"`
+	// Complaint is the latest chief complaint (A4), sent only on the nurse board.
+	Complaint *BoardComplaint `json:"complaint,omitempty"`
+}
+
+type BoardComplaint struct {
+	Names []string `json:"names"`
+	Note  string   `json:"note"`
 }
 
 type BoardQueue struct {
@@ -64,6 +71,12 @@ type BoardStageReader func(ctx context.Context, tx *gorm.DB, facility string, en
 
 // SetBoardStages wires the stage reader for the outpatient board.
 func (s *Service) SetBoardStages(fn BoardStageReader) { s.boardStages = fn }
+
+// DutyUnitReader lists the units where a user is on care duty now (A3).
+type DutyUnitReader func(ctx context.Context, tx *gorm.DB, facility, user string, now time.Time) ([]frontdeskapi.DutyUnit, error)
+
+// SetDutyUnits wires the duty reader used by the nurse view of the board.
+func (s *Service) SetDutyUnits(fn DutyUnitReader) { s.dutyUnits = fn }
 
 var queueStageOrder = map[string]int{"registration": 0, "clinic": 1, "doctor": 2}
 
@@ -110,11 +123,13 @@ type boardFilter struct {
 	Doctor string
 	Payer  string
 	Query  string
+	// Scope "nurse" limits the board to units where the user is on duty (A3).
+	Scope string
 }
 
 func parseBoardFilter(r *http.Request, today string) (boardFilter, error) {
 	q := r.URL.Query()
-	f := boardFilter{Date: q.Get("date"), Doctor: strings.ToLower(q.Get("doctor_staff_id")), Payer: q.Get("payer"), Query: strings.TrimSpace(q.Get("q"))}
+	f := boardFilter{Date: q.Get("date"), Doctor: strings.ToLower(q.Get("doctor_staff_id")), Payer: q.Get("payer"), Query: strings.TrimSpace(q.Get("q")), Scope: q.Get("scope")}
 	if f.Date == "" {
 		f.Date = today
 	}
@@ -130,6 +145,13 @@ func parseBoardFilter(r *http.Request, today string) (boardFilter, error) {
 	case "bpjs", "other":
 	default:
 		return f, fdInvalid("Penjamin harus all, bpjs atau other.")
+	}
+	switch f.Scope {
+	case "":
+		f.Scope = "all"
+	case "all", "nurse":
+	default:
+		return f, fdInvalid("Cakupan papan harus all atau nurse.")
 	}
 	if n := utf8.RuneCountInString(f.Query); n == 1 || n > 80 {
 		return f, fdInvalid("Pencarian 2–80 karakter.")
@@ -238,6 +260,14 @@ func (b BoardBooking) matches(f boardFilter) bool {
 }
 
 func (s *Service) outpatientBoardHTTP(w http.ResponseWriter, r *http.Request) {
+	s.boardHTTP(w, r, false)
+}
+
+// nurseBoardHTTP serves the board to care staff; the scope is forced to the
+// units where the caller is on duty now, whatever the query says (A3).
+func (s *Service) nurseBoardHTTP(w http.ResponseWriter, r *http.Request) { s.boardHTTP(w, r, true) }
+
+func (s *Service) boardHTTP(w http.ResponseWriter, r *http.Request, nurse bool) {
 	p, ok := fdPrincipal(w, r)
 	if !ok {
 		return
@@ -247,7 +277,10 @@ func (s *Service) outpatientBoardHTTP(w http.ResponseWriter, r *http.Request) {
 		fdFailure(w, e)
 		return
 	}
-	result, e := s.OutpatientBoard(r.Context(), p.FacilityID, f)
+	if nurse {
+		f.Scope = "nurse"
+	}
+	result, e := s.OutpatientBoard(r.Context(), p.FacilityID, p.ID, f)
 	if e != nil {
 		fdFailure(w, e)
 		return
@@ -255,16 +288,34 @@ func (s *Service) outpatientBoardHTTP(w http.ResponseWriter, r *http.Request) {
 	fdRespond(w, 200, result)
 }
 
-func (s *Service) OutpatientBoard(ctx context.Context, facility string, f boardFilter) (map[string]any, error) {
+func (s *Service) OutpatientBoard(ctx context.Context, facility, user string, f boardFilter) (map[string]any, error) {
 	day, _ := time.ParseInLocation("2006-01-02", f.Date, workflowZone)
 	var schedules []Schedule
 	var bookings []Booking
+	var duty []frontdeskapi.DutyUnit
 	queues := map[string]*BoardQueue{}
 	stages := map[string]*frontdeskapi.VisitStages{}
+	complaints := map[string]ChiefComplaint{}
 	e := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var units []string
+		if f.Scope == "nurse" {
+			if s.dutyUnits == nil {
+				return fdInvalid("Papan perawat belum tersedia.")
+			}
+			var e error
+			if duty, e = s.dutyUnits(ctx, tx, facility, user, s.now()); e != nil || len(duty) == 0 {
+				return e
+			}
+			for _, u := range duty {
+				units = append(units, u.ID)
+			}
+		}
 		q := tx.Where("facility_id=? AND status='published' AND starts_at<? AND ends_at>?", facility, day.Add(24*time.Hour), day)
 		if f.Doctor != "" {
 			q = q.Where("doctor_staff_id=?", f.Doctor)
+		}
+		if units != nil {
+			q = q.Where("unit_id IN ?", units)
 		}
 		if e := q.Order("starts_at,id").Limit(outpatientBoardLimit + 1).Find(&schedules).Error; e != nil {
 			return e
@@ -273,10 +324,24 @@ func (s *Service) OutpatientBoard(ctx context.Context, facility string, f boardF
 		if f.Doctor != "" {
 			b = b.Where("doctor_staff_id=?", f.Doctor)
 		}
+		if units != nil {
+			b = b.Where("unit_id IN ?", units)
+		}
 		if e := b.Order("created_at,id").Limit(outpatientBoardLimit + 1).Find(&bookings).Error; e != nil || len(bookings) > outpatientBoardLimit {
 			return e
 		}
-		return s.boardProgress(ctx, tx, facility, bookings, queues, stages)
+		if e := s.boardProgress(ctx, tx, facility, bookings, queues, stages); e != nil || f.Scope != "nurse" {
+			return e
+		}
+		encounters := []string{}
+		for _, b := range bookings {
+			if b.EncounterID != nil {
+				encounters = append(encounters, *b.EncounterID)
+			}
+		}
+		var e error
+		complaints, e = LatestComplaints(ctx, tx, facility, encounters)
+		return e
 	})
 	if e != nil {
 		return nil, e
@@ -320,6 +385,12 @@ func (s *Service) OutpatientBoard(ctx context.Context, facility string, f boardF
 		b := boardBooking(row, f.Date)
 		if row.EncounterID != nil {
 			b.Queue, b.Stages = queues[*row.EncounterID], stages[*row.EncounterID]
+			if c, ok := complaints[*row.EncounterID]; ok {
+				b.Complaint = &BoardComplaint{Names: []string{}, Note: c.Note}
+				for _, item := range c.Items {
+					b.Complaint.Names = append(b.Complaint.Names, item.Name)
+				}
+			}
 		}
 		summary.add(b)
 		d := doctorOf(row.DoctorStaffID)
@@ -345,7 +416,10 @@ func (s *Service) OutpatientBoard(ctx context.Context, facility string, f boardF
 		list = append(list, *d)
 	}
 	sort.SliceStable(list, func(i, j int) bool { return strings.ToLower(list[i].Name) < strings.ToLower(list[j].Name) })
-	return map[string]any{"date": f.Date, "payer": f.Payer, "q": f.Query, "summary": summary, "doctors": list,
+	if f.Scope == "nurse" && duty == nil {
+		duty = []frontdeskapi.DutyUnit{}
+	}
+	return map[string]any{"date": f.Date, "payer": f.Payer, "q": f.Query, "scope": f.Scope, "duty_units": duty, "summary": summary, "doctors": list,
 		"sep_source": "manual_reference", "sep_note": "Referensi SEP dicatat petugas; belum ada koneksi VClaim BPJS."}, nil
 }
 

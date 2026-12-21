@@ -36,13 +36,16 @@ func TestBoardFilter(t *testing.T) {
 		}
 		return f
 	}
-	if f := ok(""); f.Date != "2026-12-18" || f.Payer != "all" {
+	if f := ok(""); f.Date != "2026-12-18" || f.Payer != "all" || f.Scope != "all" {
 		t.Fatalf("defaults wrong: %+v", f)
 	}
 	if f := ok("date=2026-12-01&payer=bpjs&q=Ayu&doctor_staff_id=2209CD7E-3335-418E-A383-B2023D97C568"); f.Payer != "bpjs" || f.Query != "Ayu" || f.Doctor != "2209cd7e-3335-418e-a383-b2023d97c568" {
 		t.Fatalf("filter wrong: %+v", f)
 	}
-	for _, bad := range []string{"date=2026-02-30", "date=18-12-2026", "payer=asuransi", "q=A", "doctor_staff_id=dr-budi"} {
+	if f := ok("scope=nurse"); f.Scope != "nurse" {
+		t.Fatalf("nurse scope (A3): %+v", f)
+	}
+	for _, bad := range []string{"scope=doctor", "date=2026-02-30", "date=18-12-2026", "payer=asuransi", "q=A", "doctor_staff_id=dr-budi"} {
 		if _, e := parseBoardFilter(httptest.NewRequest("GET", "/x?"+bad, nil), "2026-12-18"); e == nil {
 			t.Errorf("%s accepted", bad)
 		}
