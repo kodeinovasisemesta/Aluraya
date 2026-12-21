@@ -33,8 +33,15 @@ func (s *BillingService) readyToBill(ctx context.Context, facility string) ([]ma
 	if e != nil {
 		return nil, e
 	}
-	ids := make([]string, 0, len(visits))
+	reviewed, e := s.reviewedEpisodes(ctx, facility, s.now().Add(-30*24*time.Hour))
+	if e != nil {
+		return nil, e
+	}
+	ids := make([]string, 0, len(visits)+len(reviewed))
 	for _, v := range visits {
+		ids = append(ids, v.EncounterID)
+	}
+	for _, v := range reviewed {
 		ids = append(ids, v.EncounterID)
 	}
 	billed := map[string]bool{}
@@ -49,8 +56,27 @@ func (s *BillingService) readyToBill(ctx context.Context, facility string) ([]ma
 	}
 	type identity struct{ Name, MRN string }
 	items := []map[string]any{}
-	for _, v := range visits {
+	listed := map[string]bool{}
+	// F5: inpatient episodes whose bill was reviewed come first; the patient
+	// may still be admitted.
+	for _, v := range reviewed {
 		if billed[v.EncounterID] || len(items) == 50 {
+			continue
+		}
+		var snap struct {
+			Canonical identity `json:"canonical"`
+			Original  identity `json:"original"`
+		}
+		_ = json.Unmarshal(v.PatientSnapshot, &snap)
+		who := snap.Canonical
+		if who.Name == "" {
+			who = snap.Original
+		}
+		listed[v.EncounterID] = true
+		items = append(items, map[string]any{"encounter_id": v.EncounterID, "encounter_kind": "inpatient", "original_patient_id": v.OriginalPatientID, "patient_name": who.Name, "mrn": who.MRN, "reviewed_at": v.ReviewedAt, "reviewed_total": v.NetTotal, "reviewed_count": v.ChargeCount})
+	}
+	for _, v := range visits {
+		if billed[v.EncounterID] || listed[v.EncounterID] || len(items) == 50 {
 			continue
 		}
 		var snap struct {

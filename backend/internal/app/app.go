@@ -364,7 +364,8 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	episodeService.SetNurseTriageProof(careService.LookupNurseTriageProof)
 	billingPorts := revenue.BillingPorts{
 		MPIResolver: mpiService, MPIExactMRN: mpiService, MPIIdentitySnapshots: mpiService, MPIReferences: mpiService, MPIReferenceGroups: mpiService,
-		CompletedVisits: frontdeskService.CompletedVisits,
+		CompletedVisits:  frontdeskService.CompletedVisits,
+		ActiveInpatients: frontdeskService.ActiveInpatients,
 		ResolveEncounter: func(ctx context.Context, tx *gorm.DB, facility, id string) (json.RawMessage, error) {
 			v, e := frontdeskService.LookupEncounter(ctx, tx, facility, id)
 			if e != nil {

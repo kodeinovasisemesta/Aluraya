@@ -1,21 +1,30 @@
 const tabs = [
-  ["sources", "Sumber & paket"], ["pending-procedures", "Tindakan tertunda"], ["invoices", "Invoice & piutang"],
-  ["packages", "Review paket"], ["shifts", "Shift kas"], ["payments", "Pembayaran"], ["deposits", "Deposit"],
-  ["returns", "Retur farmasi"], ["adjustments", "Review koreksi"], ["refunds", "Refund"],
-  ["reconciliation", "Rekonsiliasi"], ["finance", "Finance"],
+  ["sources", "Sumber & paket"],
+  ["pending-procedures", "Tindakan tertunda"],
+  ["invoices", "Invoice & piutang"],
+  ["inpatient", "Tagihan rawat inap"],
+  ["packages", "Review paket"],
+  ["shifts", "Shift kas"],
+  ["payments", "Pembayaran"],
+  ["deposits", "Deposit"],
+  ["returns", "Retur farmasi"],
+  ["adjustments", "Review koreksi"],
+  ["refunds", "Refund"],
+  ["reconciliation", "Rekonsiliasi"],
+  ["finance", "Finance"]
 ] as const;
-export type BillingTab = typeof tabs[number][0];
+export type BillingTab = (typeof tabs)[number][0];
 
 // Dedicated operators keep their existing read-only worklists. An individual
 // account can have fewer grants than its role, including no lookup permission.
 const worklists = new Map<string, readonly BillingTab[]>([
-  ["billing_viewer", ["invoices", "returns", "adjustments"]],
+  ["billing_viewer", ["invoices", "inpatient", "returns", "adjustments"]],
   ["billing_return_maker", ["invoices", "returns", "adjustments"]],
   ["billing_return_reviewer", ["invoices", "returns", "adjustments"]],
-  ["billing_cashier", ["invoices", "shifts", "payments"]],
+  ["billing_cashier", ["invoices", "inpatient", "shifts", "payments"]],
   ["billing_shift_reviewer", ["invoices", "shifts", "payments"]],
-  ["billing_invoice_officer", ["invoices", "sources"]],
-  ["billing_invoice_void_reviewer", ["invoices", "adjustments"]],
+  ["billing_invoice_officer", ["invoices", "inpatient", "sources"]],
+  ["billing_invoice_void_reviewer", ["invoices", "adjustments"]]
 ]);
 
 export function billingAccess(role: string, permissions: readonly string[]) {

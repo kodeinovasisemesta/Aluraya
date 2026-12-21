@@ -739,6 +739,15 @@ func TestEpisodesPostgresIntegration(t *testing.T) {
 		if _, e := ask(doctor, "consult", secondDoctorStaff, question); e == nil {
 			t.Fatal("former DPJP still requests consultations")
 		}
+		active, e := base.ActiveInpatients(ctx, db, fac, 200)
+		must(e)
+		listed := false
+		for _, row := range active {
+			listed = listed || row.EncounterID == v.ID && row.EncounterKind == "inpatient"
+		}
+		if !listed {
+			t.Fatal("waiting inpatient missing from billing inpatient list (F5)")
+		}
 	})
 	t.Run("supporting_documents_link_clean_own_files_and_follow_episode_access", func(t *testing.T) {
 		file := func(owner, status string) string {

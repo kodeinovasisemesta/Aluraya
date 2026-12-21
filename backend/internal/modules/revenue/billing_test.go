@@ -1262,4 +1262,73 @@ func TestBillingPostgresIntegration(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("inpatient_bill_review_lapses_on_new_charge_and_feeds_ready_to_bill_F5", func(t *testing.T) {
+		// Move earlier sources away so this encounter holds only the charges below.
+		moved := id()
+		origins.Range(func(key, value any) bool {
+			var source billingChargeSource
+			if json.Unmarshal(value.(json.RawMessage), &source) == nil && source.EncounterID == encounterID {
+				source.EncounterID = moved
+				origins.Store(key, bRaw(source))
+			}
+			return true
+		})
+		resolve := svc.ports.ResolveEncounter
+		defer func() { svc.ports.ResolveEncounter = resolve }()
+		svc.ports.ResolveEncounter = func(ctx context.Context, tx *gorm.DB, f, enc string) (json.RawMessage, error) {
+			if f != facility || enc != encounterID {
+				return nil, gorm.ErrRecordNotFound
+			}
+			return bRaw(map[string]any{"id": encounterID, "encounter_kind": "inpatient", "original_patient_id": patientID, "version": 1}), nil
+		}
+		first, second := newCharge("10", "0", "SYN_BILL_REVIEW_A", "1"), newCharge("5", "0", "SYN_BILL_REVIEW_B", "1")
+		review := func(ids ...string) (EpisodeBillReview, error) {
+			v, _, e := svc.RecordEpisodeReview(ctx, p, episodeReviewInput{EncounterID: encounterID, ChargeIDs: ids, IdempotencyKey: id()}, "test")
+			return v, e
+		}
+		if _, e := review(first.ID); e == nil {
+			t.Fatal("partial review accepted")
+		}
+		if _, e := review(first.ID, second.ID, id()); e == nil {
+			t.Fatal("review with an unknown charge accepted")
+		}
+		svc.ports.ResolveEncounter = resolve
+		if _, e := review(first.ID, second.ID); e == nil {
+			t.Fatal("outpatient encounter reviewed as inpatient bill")
+		}
+		svc.ports.ResolveEncounter = func(ctx context.Context, tx *gorm.DB, f, enc string) (json.RawMessage, error) {
+			return bRaw(map[string]any{"id": encounterID, "encounter_kind": "inpatient", "original_patient_id": patientID, "version": 1}), nil
+		}
+		svc.now = func() time.Time { return time.Now().UTC().Add(time.Second) }
+		defer func() { svc.now = func() time.Time { return now } }()
+		v, e := review(second.ID, first.ID)
+		must(e)
+		if v.ChargeCount != 2 || v.NetTotal != "15.0000" {
+			t.Fatalf("review %+v", v)
+		}
+		// Earlier subtests already invoiced this encounter, so ready-to-bill
+		// hides it; the reviewed list itself must still carry it.
+		reviewed, e := svc.reviewedEpisodes(ctx, facility, now.Add(-time.Hour))
+		must(e)
+		found := false
+		for _, row := range reviewed {
+			found = found || row.EncounterID == encounterID && row.ChargeCount == 2
+		}
+		if !found {
+			t.Fatal("current review missing from the reviewed episode list")
+		}
+		if e := db.Exec("UPDATE revenue.episode_bill_reviews SET note='x' WHERE id=?", v.ID).Error; e == nil {
+			t.Fatal("review row updated")
+		}
+		// A charge created after the review time makes the mark lapse.
+		older := v
+		older.ReviewedAt = second.CreatedAt.Add(-time.Second)
+		if current, e := svc.reviewCurrent(ctx, db, &older); e != nil || current {
+			t.Fatalf("review before the last charge still current: %v", e)
+		}
+		if current, e := svc.reviewCurrent(ctx, db, &v); e != nil || !current {
+			t.Fatalf("fresh review not current: %v", e)
+		}
+	})
 }

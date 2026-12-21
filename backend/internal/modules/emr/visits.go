@@ -222,6 +222,7 @@ func (s *Service) registerVisits(mux *http.ServeMux, access identityapi.Access) 
 	mux.Handle("GET /api/v1/emr/encounters/{id}/visits", access.Require("emr.read")(http.HandlerFunc(s.visitsHTTP)))
 	mux.Handle("POST /api/v1/emr/visits/{id}/cancel", access.Require("emr.write")(http.HandlerFunc(s.cancelVisitHTTP)))
 	mux.Handle("POST /api/v1/emr/visits/{id}/charge", access.Require("billing.procedure.charge")(http.HandlerFunc(s.chargeVisitHTTP)))
+	mux.Handle("GET /api/v1/emr/visits/pending", access.Require("billing.procedure.charge")(http.HandlerFunc(s.pendingVisitsHTTP)))
 }
 
 // visitOptionsHTTP lists the visit codes with their tariffs for the patient's
@@ -457,4 +458,66 @@ func (s *Service) LookupVisitBillingSource(ctx context.Context, tx *gorm.DB, fac
 	}
 	return json.Marshal(map[string]any{"id": v.ID, "encounter_id": v.EncounterID, "original_patient_id": v.OriginalPatientID, "status": status,
 		"version": v.Version, "charge_id": v.ChargeID, "code": v.Code, "quantity": "1.0000", "occurred_at": v.OccurredAt})
+}
+
+// pendingVisitsHTTP lists the visits of an encounter that still have no
+// tariff, with the tariffs valid for the patient's payer and class (F5). It
+// shows billing data only: code, doctor name, time and prices.
+func (s *Service) pendingVisitsHTTP(w http.ResponseWriter, r *http.Request) {
+	p, ok := emrPrincipal(w, r)
+	if !ok {
+		return
+	}
+	encounter := strings.ToLower(r.URL.Query().Get("encounter_id"))
+	if !emrUUID.MatchString(encounter) {
+		emrFailure(w, emrInvalid("Kunjungan wajib UUID."))
+		return
+	}
+	type pending struct {
+		ID         string            `json:"id"`
+		Code       string            `json:"code"`
+		Name       string            `json:"name"`
+		OccurredAt time.Time         `json:"occurred_at"`
+		Doctor     json.RawMessage   `json:"doctor"`
+		Version    int64             `json:"version"`
+		Tariffs    []json.RawMessage `json:"tariffs"`
+		Problem    string            `json:"problem,omitempty"`
+	}
+	items := []pending{}
+	e := s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+		if e := s.visitConfigured(); e != nil {
+			return e
+		}
+		var rows []DoctorVisit
+		if e := tx.Where("facility_id=? AND encounter_id=? AND status='recorded' AND charge_id IS NULL", p.FacilityID, encounter).Order("occurred_at").Limit(100).Find(&rows).Error; e != nil {
+			return e
+		}
+		for _, v := range rows {
+			item := pending{ID: v.ID, Code: v.Code, Name: v.Name, OccurredAt: v.OccurredAt, Doctor: v.DoctorSnapshot, Version: v.Version, Tariffs: []json.RawMessage{}}
+			var coverage frontdeskapi.ProcedureCoverage
+			if json.Unmarshal(v.CoverageSnapshot, &coverage) == nil && !coverage.Priced() {
+				if current, e := s.visits.Coverage(r.Context(), tx, p.FacilityID, v.EncounterID, v.OccurredAt); e == nil {
+					if coverage.ServiceClassID != nil {
+						current.ServiceClassID, current.ServiceClassName = coverage.ServiceClassID, coverage.ServiceClassName
+					}
+					coverage = current
+				}
+			}
+			if coverage.Priced() {
+				item.Tariffs, _ = s.visitTariffs(r.Context(), tx, p.FacilityID, v, coverage)
+			}
+			if !coverage.Priced() {
+				item.Problem = "Penjamin atau kontrak pasien belum lengkap."
+			} else if len(item.Tariffs) == 0 {
+				item.Problem = "Belum ada tarif untuk kode visite ini pada penjamin dan kelas pasien."
+			}
+			items = append(items, item)
+		}
+		return nil
+	})
+	if e != nil {
+		emrFailure(w, e)
+		return
+	}
+	emrRespond(w, http.StatusOK, map[string]any{"items": items})
 }

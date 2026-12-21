@@ -33,6 +33,7 @@ type BillingPorts struct {
 	ResolveChargeSource         func(context.Context, *gorm.DB, string, string, string) (json.RawMessage, error)
 	ResolveEncounter            func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)
 	CompletedVisits             func(context.Context, *gorm.DB, string, time.Time, int) ([]frontdeskapi.CompletedVisit, error)
+	ActiveInpatients            func(context.Context, *gorm.DB, string, int) ([]frontdeskapi.CompletedVisit, error)
 	LookupChargeFinance         func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)
 	RecordFinance               func(context.Context, *gorm.DB, string, string, revenueapi.BillingFinanceInput, string) (json.RawMessage, error)
 	LookupReturn                func(context.Context, *gorm.DB, string, string) (json.RawMessage, error)
