@@ -34,11 +34,11 @@ Semua butir di sini bisa dikerjakan tanpa keputusan RS. Butir yang menunggu kepu
 
 | Kode | Fitur | Hasil |
 |---|---|---|
-| A3 | Papan perawat rawat jalan | Kolom per dokter dengan filter dokter, hanya unit tempat perawat bertugas |
-| A4 | Keluhan utama saat mendaftar | Checklist dari master (contoh sintetis dulu) dan catatan; tampil di layar dokter dan perawat |
-| F7 | "Menunggu dijemput" di rawat inap | Penanda untuk perawat bangsal saat pasien baru ditempatkan |
-| D1 | Status bayar di antrean farmasi | Hanya penanda "menunggu bayar / sudah bayar / ditanggung penjamin"; aturan boleh serah sebelum bayar menunggu keputusan |
-| D2 | Tab per tahap kerja | Farmasi dan lab/radiologi, dengan jumlah per tab |
+| A3 | Papan perawat rawat jalan | ✅ 21 Des: menu Klinis → Papan perawat, kolom per dokter, hanya unit dengan penugasan aktif saat ini (diperiksa server); kartu membuka asuhan keperawatan ([panduan](PANDUAN-PAPAN-RAWAT-JALAN.md)) |
+| A4 | Keluhan utama saat mendaftar | ✅ 21 Des: checklist dari master katalog "Keluhan" (10 contoh sintetis berkode SNOMED) dan catatan saat check-in; revisi tidak bisa diubah; tampil di ringkasan kunjungan, asuhan perawat, RME dokter dan kartu papan perawat ([panduan](PANDUAN-PAPAN-RAWAT-JALAN.md)) |
+| F7 | "Menunggu dijemput" di rawat inap | ✅ 21 Des: panel dan label di bed board dari reservasi bed aktif, dengan lama menunggu; hilang setelah pasien ditempatkan ([panduan](PANDUAN-ANTREAN-KERJA.md)) |
+| D1 | Status bayar di antrean farmasi | ✅ 21 Des: penanda menunggu bayar / sudah bayar / ditanggung penjamin di resep menunggu dan pelayanan farmasi, tanpa pemblokiran dan tanpa nominal ([panduan](PANDUAN-ANTREAN-KERJA.md)) |
+| D2 | Tab per tahap kerja | ✅ 21 Des: tab dengan jumlah per status di pelayanan farmasi dan kasus lab/radiologi ([panduan](PANDUAN-ANTREAN-KERJA.md)) |
 
 ## Sprint 5 · IGD
 

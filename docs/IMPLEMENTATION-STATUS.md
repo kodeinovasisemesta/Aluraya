@@ -2,6 +2,29 @@
 
 Urutan kerja sampai go-live mengikuti [RENCANA-INDUK.md](RENCANA-INDUK.md). Catatan per perubahan di bawah ini diurutkan dari yang terbaru.
 
+**21 Desember 2026 · Sprint 4: papan perawat, keluhan utama, menunggu dijemput, status bayar dan tab tahap (A3, A4, F7, D1, D2).** Migrasi `000127_chief_complaints`.
+
+- **A3 Papan perawat:** `GET /api/v1/frontdesk/outpatient-board/nurse` (izin `care.read`). Unit dibatasi di server dari penugasan perawat yang shift-nya sedang berjalan (`care.DutyUnits`, dipasang lewat `SetDutyUnits`). Respons memuat `scope` dan `duty_units`. Tanpa shift aktif, papan kosong. Layar `/care/papan`: kartu membuka asuhan keperawatan, tanpa check-in atau panggil antrean.
+- **A4 Keluhan utama:**
+  - Jenis katalog klinis baru `complaint`, dengan snapshot SNOMED seperti diagnosis.
+  - Tabel `frontdesk.chief_complaints` hanya bisa ditambah (runtime: `SELECT, INSERT`). Setiap perubahan menjadi revisi baru.
+  - API: `GET frontdesk/chief-complaint-options`; `GET` dan `POST frontdesk/encounters/{id}/chief-complaint`. Mencatat butuh `frontdesk.write` dan kunjungan berstatus terdaftar. Audit: `frontdesk.chief_complaint.recorded`.
+  - Check-in menerima `chief_complaint`. Keluhan tampil di ringkasan kunjungan, asuhan perawat, RME dan kartu papan perawat; papan pendaftaran tidak menampilkannya.
+  - Contoh sintetis: `deploy/seed-keluhan-demo.mjs`. Daftar nyata menunggu keputusan RS no. 6.
+- **F7 Menunggu dijemput:** panel dan label di bed board dari reservasi bed aktif (`frontdesk/adt/allocations?status=reserved`), tanpa data baru.
+- **D1 Status bayar farmasi:** `payment_status` (`awaiting_payment`, `paid`, `payer`) pada worklist dan kasus farmasi, dari `BillingService.PatientPaymentFlags` dan penjamin kunjungan (`frontdesk.PayerCovered`). Hanya penanda, tidak memblokir (keputusan RS no. 7).
+- **D2 Tab tahap:** `GET pharmacy/dispensing/case-counts` dan `GET diagnostics/case-counts?kind=` (hanya jumlah per status). Tab berangka di pelayanan farmasi dan kasus lab/radiologi.
+- **Tes:**
+  - Go: `DutyUnits` di `care_test`, cakupan papan di `outpatient_board_test`, subtes A4 di `workflow_test` (revisi, snapshot SNOMED, UPDATE runtime ditolak, audit), `dispensing_payment_test`, jumlah kasus D2 di `diagnostics_test`.
+  - `go test -race ./...` lulus dengan PostgreSQL dan ClamAV asli. 259 tes web lulus.
+- **Uji browser (container lokal):**
+  - Perawat melihat papan hanya untuk unit bertugasnya. Tampilan 390 px juga dicek.
+  - Petugas pendaftaran check-in dengan keluhan dan memperbaruinya ke revisi 2.
+  - Keluhan tampil di kartu papan perawat dan layar asuhan.
+  - Farmasi menampilkan tab berangka dan penanda "Sudah bayar"; tab lab tampil.
+  - Panel menunggu dijemput tampil, tetapi kosong karena data lokal tidak punya reservasi bed.
+- **Panduan:** [PANDUAN-PAPAN-RAWAT-JALAN.md](PANDUAN-PAPAN-RAWAT-JALAN.md), [PANDUAN-ANTREAN-KERJA.md](PANDUAN-ANTREAN-KERJA.md).
+
 **20 Desember 2026 · Fase 0 beres-beres teknis (0.2–0.8).** Tidak ada migrasi.
 
 - **0.3 Font lokal:** Inter 4.1 resmi (`apps/web/src/app/fonts/InterVariable.woff2`, OFL) dimuat lewat `next/font/local`, jadi build tidak butuh internet. Fitur `cv05`/`cv08` (l berekor, I berkait) baru aktif sekarang, karena subset Google sebelumnya tidak memuatnya.

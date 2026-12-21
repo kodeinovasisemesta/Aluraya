@@ -29,3 +29,38 @@ Baris kecil di bawah kartu: **Daftar → Asesmen → Periksa → Penunjang → F
 | Bayar | Semua invoice terbit sudah lunas | Ada invoice terbit yang belum lunas |
 
 Jejak hanya berisi status. Isi pemeriksaan, nama order dan jumlah tagihan tidak dikirim ke papan. Penunjang, farmasi dan bayar tetap abu-abu bila memang tidak ada order atau invoice.
+
+# Papan perawat dan keluhan utama (A3, A4)
+
+## Papan perawat (A3)
+
+Menu **Klinis → Papan perawat** (alamat `/care/papan`) menampilkan papan rawat jalan yang sama, tetapi hanya untuk unit tempat perawat **sedang bertugas**. Unit bertugas diambil dari penugasan di **Keperawatan & eMAR → Penugasan**: penugasan aktif yang shift-nya sedang berjalan.
+
+- Di atas papan tertulis unit bertugas, misalnya "Unit bertugas: DEMO Poli Penyakit Dalam".
+- Bila tidak ada shift yang sedang berjalan, papan kosong dan muncul pesan "Anda sedang tidak bertugas di unit mana pun". Minta kepala ruang mencatat shift Anda.
+- Filter dokter, tanggal dan pencarian sama dengan papan pendaftaran.
+- Klik kartu pasien yang sudah check-in membuka **asuhan keperawatan** kunjungan itu. Menu (>) hanya berisi "Buka asuhan keperawatan". Check-in dan panggil antrean tetap di papan pendaftaran.
+- Batas unit diperiksa di server (`GET /api/v1/frontdesk/outpatient-board/nurse`, izin `care.read`). Mengubah alamat atau parameter tidak membuka unit lain.
+
+## Keluhan utama (A4)
+
+**Saat check-in.** Di halaman check-in ada bagian **Keluhan utama**: pilih satu atau beberapa keluhan dari daftar (paling banyak 10), lalu tulis catatan bila perlu (paling banyak 500 karakter), misalnya "sejak 2 hari". Bagian ini boleh dikosongkan.
+
+**Sesudah check-in.** Keluhan tampil di:
+
+- Ringkasan kunjungan (pendaftaran). Petugas dengan izin `frontdesk.write` bisa menekan **Catat** atau **Perbarui** selama kunjungan masih berjalan.
+- Halaman asuhan keperawatan, di bawah identitas pasien.
+- Rekam medis (RME) dokter, di bawah identitas pasien.
+- Kartu pasien di papan perawat. Papan pendaftaran tidak menampilkan keluhan, karena keluhan termasuk isi klinis.
+
+Setiap perubahan disimpan sebagai **revisi baru**. Revisi lama tidak bisa diubah atau dihapus, dan setiap pencatatan masuk ke log audit (`frontdesk.chief_complaint.recorded`).
+
+**Daftar keluhan** dikelola di **Master → Katalog klinis → Keluhan**, dengan alur draf, ajukan, setujui seperti katalog lain. Isi kolom pemetaan dengan kode SNOMED (`{"snomed":{"system":"http://snomed.info/sct","code":"…","display":"…"}}`). Kode itu ikut disalin saat keluhan dicatat, sehingga kelak bisa dikirim ke SATUSEHAT.
+
+Daftar nyata menunggu keputusan RS (keputusan tertunda no. 6). Untuk demo lokal, isi 10 contoh sintetis dengan:
+
+```
+ADMIN_PASSWORD=... REVIEWER_PASSWORD=... node deploy/seed-keluhan-demo.mjs
+```
+
+Kode SNOMED dalam contoh itu wajib diperiksa ulang oleh RS sebelum dipakai.
