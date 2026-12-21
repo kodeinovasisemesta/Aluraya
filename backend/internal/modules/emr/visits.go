@@ -354,6 +354,10 @@ func (s *Service) cancelVisitHTTP(w http.ResponseWriter, r *http.Request) {
 		request := httpserver.RequestID(r.Context())
 		if v.ChargeID != nil {
 			if e = s.visits.Reverse(r.Context(), tx, p.FacilityID, *v.ChargeID, "visit-cancel:"+v.ID, reason, p.ID, request); e != nil {
+				var bound interface{ HTTPStatus() int }
+				if errors.As(e, &bound) && bound.HTTPStatus() == 409 {
+					return nil, emrConflict("Biaya visite sudah masuk invoice atau paket; minta koreksi melalui kasir.")
+				}
 				return nil, procedurePricingError(e)
 			}
 		}
