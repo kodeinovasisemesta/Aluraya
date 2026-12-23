@@ -181,6 +181,33 @@ func TestWorkflowIntegration(t *testing.T) {
 	if _, _, e = create(BookingInput{IdempotencyKey: id(), ScheduleID: extra.ID, PatientID: patients[4], ExpectedPatientVersion: 2, IdentityConfirmed: true, Referral: Referral{Kind: "self"}, Priority: "normal"}); e == nil {
 		t.Fatal("stale patient version accepted")
 	}
+	// Arrival is recorded once, by the server clock, before check-in (I2).
+	arrive := func(v int64) (Booking, error) {
+		var out Booking
+		e := db.Transaction(func(tx *gorm.DB) error {
+			var e error
+			out, e = s.arriveBooking(ctx, tx, p, booking.ID, MutationInput{Version: v}, "test")
+			return e
+		})
+		return out, e
+	}
+	if _, e = arrive(booking.Version + 1); e == nil {
+		t.Fatal("stale booking version recorded an arrival")
+	}
+	arrived, e := arrive(booking.Version)
+	must(e)
+	if arrived.ArrivedAt == nil || !arrived.ArrivedAt.Equal(clock) || arrived.ArrivedBy == nil || *arrived.ArrivedBy != actor || arrived.Status != booking.Status {
+		t.Fatalf("arrival wrong: %+v", arrived)
+	}
+	if _, e = arrive(arrived.Version); e == nil {
+		t.Fatal("arrival recorded twice")
+	}
+	if e = db.Exec(`UPDATE frontdesk.bookings SET arrived_at=arrived_at - interval '1 hour' WHERE id=?`, booking.ID).Error; e == nil {
+		t.Fatal("recorded arrival was editable")
+	}
+	booking = arrived
+	arrivedAt := clock
+	clock = clock.Add(5 * time.Minute)
 	// Wrong-patient and unconfirmed identity must rollback even after MPI binding.
 	bad := CheckinInput{Version: booking.Version, IdempotencyKey: id(), PatientID: patients[5], ExpectedPatientVersion: 1, IdentityConfirmed: true}
 	_, _, _, e = s.workflowOperation(ctx, p, "booking."+booking.ID+".check-in", bad.IdempotencyKey, bad, 201, func(tx *gorm.DB) (any, error) { return s.checkin(ctx, tx, p, booking.ID, bad, "test") })
@@ -287,12 +314,17 @@ func TestWorkflowIntegration(t *testing.T) {
 	for _, stage := range []string{"registration", "clinic", "doctor"} {
 		ticket = QueueTicket{}
 		must(db.Where("facility_id=? AND encounter_id=? AND stage=?", fac, enc.ID, stage).Take(&ticket).Error)
-		for _, action := range []string{"call", "start", "finish"} {
+		actions := []string{"call", "start", "finish"}
+		if stage == "clinic" {
+			actions = []string{"call", "skip", "call", "start", "finish"}
+		}
+		for _, action := range actions {
+			clock = clock.Add(time.Minute)
 			must(db.Transaction(func(tx *gorm.DB) error {
 				if e := fdLockFacility(ctx, tx, fac); e != nil {
 					return e
 				}
-				next, e := s.transitionQueue(ctx, tx, p, ticket.ID, MutationInput{Version: ticket.Version}, action, "test")
+				next, e := s.transitionQueue(ctx, tx, p, ticket.ID, MutationInput{Version: ticket.Version, Reason: "Synthetic patient did not answer the call"}, action, "test")
 				ticket = next
 				return e
 			}))
@@ -301,6 +333,19 @@ func TestWorkflowIntegration(t *testing.T) {
 	must(db.Model(&QueueTicket{}).Where("facility_id=? AND encounter_id=?", fac, enc.ID).Count(&count).Error)
 	if count != 3 {
 		t.Fatal("queue stage duplicated or missing")
+	}
+	times, e := s.readVisitTimes(ctx, db, fac, []string{enc.ID})
+	must(e)
+	at := func(minutes int) time.Time { return arrivedAt.Add(time.Duration(minutes) * time.Minute) }
+	got := times[enc.ID]
+	for name, pair := range map[string][2]time.Time{
+		"arrived": {*got.ArrivedAt, at(0)}, "registered": {*got.RegisteredAt, at(5)}, "desk called": {*got.DeskCalledAt, at(6)},
+		// Called at 9, skipped at 10, called again at 11: the first call counts.
+		"nurse first call": {*got.NurseCalledAt, at(9)}, "nurse start": {*got.NurseStartedAt, at(12)}, "doctor finished": {*got.DoctorFinishedAt, at(16)},
+	} {
+		if !pair[0].Equal(pair[1]) {
+			t.Fatalf("%s: got %s want %s", name, pair[0], pair[1])
+		}
 	}
 	must(db.Exec(`UPDATE frontdesk.encounters SET administrative_status='completed',version=version+1 WHERE id=?`, enc.ID).Error)
 	if e = db.Transaction(func(tx *gorm.DB) error {

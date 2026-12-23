@@ -48,6 +48,8 @@ type Booking struct {
 	ImpactReason       string          `json:"impact_reason"`
 	Version            int64           `json:"version"`
 	EncounterID        *string         `json:"encounter_id"`
+	ArrivedAt          *time.Time      `json:"arrived_at"`
+	ArrivedBy          *string         `json:"arrived_by"`
 	CreatedBy          string          `json:"created_by"`
 	UpdatedBy          string          `json:"updated_by"`
 	CreatedAt          time.Time       `json:"created_at"`

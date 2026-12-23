@@ -28,6 +28,7 @@ type VisitIntegrations struct {
 
 type visitSummary struct {
 	Journey        *frontdeskapi.VisitJourney `json:"journey,omitempty"`
+	Timeline       *VisitTimeline             `json:"timeline,omitempty"`
 	Integrations   VisitIntegrations          `json:"integrations"`
 	ID             string                     `json:"id"`
 	Kind           string                     `json:"kind"`
@@ -64,7 +65,7 @@ func (s *Service) RegisterVisitSummary(mux *http.ServeMux, access identityapi.Ac
 		result := visitSummary{Integrations: partners(p.FacilityID)}
 		err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			var encounter Encounter
-			err := tx.Select("id", "encounter_kind", "registered_at", "updated_at", "administrative_status", "patient_snapshot", "schedule_snapshot").
+			err := tx.Select("id", "encounter_kind", "registered_at", "updated_at", "administrative_status", "service_date", "patient_snapshot", "schedule_snapshot").
 				Where("facility_id = ? AND id = ? AND encounter_kind IN ('outpatient','emergency','inpatient')", p.FacilityID, id).Take(&encounter).Error
 			if err != nil {
 				return err
@@ -113,6 +114,14 @@ func (s *Service) RegisterVisitSummary(mux *http.ServeMux, access identityapi.Ac
 				}
 				if err = json.Unmarshal(encounter.ScheduleSnapshot, &session); err != nil {
 					return err
+				}
+				times, err := s.readVisitTimes(ctx, tx, p.FacilityID, []string{id})
+				if err != nil {
+					return err
+				}
+				if t := times[id]; t != nil {
+					timeline := visitTimeline(*t, encounter.ServiceDate, wfDate(s.now()), encounter.AdministrativeStatus)
+					result.Timeline = &timeline
 				}
 				result.Unit, result.Doctor = session.Unit.Name, session.Doctor.Name
 				result.Administrative = frontdeskapi.VisitStatus{Status: encounter.AdministrativeStatus, UpdatedAt: &encounter.UpdatedAt}

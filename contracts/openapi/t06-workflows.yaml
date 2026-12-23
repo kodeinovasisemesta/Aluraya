@@ -667,6 +667,127 @@
         }
       }
     },
+    "/api/v1/frontdesk/bookings/{id}/arrive": {
+      "post": {
+        "summary": "Record patient arrival",
+        "description": "Records the server time at which the patient came, once, on the service day and before check-in. The time is immutable; it is cleared only when the booking moves to another service date. Optimistic version required; reason is ignored. Durable idempotent response is actor scoped.",
+        "operationId": "frontdesk_post__bookings__id__arrive",
+        "x-required-permission": "frontdesk.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mutation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private, no-store response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Booking"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private no-store failure; current state/version, facility and authorization enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/frontdesk/bookings/{id}/cancel": {
       "post": {
         "summary": "Booking cancel",
@@ -4830,11 +4951,21 @@
             "description": "Optional supplementary simulation data for one lab test, one radiology exam and one dispensing unit. Separate from the baseline checks.",
             "type": "object",
             "additionalProperties": false,
-            "required": ["lab", "radiology", "pharmacy"],
+            "required": [
+              "lab",
+              "radiology",
+              "pharmacy"
+            ],
             "properties": {
-              "lab": { "type": "boolean" },
-              "radiology": { "type": "boolean" },
-              "pharmacy": { "type": "boolean" }
+              "lab": {
+                "type": "boolean"
+              },
+              "radiology": {
+                "type": "boolean"
+              },
+              "pharmacy": {
+                "type": "boolean"
+              }
             }
           },
           "checks": {

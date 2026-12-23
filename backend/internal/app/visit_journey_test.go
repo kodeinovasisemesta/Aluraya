@@ -20,6 +20,7 @@ import (
 	"aluraya/backend/internal/modules/frontdesk"
 	frontdeskapi "aluraya/backend/internal/modules/frontdesk/api"
 	"aluraya/backend/internal/modules/identity"
+	"aluraya/backend/internal/modules/pharmacy"
 	"aluraya/backend/internal/modules/revenue"
 	"aluraya/backend/internal/platform/audit"
 	"aluraya/backend/internal/platform/httpserver"
@@ -187,6 +188,14 @@ func TestVisitJourneyScopes(t *testing.T) {
 	exec(`INSERT INTO emr.order_tasks(id,facility_id,encounter_id,order_id,kind,status,version,created_at,updated_at) VALUES(?,?,?,?,'prescription','pending',1,now(),now())`, id(), fac, visit, rx)
 	if st := stagesOf(); st.Pharmacy != "pending" || st.Support != "done" {
 		t.Fatalf("pending prescription: %+v", st)
+	}
+	// Service times (I2): the prescription is seen, nothing else is guessed.
+	times := map[string]*frontdeskapi.VisitTimes{visit: {}}
+	check(emr.VisitTimes(context.Background(), tx, fac, []string{visit}, times))
+	check(pharmacy.VisitTimes(context.Background(), tx, fac, []string{visit}, times))
+	check(billing.VisitTimes(context.Background(), tx, fac, []string{visit}, times))
+	if v := times[visit]; v.PrescribedAt == nil || v.Prescriptions != 1 || v.PharmacyAcceptedAt != nil || v.BilledAt != nil || v.PharmacyDone() {
+		t.Fatalf("visit times: %+v", v)
 	}
 	if st := stagesOf(); st.Exam != "pending" {
 		t.Fatalf("exam must stay pending until the visit is completed: %+v", st)

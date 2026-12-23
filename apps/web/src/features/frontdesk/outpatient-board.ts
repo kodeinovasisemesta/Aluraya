@@ -2,6 +2,8 @@
 export type BoardAge = { years: number; months: number; days: number };
 export type BoardBooking = {
   id: string;
+  version: number;
+  arrived_at?: string | null;
   patient_id: string;
   patient_name: string;
   mrn: string;
@@ -105,10 +107,11 @@ export function visitLabel(visit: string): string {
 }
 
 export type StatusTone = "waiting" | "arrived" | "closed" | "attention";
-export function statusLabel(status: string): { label: string; tone: StatusTone } {
+export function statusLabel(status: string, arrived = false): { label: string; tone: StatusTone } {
   switch (status) {
     case "booked":
     case "confirmed":
+      if (arrived) return { label: "Datang, belum check-in", tone: "arrived" };
       return { label: "Menunggu kedatangan", tone: "waiting" };
     case "checked_in":
       return { label: "Sudah datang", tone: "arrived" };
@@ -206,7 +209,11 @@ export function boardBackHref(raw: string | null): string | null {
 }
 
 // A1. Aksi pada menu (>) kartu, sesuai hak akses. Server tetap memeriksa ulang.
-export type CardAction = { key: "summary" | "checkin" | "call" | "patient" | "care"; label: string; href?: string };
+export type CardAction = {
+  key: "summary" | "checkin" | "arrive" | "call" | "patient" | "care";
+  label: string;
+  href?: string;
+};
 
 // A3. Keterangan unit bertugas di papan perawat.
 export function dutyLabel(units: DutyUnit[] | null | undefined): string {
@@ -224,7 +231,8 @@ export function cardActions(
   b: BoardBooking,
   permissions: readonly string[],
   from = "",
-  mode: BoardMode = "desk"
+  mode: BoardMode = "desk",
+  today = false
 ): CardAction[] {
   const actions: CardAction[] = [];
   if (mode === "nurse") {
@@ -235,6 +243,15 @@ export function cardActions(
   const canCheckIn = permissions.includes("frontdesk.write") && permissions.includes("mpi.read");
   if (b.encounter_id)
     actions.push({ key: "summary", label: "Ringkasan kunjungan", href: `/frontdesk/encounters/${b.encounter_id}` });
+  // I2. Jam datang hanya dicatat sekali, pada hari layanan, sebelum check-in.
+  if (
+    today &&
+    !b.encounter_id &&
+    !b.arrived_at &&
+    permissions.includes("frontdesk.write") &&
+    (b.status === "booked" || b.status === "confirmed")
+  )
+    actions.push({ key: "arrive", label: "Pasien datang" });
   if (!b.encounter_id && canCheckIn && (b.status === "booked" || b.status === "confirmed")) {
     actions.push({ key: "checkin", label: "Check-in", href: cardHref(b, true, from) ?? undefined });
   }

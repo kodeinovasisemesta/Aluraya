@@ -11,6 +11,7 @@ import { usePrivacy } from "@/components/platform/privacy";
 import { StatCard } from "@/components/platform/stat-card";
 import { toneColors, type Tone } from "@/components/platform/status-badge";
 import { apiRequest } from "@/lib/api/client";
+import { useArrive } from "./arrive";
 import { useDeskClock, useDeskRead } from "./desk-read";
 import { errorMessage, FrontdeskGate, FrontdeskNav, jakartaInput, useIdempotency } from "./shared";
 import {
@@ -125,16 +126,18 @@ type CardProps = {
   from: string;
   permissions: readonly string[];
   call: (b: BoardBooking) => void;
+  arrive: (b: BoardBooking) => void;
+  today: boolean;
   calling: boolean;
   mode: BoardMode;
 };
 
-function PatientCard({ booking, canCheckIn, from, permissions, call, calling, mode }: CardProps) {
+function PatientCard({ booking, canCheckIn, from, permissions, call, arrive, today, calling, mode }: CardProps) {
   const { display } = usePrivacy();
-  const status = statusLabel(booking.status),
+  const status = statusLabel(booking.status, !!booking.arrived_at),
     sep = sepLabel(booking),
     href = cardHref(booking, canCheckIn, from, mode);
-  const actions = cardActions(booking, permissions, from, mode);
+  const actions = cardActions(booking, permissions, from, mode, today);
   const name = display(booking.patient_name);
   const body = (
     <Box p="3">
@@ -223,7 +226,11 @@ function PatientCard({ booking, canCheckIn, from, permissions, call, calling, mo
                       <Link href={action.href}>{action.label}</Link>
                     </Menu.Item>
                   ) : (
-                    <Menu.Item key={action.key} value={action.key} onSelect={() => call(booking)}>
+                    <Menu.Item
+                      key={action.key}
+                      value={action.key}
+                      onSelect={() => (action.key === "arrive" ? arrive(booking) : call(booking))}
+                    >
                       {action.label}
                     </Menu.Item>
                   )
@@ -243,6 +250,8 @@ function DoctorColumn({
   from,
   permissions,
   call,
+  arrive,
+  today,
   calling,
   mode
 }: {
@@ -251,6 +260,8 @@ function DoctorColumn({
   from: string;
   permissions: readonly string[];
   call: (b: BoardBooking) => void;
+  arrive: (b: BoardBooking) => void;
+  today: boolean;
   calling: string;
   mode: BoardMode;
 }) {
@@ -312,6 +323,8 @@ function DoctorColumn({
             from={from}
             permissions={permissions}
             call={call}
+            arrive={arrive}
+            today={today}
             calling={calling === row.id}
             mode={mode}
           />
@@ -358,6 +371,12 @@ function BoardContent({ mode }: { mode: BoardMode }) {
   const [calling, setCalling] = useState(""),
     [callError, setCallError] = useState(""),
     [called, setCalled] = useState("");
+  const arrival = useArrive();
+  const arrive = (b: BoardBooking) => {
+    setCalled("");
+    setCallError("");
+    void arrival.arrive(b, board.reload);
+  };
   // A1. Memanggil antrean dari papan memakai aturan antrean yang sama (versi tiket, idempoten).
   async function call(b: BoardBooking) {
     if (!b.queue || calling) return;
@@ -516,6 +535,7 @@ function BoardContent({ mode }: { mode: BoardMode }) {
       </Text>
       {board.error && <Notice error>{board.error}</Notice>}
       {callError && <Notice error>{callError}</Notice>}
+      {arrival.error && <Notice error>{arrival.error}</Notice>}
       {called && <Notice>{called}</Notice>}
       {board.data && !board.data.doctors.length && !(nurse && !board.data.duty_units?.length) && (
         <Notice>Belum ada jadwal praktik terbit atau booking pada tanggal ini.</Notice>
@@ -529,7 +549,9 @@ function BoardContent({ mode }: { mode: BoardMode }) {
             from={boardPageURL({ date: day, doctor, q }, "", mode)}
             permissions={session.permissions}
             call={call}
-            calling={calling}
+            arrive={arrive}
+            today={day === today}
+            calling={calling || arrival.busy}
             mode={mode}
           />
         ))}

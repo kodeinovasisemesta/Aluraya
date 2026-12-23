@@ -25,25 +25,28 @@ type BoardAge struct {
 }
 
 type BoardBooking struct {
-	ID                  string    `json:"id"`
-	PatientID           string    `json:"patient_id"`
-	PatientName         string    `json:"patient_name"`
-	MRN                 string    `json:"mrn"`
-	Sex                 string    `json:"sex"`
-	Age                 *BoardAge `json:"age,omitempty"`
-	UnitID              string    `json:"unit_id"`
-	UnitName            string    `json:"unit_name"`
-	Payer               string    `json:"payer"` // bpjs or other
-	PayerName           string    `json:"payer_name"`
-	SEPReference        string    `json:"sep_reference,omitempty"`
-	SEPVerified         bool      `json:"sep_externally_verified"`
-	Visit               string    `json:"visit"` // self, control or referral
-	Status              string    `json:"status"`
-	Priority            string    `json:"priority"`
-	EncounterID         *string   `json:"encounter_id"`
-	ScheduleStartsAt    time.Time `json:"schedule_starts_at"`
-	CreatedAt           time.Time `json:"created_at"`
-	VerificationPending bool      `json:"verification_pending"`
+	ID      string `json:"id"`
+	Version int64  `json:"version"`
+	// ArrivedAt is when the desk recorded that the patient came (I2).
+	ArrivedAt           *time.Time `json:"arrived_at,omitempty"`
+	PatientID           string     `json:"patient_id"`
+	PatientName         string     `json:"patient_name"`
+	MRN                 string     `json:"mrn"`
+	Sex                 string     `json:"sex"`
+	Age                 *BoardAge  `json:"age,omitempty"`
+	UnitID              string     `json:"unit_id"`
+	UnitName            string     `json:"unit_name"`
+	Payer               string     `json:"payer"` // bpjs or other
+	PayerName           string     `json:"payer_name"`
+	SEPReference        string     `json:"sep_reference,omitempty"`
+	SEPVerified         bool       `json:"sep_externally_verified"`
+	Visit               string     `json:"visit"` // self, control or referral
+	Status              string     `json:"status"`
+	Priority            string     `json:"priority"`
+	EncounterID         *string    `json:"encounter_id"`
+	ScheduleStartsAt    time.Time  `json:"schedule_starts_at"`
+	CreatedAt           time.Time  `json:"created_at"`
+	VerificationPending bool       `json:"verification_pending"`
 	// Queue is the visit's current queue ticket (A1), for calling from the board.
 	Queue *BoardQueue `json:"queue,omitempty"`
 	// Stages is the visit's progress (A2); absent before check-in.
@@ -231,7 +234,7 @@ func boardBooking(row Booking, day string) BoardBooking {
 	_ = json.Unmarshal(row.PatientSnapshot, &patient)
 	_ = json.Unmarshal(row.ScheduleSnapshot, &schedule)
 	_ = json.Unmarshal(row.CoverageSnapshot, &coverage)
-	b := BoardBooking{ID: row.ID, PatientID: row.CanonicalPatientID, PatientName: patient.Canonical.Name, MRN: patient.Canonical.MRN, Sex: patient.Canonical.Sex, Age: boardAge(patient.Canonical.BirthDate, day),
+	b := BoardBooking{ID: row.ID, Version: row.Version, ArrivedAt: row.ArrivedAt, PatientID: row.CanonicalPatientID, PatientName: patient.Canonical.Name, MRN: patient.Canonical.MRN, Sex: patient.Canonical.Sex, Age: boardAge(patient.Canonical.BirthDate, day),
 		UnitID: row.UnitID, UnitName: schedule.UnitSnapshot.Name, Payer: "other", PayerName: "Umum / pribadi", Visit: boardVisit(row.Referral.Kind), Status: row.Status, Priority: row.Priority,
 		EncounterID: row.EncounterID, ScheduleStartsAt: schedule.StartsAt, CreatedAt: row.CreatedAt, VerificationPending: row.Verification.Status == "pending" || row.Verification.Status == ""}
 	if coverage.Guarantor != nil {

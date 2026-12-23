@@ -336,6 +336,7 @@ func (s *Service) RegisterWorkflowRoutes(mux *http.ServeMux, access identityapi.
 	for _, action := range []string{"confirm", "cancel", "no-show"} {
 		add("POST", "bookings/{id}/"+action, "frontdesk.write", s.bookingTransitionHTTP(action))
 	}
+	add("POST", "bookings/{id}/arrive", "frontdesk.write", s.arriveBookingHTTP)
 	add("POST", "bookings/{id}/reschedule", "frontdesk.write", s.rescheduleBookingHTTP)
 	add("POST", "bookings/{id}/check-in", "frontdesk.write", s.checkinHTTP)
 	add("GET", "encounters", "frontdesk.read", s.listEncountersHTTP)

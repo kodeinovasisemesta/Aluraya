@@ -54,6 +54,8 @@ type Service struct {
 	boardStages BoardStageReader
 	// dutyUnits limits the nurse board to units on duty (A3).
 	dutyUnits DutyUnitReader
+	// visitTimes adds pharmacy and billing times of a visit (I2).
+	visitTimes VisitTimeReader
 }
 
 func New(db *gorm.DB, ports Ports) *Service {

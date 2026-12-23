@@ -426,6 +426,15 @@ func RunAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}
 		return billingService.PaymentStages(ctx, tx, facility, encounters, stages)
 	})
+	frontdeskService.SetVisitTimes(func(ctx context.Context, tx *gorm.DB, facility string, encounters []string, times map[string]*frontdeskapi.VisitTimes) error {
+		if err := emr.VisitTimes(ctx, tx, facility, encounters, times); err != nil {
+			return err
+		}
+		if err := pharmacy.VisitTimes(ctx, tx, facility, encounters, times); err != nil {
+			return err
+		}
+		return billingService.VisitTimes(ctx, tx, facility, encounters, times)
+	})
 	frontdeskService.SetDutyUnits(care.DutyUnits)
 	dispensingService.SetPaymentReaders(billingService.PatientPaymentFlags, frontdesk.PayerCovered)
 	billingService.RegisterRoutes(router.Mux, access)

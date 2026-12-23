@@ -257,6 +257,10 @@ func (s *Service) rescheduleBookingHTTP(w http.ResponseWriter, r *http.Request) 
 		}
 		now := s.now()
 		updates := map[string]any{"schedule_id": target.ID, "unit_id": target.UnitID, "doctor_staff_id": target.DoctorStaffID, "service_date": wfDate(target.StartsAt), "canonical_patient_id": identity.Canonical.ID, "patient_snapshot": raw, "schedule_snapshot": scheduleRaw, "coverage_snapshot": coverage, "status": "booked", "impact_reason": in.Reason, "version": item.Version + 1, "updated_by": p.ID, "updated_at": now}
+		// The patient arrived for one service day; another day starts without it.
+		if updates["service_date"] != item.ServiceDate {
+			updates["arrived_at"], updates["arrived_by"] = nil, nil
+		}
 		if e = tx.Model(&item).Updates(updates).Error; e != nil {
 			return nil, e
 		}

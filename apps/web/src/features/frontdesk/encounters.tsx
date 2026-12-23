@@ -30,6 +30,7 @@ import type { Encounter, ListResult, QueueTicket, Verification } from "./types";
 import { PatientJourney } from "./patient-journey";
 import { EncounterQueue } from "./encounter-queue";
 import { useDeskRead } from "./desk-read";
+import { VisitTimelinePanel } from "./visit-timeline";
 import { VisitOverviewPanel, PartnerStatus, type VisitOverview } from "./visit-overview";
 type EncounterResult = {
   item: Encounter;
@@ -358,6 +359,7 @@ function EncounterDetailWorkspace({ encounterID }: { encounterID: string }) {
           <VisitOverviewPanel visit={summary.data} />
           <ChiefComplaintPanel encounterId={encounterID} />
           <PatientJourney visit={summary.data} queue={desk && row ? queue : undefined} />
+          {summary.data.timeline && <VisitTimelinePanel timeline={summary.data.timeline} />}
           {error && <Notice error>{error}</Notice>}
           {message && <Notice>{message}</Notice>}
           {desk && details.error && <Notice error>{details.error}</Notice>}
