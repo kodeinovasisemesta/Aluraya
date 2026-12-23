@@ -47,7 +47,7 @@ export function permittedPath(segments: string[]): boolean {
       return /^frontdesk\/adt\/(?:references|board|capacity|beds(?:\/[^/]+(?:\/status)?)?|admissions(?:\/[^/]+(?:\/(?:reserve|place|cancel))?)?|allocations(?:\/[^/]+(?:\/(?:expire|exit|tariffs|room-charge))?)?|transfers(?:\/[^/]+(?:\/(?:receive|cancel))?)?|room-policies(?:\/[^/]+(?:\/(?:submit|approve))?)?)$/.test(
         segments.join("/")
       );
-    return /^frontdesk\/(?:outpatient-board(?:\/nurse)?|chief-complaint-options|schedule-equipment|schedules(?:\/[^/]+(?:\/(?:publish|suspend|cancel|affected-bookings))?)?|leaves(?:\/[^/]+\/revoke)?|bookings(?:\/(?:search|[^/]+(?:\/(?:confirm|arrive|reschedule|cancel|no-show|check-in))?))?|encounters(?:\/(?:search|[^/]+(?:\/(?:admin-status|verification|summary|prints|chief-complaint|satusehat(?:\/in-progress)?))?))?|queue(?:\/(?:display|[^/]+(?:\/(?:call|start|skip|finish|cancel|prints))?))?)$/.test(
+    return /^frontdesk\/(?:outpatient-board(?:\/nurse)?|outpatient-report(?:\/prints)?|chief-complaint-options|schedule-equipment|schedules(?:\/[^/]+(?:\/(?:publish|suspend|cancel|affected-bookings))?)?|leaves(?:\/[^/]+\/revoke)?|bookings(?:\/(?:search|[^/]+(?:\/(?:confirm|arrive|reschedule|cancel|no-show|check-in))?))?|encounters(?:\/(?:search|[^/]+(?:\/(?:admin-status|verification|summary|prints|chief-complaint|satusehat(?:\/in-progress)?))?))?|queue(?:\/(?:display|[^/]+(?:\/(?:call|start|skip|finish|cancel|prints))?))?)$/.test(
       segments.join("/")
     );
   }

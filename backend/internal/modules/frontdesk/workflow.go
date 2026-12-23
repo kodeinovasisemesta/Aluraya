@@ -324,6 +324,9 @@ func (s *Service) RegisterWorkflowRoutes(mux *http.ServeMux, access identityapi.
 	add("GET", "outpatient-board", "frontdesk.read", s.outpatientBoardHTTP)
 	// A3. Papan perawat: selalu terbatas pada unit tempat perawat sedang bertugas.
 	add("GET", "outpatient-board/nurse", "care.read", s.nurseBoardHTTP)
+	// I4. Laporan harian rawat jalan: tanpa nama pasien, izin tersendiri.
+	add("GET", "outpatient-report", "frontdesk.report", s.outpatientReportHTTP)
+	add("POST", "outpatient-report/prints", "frontdesk.report", s.printOutpatientReportHTTP)
 	// A4. Keluhan utama: dibaca petugas pendaftaran, perawat dan dokter (diperiksa lagi di handler).
 	add("GET", "chief-complaint-options", "frontdesk.read", s.complaintOptionsHTTP)
 	add("GET", "encounters/{id}/chief-complaint", "scope.read", s.getComplaintHTTP)

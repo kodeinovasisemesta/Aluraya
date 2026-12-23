@@ -20,7 +20,7 @@ var Kinds = map[string]bool{
 	"registration_slip": true, "patient_label": true, "queue_ticket": true,
 	"receipt": true, "invoice": true, "lab_result": true, "radiology_result": true,
 	"discharge_plan": true, "income_statement": true, "balance_sheet": true,
-	"account_ledger": true, "journal_report": true,
+	"account_ledger": true, "journal_report": true, "outpatient_report": true,
 }
 
 var ErrKind = errors.New("printing: unknown document kind")

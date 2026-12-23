@@ -244,6 +244,13 @@ const sections: NavSection[] = [
         keywords: "keselamatan pasien ikp"
       },
       {
+        href: "/frontdesk/laporan",
+        label: "Laporan rawat jalan",
+        icon: ClipboardList,
+        permission: "frontdesk.report",
+        keywords: "laporan harian kunjungan poli dokter penjamin waktu tunggu csv"
+      },
+      {
         href: "/governance",
         label: "SOP & template",
         icon: BookOpen,

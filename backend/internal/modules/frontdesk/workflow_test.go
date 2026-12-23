@@ -347,6 +347,34 @@ func TestWorkflowIntegration(t *testing.T) {
 			t.Fatalf("%s: got %s want %s", name, pair[0], pair[1])
 		}
 	}
+	today := wfDate(clock)
+	board, e := s.OutpatientBoard(ctx, fac, actor, boardFilter{Date: today, Payer: "all", Scope: "all"})
+	must(e)
+	seen := false
+	for _, d := range board["doctors"].([]BoardDoctor) {
+		for _, b := range d.Bookings {
+			if b.ID == booking.ID {
+				seen = b.ArrivedAt != nil && b.Version == booking.Version+1 && b.Wait == nil
+			}
+		}
+	}
+	if !seen {
+		t.Fatal("board arrival, version or wait of a finished visit is wrong")
+	}
+	report, e := s.OutpatientReport(ctx, db, fac, today, today)
+	must(e)
+	if c := report.Totals; c.Visits != 1 || c.Finished != 1 || c.Incomplete != 0 || len(report.Units) != 1 || len(report.Doctors) != 1 || report.Payers[0].Name != "Umum / pribadi" {
+		t.Fatalf("report counts: %+v", report)
+	}
+	if w := report.Waits[1]; w.Key != "nurse" || w.Count != 1 || *w.Average != 1 {
+		t.Fatalf("nurse wait uses the first call: %+v", w)
+	}
+	if raw, _ := json.Marshal(report); strings.Contains(string(raw), "Synthetic Workflow Patient") || strings.Contains(string(raw), booking.OriginalPatientID) {
+		t.Fatal("report exposed a patient")
+	}
+	if other, e := s.OutpatientReport(ctx, db, id(), today, today); e != nil || other.Totals.Bookings != 0 {
+		t.Fatalf("foreign facility report: %+v %v", other.Totals, e)
+	}
 	must(db.Exec(`UPDATE frontdesk.encounters SET administrative_status='completed',version=version+1 WHERE id=?`, enc.ID).Error)
 	if e = db.Transaction(func(tx *gorm.DB) error {
 		_, e := s.transitionQueue(ctx, tx, p, ticket.ID, MutationInput{Version: ticket.Version}, "call", "test")
