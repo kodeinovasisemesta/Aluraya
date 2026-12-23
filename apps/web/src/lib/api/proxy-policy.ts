@@ -83,6 +83,13 @@ export function permittedPath(segments: string[]): boolean {
           ["approve", "reject"].includes(segments[3]))
       );
     }
+    if (segments[1] === "purchase-prices")
+      return (
+        segments.length === 2 ||
+        (segments.length === 4 &&
+          /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(segments[2]) &&
+          ["orders", "suppliers"].includes(segments[3]))
+      );
     if (segments[1] === "budgets" || segments[1] === "reorder-rules") return segments.length === 2;
     if (segments[1] === "requisitions") {
       return (

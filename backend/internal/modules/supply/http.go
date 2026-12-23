@@ -48,6 +48,10 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, access identityapi.Access) 
 		mux.Handle("GET /api/v1/supply/"+kind, procurementAccess(access, "read", s.listHTTP(kind)))
 		mux.Handle("POST /api/v1/supply/"+kind, procurementAccess(access, "write", s.mutateHTTP(kind)))
 	}
+	mux.Handle("GET /api/v1/supply/purchase-prices", procurementAccess(access, "read", s.listHTTP("purchase-prices")))
+	for _, view := range []string{"orders", "suppliers"} {
+		mux.Handle("GET /api/v1/supply/purchase-prices/{id}/"+view, procurementAccess(access, "read", s.listHTTP("purchase-prices/"+view)))
+	}
 	for _, kind := range []string{"budgets", "requisitions"} {
 		mux.Handle("GET /api/v1/supply/"+kind, procurementAccess(access, "read", s.listHTTP(kind)))
 	}
@@ -581,6 +585,13 @@ func (s *Service) listHTTP(kind string) http.HandlerFunc {
 				if err != nil {
 					return err
 				}
+			case "purchase-prices", "purchase-prices/orders", "purchase-prices/suppliers":
+				var err error
+				result, err = priceList(tx, p.FacilityID, kind, r.PathValue("id"), strings.TrimSpace(r.URL.Query().Get("q")), limit, offset)
+				if err != nil {
+					return err
+				}
+				return s.audit(r.Context(), tx, p, "supply.purchase_prices_read", "item", r.PathValue("id"), httpserver.RequestID(r.Context()))
 			case "purchase-returns":
 				rows, err := purchaseReturnList(tx, p, r.URL.Query().Get("po_id"), limit, offset)
 				if err != nil {
