@@ -88,3 +88,13 @@ export function reviewStatus(review: { reviewed_at?: string } | null | undefined
   if (!review?.reviewed_at) return "Belum diperiksa";
   return current ? "Sudah diperiksa" : "Perlu diperiksa ulang (ada biaya baru)";
 }
+
+/** Nama layanan beserta kodenya; kode saja sulit dicocokkan petugas. */
+export function chargeName(c: {
+  source_domain: string;
+  price_snapshot?: { service_code?: string; service_snapshot?: { name?: string } };
+}) {
+  const code = c.price_snapshot?.service_code,
+    name = c.price_snapshot?.service_snapshot?.name;
+  return [name, code].filter(Boolean).join(" · ") || c.source_domain;
+}

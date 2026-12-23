@@ -37,12 +37,25 @@ export function dischargePlanPayload(get: (name: string) => string, medications:
   };
 }
 
+/** Dosis untuk pasien: "1.0000" ditulis "1" dan "0.5000" ditulis "0,5" agar tidak salah baca. */
+export function doseLabel(value: string) {
+  if (!/^\d+(\.\d+)?$/.test(value)) return value;
+  const [whole, frac = ""] = value.split("."),
+    rest = frac.replace(/0+$/, "");
+  return rest ? `${whole},${rest}` : whole;
+}
+
 /** Satu baris aturan pakai untuk lembar pasien. */
 export function medicationLine(m: DischargeMedication) {
   const name = m.drug?.name ?? m.code ?? "Obat";
   const rx = m.prescription;
   const dose = rx
-    ? [rx.dose && `${rx.dose} ${rx.dose_unit}`.trim(), rx.route, rx.frequency, rx.duration && `selama ${rx.duration}`]
+    ? [
+        rx.dose && `${doseLabel(rx.dose)} ${rx.dose_unit}`.trim(),
+        rx.route,
+        rx.frequency,
+        rx.duration && `selama ${rx.duration}`
+      ]
         .filter(Boolean)
         .join(", ")
     : "";

@@ -114,3 +114,4 @@ Dicatat atas permintaan pemilik produk; akan ditanyakan bersama saat aplikasi su
 | 23 | Dokter konsulen/rawat bersama wajib punya penugasan dan kewenangan di unit pasien | F3 | Cukup akun dokter aktif dan permintaan dari DPJP; alih DPJP tetap memeriksa penugasan dan kewenangan di unit pasien |
 | 24 | Siapa mencetak rencana pulang (dokter saja, atau perawat juga) | F4 | Dokter yang dapat membuka RME pasien |
 | 25 | Biaya baru dari kunjungan lain pasien yang sama ikut menggugurkan tanda periksa tagihan | F5 | Ya, setiap biaya baru untuk pasien itu setelah diperiksa (aman: periksa ulang) |
+| 26 | Dokter rawat bersama dan konsulen boleh melihat data asuhan keperawatan (termasuk cairan) | F2, F3 | Belum bisa; hanya RME. DPJP tetap bisa melihat |

@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canRequest, closeAction, requestKinds, responseChoices } from "../src/features/episodes/consult-rules.ts";
+import { readFile } from "node:fs/promises";
+import {
+  canRequest,
+  closeAction,
+  consultKindPhrase,
+  requestKinds,
+  responseChoices
+} from "../src/features/episodes/consult-rules.ts";
 import { permittedPath } from "../src/lib/api/proxy-policy.ts";
 
 const row = (over = {}) => ({
@@ -48,4 +55,14 @@ test("F3: alamat API konsultasi diizinkan proxy", () => {
     assert.equal(permittedPath(path.split("/")), true, path);
   }
   assert.equal(permittedPath(["frontdesk", "episodes", "consultations", "c1", "delete"]), false);
+});
+
+test("F3: singkatan DPJP tetap huruf besar di tombol", () => {
+  assert.equal(consultKindPhrase("transfer"), "alih DPJP");
+  assert.equal(consultKindPhrase("co_care"), "rawat bersama");
+});
+
+test("F3: kotak permintaan mengikuti izin, bukan nama peran", async () => {
+  const board = await readFile(new URL("../src/features/episodes/board.tsx", import.meta.url), "utf8");
+  assert.match(board, /permissions\.includes\("episodes\.clinical"\) && <ConsultationInbox/);
 });

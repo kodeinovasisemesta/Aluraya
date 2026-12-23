@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   canMarkReviewed,
   chargeCategory,
+  chargeName,
   groupCharges,
   reviewStatus
 } from "../src/features/billing/inpatient-review-rules.ts";
@@ -71,4 +72,15 @@ test("F5: alamat API diizinkan proxy", () => {
   ]) {
     assert.equal(permittedPath(path.split("/")), true, path);
   }
+});
+
+test("F5: baris biaya memuat nama layanan dan kodenya", () => {
+  assert.equal(
+    chargeName({
+      source_domain: "emr.visit",
+      price_snapshot: { service_code: "RI-VISITE-SP", service_snapshot: { name: "Visite spesialis" } }
+    }),
+    "Visite spesialis · RI-VISITE-SP"
+  );
+  assert.equal(chargeName({ source_domain: "emr.visit" }), "emr.visit");
 });

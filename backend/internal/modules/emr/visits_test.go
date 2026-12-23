@@ -171,6 +171,57 @@ func TestDoctorVisitsIntegrationF1(t *testing.T) {
 		}
 	})
 
+	t.Run("visit codes are found past the first catalog page", func(t *testing.T) {
+		exec(`INSERT INTO master.catalog_entries(id,lineage_id,facility_id,kind,code,name,code_system,code_version,effective_from,mapping,status,created_by,reviewed_by)
+			SELECT x.id,x.id,?,'procedure','AAA_'||x.n,'Tindakan sintetis','aluraya-tindakan','1',current_date-3,'{}'::jsonb,'active',?,?
+			FROM (SELECT gen_random_uuid() id, n FROM generate_series(1,120) n) x`, fac, doctor, reviewer)
+		codes, e := visitCodes(ctx, tx, fac, time.Now())
+		check(e)
+		if len(codes) != 2 || codes[0].Code != "VISITE_SP" || codes[1].Code != "VISITE_UMUM" || codes[0].Name == "" {
+			t.Fatalf("visit codes: %+v", codes)
+		}
+	})
+
+	t.Run("billing lists the pending visit and sets its tariff once", func(t *testing.T) {
+		waiting, e := s.recordVisit(ctx, tx, p, document(inpatient, &VisitDetail{Code: "VISITE_UMUM"}), bound(inpatient, "inpatient"), "req")
+		check(e)
+		tariffs["VISITE_UMUM"] = []string{tariffA}
+		defer func() { tariffs["VISITE_UMUM"] = []string{} }()
+		find := func() *pendingVisit {
+			items, e := s.pendingVisits(ctx, tx, fac, inpatient)
+			check(e)
+			for i := range items {
+				if items[i].ID == charged.ID {
+					t.Fatal("charged visit listed as pending")
+				}
+				if items[i].ID == waiting.ID {
+					return &items[i]
+				}
+			}
+			return nil
+		}
+		if row := find(); row == nil || !tariffListed(row.Tariffs, tariffA) || row.Problem != "" {
+			t.Fatalf("pending visit: %+v", row)
+		}
+		set := func(tariff string, version int64) (DoctorVisit, error) {
+			return s.chargePendingVisit(ctx, tx, p, waiting.ID, visitAction{Version: version, TariffID: tariff}, "req")
+		}
+		if _, e := set(tariffB, waiting.Version); e == nil {
+			t.Fatal("unlisted tariff accepted")
+		}
+		v, e := set(tariffA, waiting.Version)
+		check(e)
+		if v.ChargeID == nil || v.TariffID == nil || *v.TariffID != tariffA {
+			t.Fatalf("tariff not set: %+v", v)
+		}
+		if _, e := set(tariffA, v.Version); e == nil {
+			t.Fatal("visit charged twice")
+		}
+		if find() != nil {
+			t.Fatal("charged visit still pending")
+		}
+	})
+
 	t.Run("database keeps visits immutable", func(t *testing.T) {
 		sp := tx.SavePoint("immutable")
 		check(sp.Error)

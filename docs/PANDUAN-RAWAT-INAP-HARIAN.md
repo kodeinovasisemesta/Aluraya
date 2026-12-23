@@ -31,7 +31,7 @@ Yang boleh menulis visite adalah DPJP saat ini atau dokter rawat bersama yang ak
 4. Tabel di atas menampilkan masuk, keluar dan balance per shift serta 24 jam. Hari cairan dimulai pukul 07.00 WIB, jadi pukul 02.00 masih termasuk hari sebelumnya. Shift sementara: pagi 07–14, sore 14–21, malam 21–07 (keputusan tertunda no. 20).
 5. Catatan tidak bisa diubah. Bila salah, **Batalkan dengan alasan**; balance dihitung ulang tanpa catatan itu.
 
-Hanya perawat/bidan yang sedang bertugas pada pasien yang bisa mencatat. Dokter dapat melihat.
+Hanya perawat/bidan yang sedang bertugas pada pasien yang bisa mencatat. DPJP dapat melihat; dokter rawat bersama belum bisa membuka data asuhan keperawatan (keputusan tertunda no. 26). Pasien rawat inap harus sudah ditempatkan di bed.
 
 ## F3 · Konsultasi, rawat bersama dan alih DPJP
 

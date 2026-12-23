@@ -4,6 +4,7 @@ import {
   dateLabel,
   dischargePlanKinds,
   dischargePlanPayload,
+  doseLabel,
   medicationLine,
   prescriptionChoices
 } from "../src/features/emr/discharge-plan-rules.ts";
@@ -56,4 +57,9 @@ test("F4: baris obat dan tanggal untuk lembar pasien", () => {
 
 test("F4: alamat cetak rencana pulang diizinkan proxy", () => {
   assert.equal(permittedPath(["emr", "documents", "d1", "prints"]), true);
+});
+
+test("F4: dosis tanpa nol di belakang agar tidak salah baca", () => {
+  const cases = { "1.0000": "1", "0.5000": "0,5", "2.2500": "2,25", 500: "500", "10.0000": "10", "1-2": "1-2" };
+  for (const [value, want] of Object.entries(cases)) assert.equal(doseLabel(value), want, value);
 });

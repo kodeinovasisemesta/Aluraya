@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  canCancelVisit,
   sameDayWarning,
   visitChargeLabel,
   visitDocumentKinds,
@@ -51,4 +52,12 @@ test("F1: alamat API visite diizinkan proxy", () => {
   assert.equal(permittedPath(["emr", "visits", "v1", "cancel"]), true);
   assert.equal(permittedPath(["emr", "visits", "v1", "charge"]), true);
   assert.equal(permittedPath(["emr", "visits", "v1", "delete"]), false);
+});
+
+test("F1: tombol batal hanya untuk dokter pencatat atau admin", () => {
+  const visit = { status: "recorded", doctor_user_id: "andi" };
+  assert.equal(canCancelVisit(visit, { id: "andi", role: "dokter" }, ["emr.write"]), true);
+  assert.equal(canCancelVisit(visit, { id: "citra", role: "dokter" }, ["emr.write"]), false);
+  assert.equal(canCancelVisit(visit, { id: "x", role: "admin" }, ["emr.write"]), true);
+  assert.equal(canCancelVisit({ ...visit, status: "cancelled" }, { id: "andi", role: "dokter" }, ["emr.write"]), false);
 });

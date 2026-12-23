@@ -45,6 +45,9 @@ export const consultKindLabels: Record<ConsultKind, string> = {
   co_care: "Rawat bersama",
   transfer: "Alih DPJP"
 };
+/** Nama jenis di tengah kalimat; singkatan DPJP tetap huruf besar. */
+export const consultKindPhrase = (kind: ConsultKind) =>
+  kind === "transfer" ? "alih DPJP" : consultKindLabels[kind].toLowerCase();
 export const consultStatusLabels: Record<ConsultStatus, string> = {
   requested: "Menunggu jawaban",
   answered: "Sudah dijawab",

@@ -17,6 +17,7 @@ export type DoctorVisit = {
   id: string;
   encounter_id: string;
   document_id: string;
+  doctor_user_id?: string;
   code: string;
   name: string;
   occurred_at: string;
@@ -64,3 +65,16 @@ export const rupiah = (value?: string) => {
   const n = Number(value ?? "");
   return Number.isFinite(n) && value ? `Rp${n.toLocaleString("id-ID", { maximumFractionDigits: 0 })}` : "—";
 };
+
+/** Visite dibatalkan oleh dokter yang mencatatnya atau admin; server memeriksa ulang. */
+export function canCancelVisit(
+  visit: Pick<DoctorVisit, "status" | "doctor_user_id">,
+  user: { id: string; role: string },
+  permissions: readonly string[]
+) {
+  return (
+    visit.status === "recorded" &&
+    permissions.includes("emr.write") &&
+    (user.role === "admin" || visit.doctor_user_id === user.id)
+  );
+}

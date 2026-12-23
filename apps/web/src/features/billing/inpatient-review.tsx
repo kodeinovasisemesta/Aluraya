@@ -5,7 +5,7 @@ import { Box, Button, HStack, NativeSelect, Table, Text } from "@chakra-ui/react
 import { useSession } from "@/components/platform/shell";
 import { apiRequest } from "@/lib/api/client";
 import { Feedback, Money, Panel, shortID, timeLabel, useDetail } from "./shared";
-import { canMarkReviewed, categoryLabels, groupCharges, reviewStatus } from "./inpatient-review-rules";
+import { canMarkReviewed, categoryLabels, chargeName, groupCharges, reviewStatus } from "./inpatient-review-rules";
 import type { SourceCharge } from "./types";
 
 type InpatientBill = {
@@ -182,10 +182,18 @@ function InpatientReview({ bill, close }: { bill: InpatientBill; close: () => vo
                   const c = item as SourceCharge;
                   return (
                     <Table.Row key={c.id}>
-                      <Table.Cell>{c.price_snapshot?.service_code ?? c.source_domain}</Table.Cell>
+                      <Table.Cell>
+                        {chargeName(c)}
+                        <Text fontSize="11px" color="fg.muted">
+                          {timeLabel(c.created_at)}
+                        </Text>
+                      </Table.Cell>
                       <Table.Cell>{Number(c.quantity)}</Table.Cell>
-                      <Table.Cell>{timeLabel(c.created_at)}</Table.Cell>
-                      <Table.Cell textAlign="end">
+                      <Table.Cell
+                        textAlign="end"
+                        whiteSpace="nowrap"
+                        css={{ "& *": { overflowWrap: "normal", wordBreak: "normal" } }}
+                      >
                         <Money value={c.net_amount} />
                       </Table.Cell>
                       <Table.Cell>

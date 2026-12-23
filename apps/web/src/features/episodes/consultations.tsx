@@ -26,6 +26,7 @@ import {
   canRequest,
   closeAction,
   consultKindLabels,
+  consultKindPhrase,
   consultStatusLabels,
   requestKinds,
   responseChoices,
@@ -103,7 +104,7 @@ export function ConsultationPanel({ detail, changed }: { detail: EpisodeDetail; 
   }
   const title =
     action?.kind === "request"
-      ? `Ajukan ${consultKindLabels[kind].toLowerCase()}`
+      ? `Ajukan ${consultKindPhrase(kind)}`
       : action?.kind === "respond"
         ? `${responseLabels[action.decision]} · ${consultKindLabels[action.item.kind]}`
         : action?.kind === "close"
@@ -224,7 +225,7 @@ export function ConsultationPanel({ detail, changed }: { detail: EpisodeDetail; 
                     setAction({ kind: "request" });
                   }}
                 >
-                  Ajukan {consultKindLabels[value].toLowerCase()}
+                  Ajukan {consultKindPhrase(value)}
                 </Button>
               ))}
             </HStack>
@@ -287,7 +288,7 @@ export function ConsultationPanel({ detail, changed }: { detail: EpisodeDetail; 
                 maxLength={1000}
                 initial={
                   action.kind === "request"
-                    ? `Permintaan ${consultKindLabels[kind].toLowerCase()} oleh DPJP`
+                    ? `Permintaan ${consultKindPhrase(kind)} oleh DPJP`
                     : action.kind === "respond"
                       ? "Tanggapan dokter tujuan atas permintaan"
                       : ""

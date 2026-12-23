@@ -268,6 +268,7 @@ Ada 29 keputusan yang harus disetujui RS sebelum fase yang membutuhkannya dimula
 | 33 | Konsulen/rawat bersama wajib punya penugasan di unit pasien | F3, 3.4 | Fase 3 | Cukup akun dokter aktif; alih DPJP tetap diperiksa | |
 | 34 | Siapa mencetak rencana pulang | F4, 3.4 | Fase 3 | Dokter yang membuka RME | |
 | 35 | Biaya dari kunjungan lain menggugurkan tanda periksa tagihan | F5, 3.4 | Fase 3 | Ya, periksa ulang | |
+| 36 | Dokter rawat bersama/konsulen melihat data asuhan keperawatan | F2, F3, 3.4 | Fase 3 | Belum bisa; hanya RME | |
 
 ## Template kerja per paket dan prompt Claude Code
 

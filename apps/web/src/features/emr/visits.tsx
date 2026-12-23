@@ -6,6 +6,7 @@ import { Notice, useSession } from "@/components/platform/shell";
 import { apiRequest } from "@/lib/api/client";
 import { errorMessage, Panel, SelectField, TextArea, timeLabel, useIdempotency } from "./shared";
 import {
+  canCancelVisit,
   rupiah,
   sameDayWarning,
   visitChargeLabel,
@@ -147,7 +148,7 @@ export function VisitList({ encounterID, revision = 0 }: { encounterID: string; 
                   </Text>
                 )}
               </Box>
-              {v.status === "recorded" && session.permissions.includes("emr.write") && (
+              {canCancelVisit(v, session.user, session.permissions) && (
                 <Button size="xs" variant="ghost" colorPalette="red" onClick={() => setCancelling(v)}>
                   Batalkan visite
                 </Button>

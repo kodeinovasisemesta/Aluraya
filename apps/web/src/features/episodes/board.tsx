@@ -203,7 +203,7 @@ export function EpisodeBoard() {
     : [];
   return (
     <>
-      {session.permissions.includes("episodes.clinical") && session.user.role === "clinician" && <ConsultationInbox />}
+      {session.permissions.includes("episodes.clinical") && <ConsultationInbox />}
       {takeOver && (
         <TakeOverForm
           key={takeOver.id + takeOver.version}

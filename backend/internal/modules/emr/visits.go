@@ -227,6 +227,30 @@ func (s *Service) registerVisits(mux *http.ServeMux, access identityapi.Access) 
 	mux.Handle("GET /api/v1/emr/visits/pending", access.Require("billing.procedure.charge")(http.HandlerFunc(s.pendingVisitsHTTP)))
 }
 
+type visitCodeEntry struct{ Code, Name string }
+
+// visitCodes reads the whole procedure catalog, one master page (at most 100
+// entries) at a time, and keeps the visit codes.
+func visitCodes(ctx context.Context, tx *gorm.DB, facility string, at time.Time) ([]visitCodeEntry, error) {
+	const page = 100
+	codes := []visitCodeEntry{}
+	for offset := 0; ; offset += page {
+		entries, e := masterapi.ListClinicalReferences(ctx, tx, facility, "procedure", at, page, offset)
+		if e != nil {
+			return nil, e
+		}
+		for _, raw := range entries {
+			var entry visitCodeEntry
+			if json.Unmarshal(raw, &entry) == nil && visitCode(entry.Code) {
+				codes = append(codes, entry)
+			}
+		}
+		if len(entries) < page {
+			return codes, nil
+		}
+	}
+}
+
 // visitOptionsHTTP lists the visit codes with their tariffs for the patient's
 // payer and class now, and how many visits this doctor already recorded today.
 func (s *Service) visitOptionsHTTP(w http.ResponseWriter, r *http.Request) {
@@ -252,15 +276,11 @@ func (s *Service) visitOptionsHTTP(w http.ResponseWriter, r *http.Request) {
 		if e != nil {
 			return e
 		}
-		entries, e := masterapi.ListClinicalReferences(r.Context(), tx, p.FacilityID, "procedure", now, 500, 0)
+		entries, e := visitCodes(r.Context(), tx, p.FacilityID, now)
 		if e != nil {
 			return e
 		}
-		for _, raw := range entries {
-			var entry struct{ Code, Name string }
-			if json.Unmarshal(raw, &entry) != nil || !visitCode(entry.Code) {
-				continue
-			}
+		for _, entry := range entries {
 			probe := DoctorVisit{EncounterID: bound.Encounter.ID, OriginalPatientID: bound.Encounter.OriginalPatientID, Code: entry.Code, OccurredAt: now}
 			items, preview := s.visitTariffs(r.Context(), tx, p.FacilityID, probe, coverage)
 			options = append(options, visitOption{Code: entry.Code, Name: entry.Name, Tariffs: items, AutoTariff: preview})
@@ -393,56 +413,60 @@ func (s *Service) chargeVisitHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	id := strings.ToLower(r.PathValue("id"))
 	s.mutationHTTP(w, r, p, "visit."+id+".charge", in.IdempotencyKey, in, 200, func(tx *gorm.DB) (any, error) {
-		v, e := s.lockVisit(r.Context(), tx, p.FacilityID, id)
-		if e != nil {
-			return nil, e
-		}
-		if e = emrVersion(v.Version, in.Version); e != nil {
-			return nil, e
-		}
-		if v.Status != "recorded" || v.ChargeID != nil {
-			return nil, emrConflict("Visite sudah bertarif atau dibatalkan.")
-		}
-		if !emrUUID.MatchString(in.TariffID) {
-			return nil, emrInvalid("Pilih tarif visite.")
-		}
-		if e = s.visitConfigured(); e != nil {
-			return nil, e
-		}
-		var coverage frontdeskapi.ProcedureCoverage
-		if e = json.Unmarshal(v.CoverageSnapshot, &coverage); e != nil {
-			return nil, e
-		}
-		if !coverage.Priced() {
-			current, e := s.visits.Coverage(r.Context(), tx, p.FacilityID, v.EncounterID, v.OccurredAt)
-			if e != nil {
-				return nil, e
-			}
-			if coverage.ServiceClassID != nil {
-				current.ServiceClassID, current.ServiceClassName = coverage.ServiceClassID, coverage.ServiceClassName
-			}
-			coverage = current
-		}
-		if !coverage.Priced() {
-			return nil, emrConflict("Lengkapi penjamin dan kontrak sebelum menetapkan biaya visite.")
-		}
-		items, _ := s.visitTariffs(r.Context(), tx, p.FacilityID, v, coverage)
-		if !tariffListed(items, in.TariffID) {
-			return nil, emrConflict("Tarif tidak berlaku untuk visite, penjamin dan kelas ini.")
-		}
-		request := httpserver.RequestID(r.Context())
-		if e = s.chargeVisit(r.Context(), tx, p, &v, coverage, strings.ToLower(in.TariffID), request); e != nil {
-			return nil, e
-		}
-		v.Version++
-		if e = tx.Save(&v).Error; e != nil {
-			return nil, e
-		}
-		if e = s.event(r.Context(), tx, p, "emr.visit.charged", "emr_visit", v.ID, request); e != nil {
-			return nil, e
-		}
-		return v, nil
+		return s.chargePendingVisit(r.Context(), tx, p, id, in, httpserver.RequestID(r.Context()))
 	})
+}
+
+// chargePendingVisit sets the tariff of a visit recorded without one, once.
+func (s *Service) chargePendingVisit(ctx context.Context, tx *gorm.DB, p identityapi.Principal, id string, in visitAction, request string) (DoctorVisit, error) {
+	v, e := s.lockVisit(ctx, tx, p.FacilityID, id)
+	if e != nil {
+		return v, e
+	}
+	if e = emrVersion(v.Version, in.Version); e != nil {
+		return v, e
+	}
+	if v.Status != "recorded" || v.ChargeID != nil {
+		return v, emrConflict("Visite sudah bertarif atau dibatalkan.")
+	}
+	if !emrUUID.MatchString(in.TariffID) {
+		return v, emrInvalid("Pilih tarif visite.")
+	}
+	if e = s.visitConfigured(); e != nil {
+		return v, e
+	}
+	var coverage frontdeskapi.ProcedureCoverage
+	if e = json.Unmarshal(v.CoverageSnapshot, &coverage); e != nil {
+		return v, e
+	}
+	if !coverage.Priced() {
+		current, e := s.visits.Coverage(ctx, tx, p.FacilityID, v.EncounterID, v.OccurredAt)
+		if e != nil {
+			return v, e
+		}
+		if coverage.ServiceClassID != nil {
+			current.ServiceClassID, current.ServiceClassName = coverage.ServiceClassID, coverage.ServiceClassName
+		}
+		coverage = current
+	}
+	if !coverage.Priced() {
+		return v, emrConflict("Lengkapi penjamin dan kontrak sebelum menetapkan biaya visite.")
+	}
+	items, _ := s.visitTariffs(ctx, tx, p.FacilityID, v, coverage)
+	if !tariffListed(items, in.TariffID) {
+		return v, emrConflict("Tarif tidak berlaku untuk visite, penjamin dan kelas ini.")
+	}
+	if e = s.chargeVisit(ctx, tx, p, &v, coverage, strings.ToLower(in.TariffID), request); e != nil {
+		return v, e
+	}
+	v.Version++
+	if e = tx.Save(&v).Error; e != nil {
+		return v, e
+	}
+	if e = s.event(ctx, tx, p, "emr.visit.charged", "emr_visit", v.ID, request); e != nil {
+		return v, e
+	}
+	return v, nil
 }
 
 // LookupVisitBillingSource is the owner proof Billing checks before an invoice.
@@ -475,51 +499,60 @@ func (s *Service) pendingVisitsHTTP(w http.ResponseWriter, r *http.Request) {
 		emrFailure(w, emrInvalid("Kunjungan wajib UUID."))
 		return
 	}
-	type pending struct {
-		ID         string            `json:"id"`
-		Code       string            `json:"code"`
-		Name       string            `json:"name"`
-		OccurredAt time.Time         `json:"occurred_at"`
-		Doctor     json.RawMessage   `json:"doctor"`
-		Version    int64             `json:"version"`
-		Tariffs    []json.RawMessage `json:"tariffs"`
-		Problem    string            `json:"problem,omitempty"`
-	}
-	items := []pending{}
-	e := s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
-		if e := s.visitConfigured(); e != nil {
-			return e
-		}
-		var rows []DoctorVisit
-		if e := tx.Where("facility_id=? AND encounter_id=? AND status='recorded' AND charge_id IS NULL", p.FacilityID, encounter).Order("occurred_at").Limit(100).Find(&rows).Error; e != nil {
-			return e
-		}
-		for _, v := range rows {
-			item := pending{ID: v.ID, Code: v.Code, Name: v.Name, OccurredAt: v.OccurredAt, Doctor: v.DoctorSnapshot, Version: v.Version, Tariffs: []json.RawMessage{}}
-			var coverage frontdeskapi.ProcedureCoverage
-			if json.Unmarshal(v.CoverageSnapshot, &coverage) == nil && !coverage.Priced() {
-				if current, e := s.visits.Coverage(r.Context(), tx, p.FacilityID, v.EncounterID, v.OccurredAt); e == nil {
-					if coverage.ServiceClassID != nil {
-						current.ServiceClassID, current.ServiceClassName = coverage.ServiceClassID, coverage.ServiceClassName
-					}
-					coverage = current
-				}
-			}
-			if coverage.Priced() {
-				item.Tariffs, _ = s.visitTariffs(r.Context(), tx, p.FacilityID, v, coverage)
-			}
-			if !coverage.Priced() {
-				item.Problem = "Penjamin atau kontrak pasien belum lengkap."
-			} else if len(item.Tariffs) == 0 {
-				item.Problem = "Belum ada tarif untuk kode visite ini pada penjamin dan kelas pasien."
-			}
-			items = append(items, item)
-		}
-		return nil
+	var items []pendingVisit
+	e := s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) (e error) {
+		items, e = s.pendingVisits(r.Context(), tx, p.FacilityID, encounter)
+		return e
 	})
 	if e != nil {
 		emrFailure(w, e)
 		return
 	}
 	emrRespond(w, http.StatusOK, map[string]any{"items": items})
+}
+
+type pendingVisit struct {
+	ID         string            `json:"id"`
+	Code       string            `json:"code"`
+	Name       string            `json:"name"`
+	OccurredAt time.Time         `json:"occurred_at"`
+	Doctor     json.RawMessage   `json:"doctor"`
+	Version    int64             `json:"version"`
+	Tariffs    []json.RawMessage `json:"tariffs"`
+	Problem    string            `json:"problem,omitempty"`
+}
+
+// pendingVisits lists recorded visits without a charge and the tariffs that
+// apply to them now, or why none does.
+func (s *Service) pendingVisits(ctx context.Context, tx *gorm.DB, facility, encounter string) ([]pendingVisit, error) {
+	items := []pendingVisit{}
+	if e := s.visitConfigured(); e != nil {
+		return nil, e
+	}
+	var rows []DoctorVisit
+	if e := tx.Where("facility_id=? AND encounter_id=? AND status='recorded' AND charge_id IS NULL", facility, encounter).Order("occurred_at").Limit(100).Find(&rows).Error; e != nil {
+		return nil, e
+	}
+	for _, v := range rows {
+		item := pendingVisit{ID: v.ID, Code: v.Code, Name: v.Name, OccurredAt: v.OccurredAt, Doctor: v.DoctorSnapshot, Version: v.Version, Tariffs: []json.RawMessage{}}
+		var coverage frontdeskapi.ProcedureCoverage
+		if json.Unmarshal(v.CoverageSnapshot, &coverage) == nil && !coverage.Priced() {
+			if current, e := s.visits.Coverage(ctx, tx, facility, v.EncounterID, v.OccurredAt); e == nil {
+				if coverage.ServiceClassID != nil {
+					current.ServiceClassID, current.ServiceClassName = coverage.ServiceClassID, coverage.ServiceClassName
+				}
+				coverage = current
+			}
+		}
+		if coverage.Priced() {
+			item.Tariffs, _ = s.visitTariffs(ctx, tx, facility, v, coverage)
+		}
+		if !coverage.Priced() {
+			item.Problem = "Penjamin atau kontrak pasien belum lengkap."
+		} else if len(item.Tariffs) == 0 {
+			item.Problem = "Belum ada tarif untuk kode visite ini pada penjamin dan kelas pasien."
+		}
+		items = append(items, item)
+	}
+	return items, nil
 }

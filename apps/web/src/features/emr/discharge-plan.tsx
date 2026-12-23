@@ -171,7 +171,13 @@ export function DischargePlanPrint({ documentID }: { documentID: string }) {
       {doc && !ready && <Notice>Dokumen ini bukan rencana pulang final.</Notice>}
       {ready && plan && (
         <PrintDocument title="Rencana Pulang Pasien" receipt={printing.receipt}>
-          <Grid templateColumns="max-content 1fr max-content 1fr" columnGap="5" rowGap="1.5" mb="5" fontSize="12px">
+          <Grid
+            templateColumns={{ base: "max-content 1fr", sm: "max-content 1fr max-content 1fr" }}
+            columnGap="5"
+            rowGap="1.5"
+            mb="5"
+            fontSize="12px"
+          >
             <Text color="#44525E">Nama pasien</Text>
             <Text fontWeight="600">{patient?.name ?? "—"}</Text>
             <Text color="#44525E">No. rekam medis</Text>
