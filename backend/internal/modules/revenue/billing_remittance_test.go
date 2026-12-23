@@ -18,6 +18,7 @@ import (
 	"aluraya/backend/internal/modules/identity"
 	revenueapi "aluraya/backend/internal/modules/revenue/api"
 	"aluraya/backend/internal/platform/audit"
+	"aluraya/backend/internal/platform/decimal"
 	"gorm.io/gorm"
 )
 
@@ -61,6 +62,7 @@ func testPayerRemittance(t *testing.T, db *gorm.DB, billing *BillingService, fin
 	must(err)
 	mux := http.NewServeMux()
 	access.RegisterRoutes(mux)
+	billing.RegisterRoutes(mux, access)
 	fin.RegisterRoutes(mux, access)
 	fin.RegisterPayerRemittances(mux, access, billing)
 	type object = map[string]any
@@ -136,6 +138,40 @@ func testPayerRemittance(t *testing.T, db *gorm.DB, billing *BillingService, fin
 	rows := out["items"].([]any)
 	if out["matches"] != true || rows[0].(object)["reserved"] != "10.0000" || rows[0].(object)["available"] != "70.0000" || rows[1].(object)["claim_remaining"] != "40.0000" {
 		t.Fatalf("wrong eligibility: %+v", out)
+	}
+	// The same limits, chosen from a list instead of typed by hand.
+	open := func(who session, code string, want int) map[string]object {
+		t.Helper()
+		found := map[string]object{}
+		out := call(who, "/api/v1/finance/payer-receivables?guarantor_code="+code, nil, want)
+		if want == 200 {
+			for _, raw := range out["items"].([]any) {
+				found[raw.(object)["invoice_number"].(string)] = raw.(object)
+			}
+		}
+		return found
+	}
+	code := input["guarantor_code"].(string)
+	choices := open(viewer, code, 200)
+	if x, y := choices[first.Number], choices[second.Number]; x == nil || y == nil || x["suggested"] != "70.0000" || x["reserved"] != "10.0000" ||
+		x["due"] != "80.0000" || y["suggested"] != "40.0000" || y["claim_status"] != "accepted" {
+		t.Fatalf("wrong receivable choices: %v", choices)
+	}
+	if len(open(viewer, "NO_MATCH", 200)) != 0 || len(open(user("finance_viewer", id()), code, 200)) != 0 {
+		t.Fatal("receivables disclosed for another payer or facility")
+	}
+	open(viewer, "", 422)
+	open(user("billing_viewer", facility), code, 403)
+	// The aging totals name a patient share, never a patient.
+	aged := object{}
+	must(json.Unmarshal(request(viewer, "/api/v1/finance/receivable-aging", nil).Body.Bytes(), &aged))
+	sum := decimal.Decimal{}
+	for _, raw := range aged["guarantors"].([]any) {
+		sum, err = sum.Add(decimal.MustParse(raw.(object)["total"].(string)))
+		must(err)
+	}
+	if total := aged["total"].(object)["payer_due"]; sum.IsZero() || sum.String() != total {
+		t.Fatalf("guarantor aging %s differs from payer total %v", sum, total)
 	}
 	input["guarantor_code"] = "NO_MATCH"
 	if api(viewer, input, 200)["matches"] != false {

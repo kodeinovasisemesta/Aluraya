@@ -26,6 +26,24 @@ const billingBalanceMovements = `
         CASE WHEN party='payer' THEN -amount ELSE 0 END
  FROM revenue.billing_refunds WHERE status='confirmed' AND invoice_id IS NOT NULL`
 
+// Every issued invoice that still has a balance, in one facility on one WIB date.
+const outstandingInvoices = `
+ WITH movements AS (
+  SELECT invoice_id, sum(patient_credit + patient_paid) AS patient_applied,
+         sum(payer_credit + payer_paid) AS payer_applied
+  FROM (` + billingBalanceMovements + `) m WHERE facility_id=@facility GROUP BY invoice_id
+ ), balances AS (
+  SELECT i.id, i.number, i.guarantor_id, i.issued_at, i.due_date, CAST(@as_of AS date) - i.due_date AS days,
+         greatest(i.patient_amount - coalesce(m.patient_applied,0),0) AS patient,
+         greatest(i.payer_amount - coalesce(m.payer_applied,0),0) AS payer
+  FROM revenue.billing_invoices i LEFT JOIN movements m ON i.id=m.invoice_id
+  WHERE i.facility_id=@facility AND i.status='issued'
+ ), outstanding AS (
+  SELECT *, CASE WHEN days<=0 THEN 'current' WHEN days<=30 THEN '1_30' WHEN days<=60 THEN '31_60'
+              WHEN days<=90 THEN '61_90' ELSE 'over_90' END AS bucket
+  FROM balances WHERE patient>0 OR payer>0
+ )`
+
 type agingBucket struct {
 	Bucket     string `json:"bucket"`
 	Invoices   int64  `json:"invoices"`
@@ -38,6 +56,21 @@ type receivableAgingReport struct {
 	AsOf    string        `json:"as_of"`
 	Buckets []agingBucket `json:"buckets"`
 	Total   agingBucket   `json:"total"`
+	// Guarantors splits payer_due of the total by the guarantor on the invoice.
+	Guarantors []payerAging `json:"guarantors"`
+}
+
+type payerAging struct {
+	Code     string `json:"code"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Invoices int64  `json:"invoices"`
+	Current  string `json:"current"`
+	Days30   string `json:"1_30" gorm:"column:days_30"`
+	Days60   string `json:"31_60" gorm:"column:days_60"`
+	Days90   string `json:"61_90" gorm:"column:days_90"`
+	Over90   string `json:"over_90" gorm:"column:over_90"`
+	Total    string `json:"total"`
 }
 
 // asOf is the server's WIB calendar date, never a client-supplied historical
@@ -45,25 +78,11 @@ type receivableAgingReport struct {
 func receivableAging(tx *gorm.DB, facility, asOf string) (receivableAgingReport, error) {
 	report := receivableAgingReport{AsOf: asOf}
 	var rows []agingBucket
-	err := tx.Raw(`
- WITH movements AS (
-  SELECT invoice_id, sum(patient_credit + patient_paid) AS patient_applied,
-         sum(payer_credit + payer_paid) AS payer_applied
-  FROM (`+billingBalanceMovements+`) m WHERE facility_id=? GROUP BY invoice_id
- ), balances AS (
-  SELECT ?::date - i.due_date AS days,
-         greatest(i.patient_amount - coalesce(m.patient_applied,0),0) AS patient,
-         greatest(i.payer_amount - coalesce(m.payer_applied,0),0) AS payer
-  FROM revenue.billing_invoices i LEFT JOIN movements m ON i.id=m.invoice_id
-  WHERE i.facility_id=? AND i.status='issued'
- ), outstanding AS (
-  SELECT CASE WHEN days<=0 THEN 'current' WHEN days<=30 THEN '1_30' WHEN days<=60 THEN '31_60'
-              WHEN days<=90 THEN '61_90' ELSE 'over_90' END AS bucket, patient, payer
-  FROM balances WHERE patient>0 OR payer>0
- )
+	scope := map[string]any{"facility": facility, "as_of": asOf}
+	err := tx.Raw(outstandingInvoices+`
  SELECT coalesce(bucket,'total') AS bucket, count(*) AS invoices, coalesce(sum(patient),0)::text AS patient_due,
         coalesce(sum(payer),0)::text AS payer_due, coalesce(sum(patient+payer),0)::text AS total_due
- FROM outstanding GROUP BY GROUPING SETS ((bucket),())`, facility, asOf, facility).Scan(&rows).Error
+ FROM outstanding GROUP BY GROUPING SETS ((bucket),())`, scope).Scan(&rows).Error
 	if err != nil {
 		return report, err
 	}
@@ -79,7 +98,15 @@ func receivableAging(tx *gorm.DB, facility, asOf string) (receivableAgingReport,
 		}
 		report.Buckets = append(report.Buckets, row)
 	}
-	return report, nil
+	report.Guarantors = []payerAging{}
+	err = tx.Raw(outstandingInvoices+`
+ SELECT coalesce(g.code,'') AS code, coalesce(g.name,'Penjamin tidak tercatat') AS name, coalesce(g.kind,'') AS kind, count(*) AS invoices,
+        coalesce(sum(payer) FILTER (WHERE bucket='current'),0)::text AS current, coalesce(sum(payer) FILTER (WHERE bucket='1_30'),0)::text AS days_30,
+        coalesce(sum(payer) FILTER (WHERE bucket='31_60'),0)::text AS days_60, coalesce(sum(payer) FILTER (WHERE bucket='61_90'),0)::text AS days_90,
+        coalesce(sum(payer) FILTER (WHERE bucket='over_90'),0)::text AS over_90, sum(payer)::text AS total
+ FROM outstanding o LEFT JOIN revenue.guarantors g ON g.id=o.guarantor_id AND g.facility_id=@facility
+ WHERE payer>0 GROUP BY g.id,g.code,g.name,g.kind ORDER BY sum(payer) DESC, g.code`, scope).Scan(&report.Guarantors).Error
+	return report, err
 }
 
 func (s *BillingService) receivableAgingHTTP(w http.ResponseWriter, r *http.Request) {
