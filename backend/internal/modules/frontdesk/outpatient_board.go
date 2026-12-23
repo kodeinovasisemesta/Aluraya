@@ -49,6 +49,8 @@ type BoardBooking struct {
 	VerificationPending bool       `json:"verification_pending"`
 	// Queue is the visit's current queue ticket (A1), for calling from the board.
 	Queue *BoardQueue `json:"queue,omitempty"`
+	// Wait is where the patient waits now (I3); sent for today only.
+	Wait *BoardWait `json:"wait,omitempty"`
 	// Stages is the visit's progress (A2); absent before check-in.
 	Stages *frontdeskapi.VisitStages `json:"stages,omitempty"`
 	// Complaint is the latest chief complaint (A4), sent only on the nurse board.
@@ -86,6 +88,14 @@ var queueStageOrder = map[string]int{"registration": 0, "clinic": 1, "doctor": 2
 // boardQueue picks the ticket of the furthest stage; finished or cancelled
 // tickets of an earlier stage give way to the next one.
 func boardQueue(tickets []QueueTicket) *BoardQueue {
+	best := furthestTicket(tickets)
+	if best == nil {
+		return nil
+	}
+	return &BoardQueue{TicketID: best.ID, Stage: best.Stage, Number: best.Number, Status: best.Status, Version: best.Version}
+}
+
+func furthestTicket(tickets []QueueTicket) *QueueTicket {
 	var best *QueueTicket
 	for i := range tickets {
 		t := &tickets[i]
@@ -93,10 +103,7 @@ func boardQueue(tickets []QueueTicket) *BoardQueue {
 			best = t
 		}
 	}
-	if best == nil {
-		return nil
-	}
-	return &BoardQueue{TicketID: best.ID, Stage: best.Stage, Number: best.Number, Status: best.Status, Version: best.Version}
+	return best
 }
 
 type BoardDoctor struct {
@@ -298,6 +305,8 @@ func (s *Service) OutpatientBoard(ctx context.Context, facility, user string, f 
 	var duty []frontdeskapi.DutyUnit
 	queues := map[string]*BoardQueue{}
 	stages := map[string]*frontdeskapi.VisitStages{}
+	waits := map[string]*BoardWait{}
+	today := f.Date == wfDate(s.now())
 	complaints := map[string]ChiefComplaint{}
 	e := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var units []string
@@ -333,7 +342,7 @@ func (s *Service) OutpatientBoard(ctx context.Context, facility, user string, f 
 		if e := b.Order("created_at,id").Limit(outpatientBoardLimit + 1).Find(&bookings).Error; e != nil || len(bookings) > outpatientBoardLimit {
 			return e
 		}
-		if e := s.boardProgress(ctx, tx, facility, bookings, queues, stages); e != nil || f.Scope != "nurse" {
+		if e := s.boardProgress(ctx, tx, facility, bookings, queues, stages, waits, today); e != nil || f.Scope != "nurse" {
 			return e
 		}
 		encounters := []string{}
@@ -387,13 +396,16 @@ func (s *Service) OutpatientBoard(ctx context.Context, facility, user string, f 
 	for _, row := range bookings {
 		b := boardBooking(row, f.Date)
 		if row.EncounterID != nil {
-			b.Queue, b.Stages = queues[*row.EncounterID], stages[*row.EncounterID]
+			b.Queue, b.Stages, b.Wait = queues[*row.EncounterID], stages[*row.EncounterID], waits[*row.EncounterID]
 			if c, ok := complaints[*row.EncounterID]; ok {
 				b.Complaint = &BoardComplaint{Names: []string{}, Note: c.Note}
 				for _, item := range c.Items {
 					b.Complaint.Names = append(b.Complaint.Names, item.Name)
 				}
 			}
+		}
+		if today && row.EncounterID == nil && row.ArrivedAt != nil && (row.Status == "booked" || row.Status == "confirmed") {
+			b.Wait = &BoardWait{Stage: "checkin", State: "waiting", Since: *row.ArrivedAt}
 		}
 		summary.add(b)
 		d := doctorOf(row.DoctorStaffID)
@@ -447,7 +459,7 @@ func boardHas(list []string, v string) bool {
 }
 
 // boardProgress reads queue tickets and visit stages of checked-in bookings.
-func (s *Service) boardProgress(ctx context.Context, tx *gorm.DB, facility string, bookings []Booking, queues map[string]*BoardQueue, stages map[string]*frontdeskapi.VisitStages) error {
+func (s *Service) boardProgress(ctx context.Context, tx *gorm.DB, facility string, bookings []Booking, queues map[string]*BoardQueue, stages map[string]*frontdeskapi.VisitStages, waits map[string]*BoardWait, today bool) error {
 	ids := []string{}
 	for _, row := range bookings {
 		if row.EncounterID != nil {
@@ -469,6 +481,15 @@ func (s *Service) boardProgress(ctx context.Context, tx *gorm.DB, facility strin
 	}
 	for id, list := range byEncounter {
 		queues[id] = boardQueue(list)
+	}
+	if today {
+		current, e := s.boardWaits(ctx, tx, facility, ids, byEncounter)
+		if e != nil {
+			return e
+		}
+		for id, w := range current {
+			waits[id] = w
+		}
 	}
 	if s.boardStages == nil {
 		return nil

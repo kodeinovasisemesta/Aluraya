@@ -24,6 +24,8 @@ export type BoardBooking = {
   verification_pending: boolean;
   queue?: BoardQueue;
   stages?: BoardStages;
+  // I3. Tahap yang sedang ditunggu; hanya dikirim untuk papan hari ini.
+  wait?: BoardWait;
   complaint?: BoardComplaint;
 };
 // A4. Keluhan utama terakhir; hanya dikirim di papan perawat.
@@ -39,6 +41,30 @@ export type BoardQueue = {
   status: string;
   version: number;
 };
+export type BoardWait = {
+  stage: "checkin" | "desk" | "nurse" | "doctor" | "pharmacy" | "cashier";
+  state: "waiting" | "called" | "serving" | "skipped";
+  since: string;
+};
+const waitPlaces: Record<BoardWait["stage"], string> = {
+  checkin: "check-in",
+  desk: "loket",
+  nurse: "perawat",
+  doctor: "dokter",
+  pharmacy: "farmasi",
+  cashier: "kasir"
+};
+const waitVerbs: Record<BoardWait["state"], string> = {
+  waiting: "Menunggu",
+  called: "Dipanggil",
+  serving: "Dilayani",
+  skipped: "Dilewati"
+};
+/** Contoh: "Menunggu dokter". Lamanya dihitung dari jam layar terhadap `since`. */
+export const waitLabel = (wait: BoardWait) => `${waitVerbs[wait.state]} ${waitPlaces[wait.stage]}`;
+export const waitMinutes = (since: string, now: string) =>
+  Math.max(0, Math.floor((Date.parse(now) - Date.parse(since)) / 60_000));
+
 export type StageState = "none" | "pending" | "done";
 export type BoardStages = {
   assessment: StageState;

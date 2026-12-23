@@ -97,3 +97,41 @@ func TestVisitTimelineNeverGuesses(t *testing.T) {
 		t.Fatalf("later-day payment counted as waiting: %+v", w)
 	}
 }
+
+func TestCurrentWait(t *testing.T) {
+	ticket := func(stage, status string) *QueueTicket {
+		return &QueueTicket{Stage: stage, Status: status, CreatedAt: *minuteAt(10), CalledAt: minuteAt(12), StartedAt: minuteAt(13), SkippedAt: minuteAt(14)}
+	}
+	arrived := frontdeskapi.VisitTimes{ArrivedAt: minuteAt(2)}
+	rx := frontdeskapi.VisitTimes{PrescribedAt: minuteAt(40), Prescriptions: 1}
+	accepted := rx
+	accepted.PharmacyAcceptedAt, accepted.Cases, accepted.OpenCases = minuteAt(45), 1, 1
+	handed := accepted
+	handed.OpenCases, handed.MedicineHandedAt = 0, minuteAt(60)
+	owing := handed
+	owing.Payment, owing.BilledAt = "awaiting_payment", minuteAt(61)
+	paid := owing
+	paid.Payment = "paid"
+	for name, c := range map[string]struct {
+		times  frontdeskapi.VisitTimes
+		ticket *QueueTicket
+		want   *BoardWait
+	}{
+		"desk since arrival":      {arrived, ticket("registration", "waiting"), &BoardWait{"desk", "waiting", *minuteAt(2)}},
+		"desk since check-in":     {frontdeskapi.VisitTimes{}, ticket("registration", "waiting"), &BoardWait{"desk", "waiting", *minuteAt(10)}},
+		"nurse called":            {arrived, ticket("clinic", "called"), &BoardWait{"nurse", "called", *minuteAt(12)}},
+		"doctor waiting":          {arrived, ticket("doctor", "waiting"), &BoardWait{"doctor", "waiting", *minuteAt(10)}},
+		"doctor skipped":          {arrived, ticket("doctor", "skipped"), &BoardWait{"doctor", "skipped", *minuteAt(14)}},
+		"doctor finished":         {arrived, ticket("doctor", "finished"), nil},
+		"still with doctor":       {rx, ticket("doctor", "serving"), &BoardWait{"doctor", "serving", *minuteAt(13)}},
+		"pharmacy waiting":        {rx, ticket("doctor", "finished"), &BoardWait{"pharmacy", "waiting", *minuteAt(40)}},
+		"unmoved ticket":          {accepted, ticket("registration", "waiting"), &BoardWait{"pharmacy", "serving", *minuteAt(45)}},
+		"cashier":                 {owing, ticket("doctor", "finished"), &BoardWait{"cashier", "waiting", *minuteAt(61)}},
+		"finished, ticket unused": {paid, ticket("registration", "waiting"), nil},
+	} {
+		got := currentWait(c.times, c.ticket)
+		if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
+			t.Errorf("%s: got %+v want %+v", name, got, c.want)
+		}
+	}
+}

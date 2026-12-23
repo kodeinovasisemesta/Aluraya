@@ -7,7 +7,7 @@ import {
   spanValue,
   timelineStages
 } from "../src/features/frontdesk/visit-times.ts";
-import { cardActions, statusLabel } from "../src/features/frontdesk/outpatient-board.ts";
+import { cardActions, statusLabel, waitLabel, waitMinutes } from "../src/features/frontdesk/outpatient-board.ts";
 
 test("lama tunggu ditulis jam dan menit", () => {
   assert.equal(minutesLabel(0), "< 1 mnt");
@@ -62,4 +62,13 @@ test("aksi dan status papan mengikuti jam datang", () => {
   assert.deepEqual(keys({ ...card, arrived_at: "2026-12-24T01:00:00Z" }, true), ["checkin"]);
   assert.equal(statusLabel("booked", true).label, "Datang, belum check-in");
   assert.equal(statusLabel("cancelled", true).label, "Dibatalkan");
+});
+
+test("tunggu saat ini di papan memakai jam layar", () => {
+  assert.equal(waitLabel({ stage: "doctor", state: "waiting", since: "" }), "Menunggu dokter");
+  assert.equal(waitLabel({ stage: "checkin", state: "waiting", since: "" }), "Menunggu check-in");
+  assert.equal(waitLabel({ stage: "pharmacy", state: "serving", since: "" }), "Dilayani farmasi");
+  assert.equal(waitMinutes("2026-12-24T01:00:00Z", "2026-12-24T01:25:59Z"), 25);
+  // Jam komputer petugas lebih lambat dari server: tidak menjadi angka negatif.
+  assert.equal(waitMinutes("2026-12-24T01:00:00Z", "2026-12-24T00:59:00Z"), 0);
 });

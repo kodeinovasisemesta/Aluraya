@@ -259,3 +259,76 @@ func (s *Service) arriveBookingHTTP(w http.ResponseWriter, r *http.Request) {
 		return s.arriveBooking(r.Context(), tx, p, id, in, requestID(r))
 	})
 }
+
+// BoardWait is where the patient is now and since when (I3). Minutes are left
+// to the reader's clock; no threshold or judgement is attached.
+type BoardWait struct {
+	Stage string    `json:"stage"` // checkin, desk, nurse, doctor, pharmacy or cashier
+	State string    `json:"state"` // waiting, called, serving or skipped
+	Since time.Time `json:"since"`
+}
+
+var queueStageWait = map[string]string{"registration": "desk", "clinic": "nurse", "doctor": "doctor"}
+
+// currentWait picks one step. A patient who is being called or served is there.
+// Otherwise a prescription or bill in progress wins over a queue ticket nobody
+// moved, because it is the later recorded fact.
+func currentWait(t frontdeskapi.VisitTimes, ticket *QueueTicket) *BoardWait {
+	since := func(stage, state string, at *time.Time) *BoardWait {
+		if at == nil {
+			return nil
+		}
+		return &BoardWait{Stage: stage, State: state, Since: *at}
+	}
+	if ticket != nil {
+		stage := queueStageWait[ticket.Stage]
+		switch ticket.Status {
+		case "called":
+			return since(stage, "called", ticket.CalledAt)
+		case "serving":
+			return since(stage, "serving", ticket.StartedAt)
+		}
+	}
+	switch {
+	case t.PrescribedAt != nil && !t.PharmacyDone():
+		if t.PharmacyAcceptedAt == nil {
+			return since("pharmacy", "waiting", t.PrescribedAt)
+		}
+		return since("pharmacy", "serving", t.PharmacyAcceptedAt)
+	case t.Payment == "awaiting_payment":
+		return since("cashier", "waiting", t.BilledAt)
+	case t.Payment != "" || t.PharmacyDone() || ticket == nil:
+		return nil
+	}
+	stage := queueStageWait[ticket.Stage]
+	switch ticket.Status {
+	case "skipped":
+		return since(stage, "skipped", ticket.SkippedAt)
+	case "waiting":
+		// The desk wait began when the patient came, if that was recorded.
+		if ticket.Stage == "registration" && t.ArrivedAt != nil {
+			return since(stage, "waiting", t.ArrivedAt)
+		}
+		return since(stage, "waiting", &ticket.CreatedAt)
+	}
+	return nil
+}
+
+// boardWaits fills the current wait of today's active visits.
+func (s *Service) boardWaits(ctx context.Context, tx *gorm.DB, facility string, encounters []string, tickets map[string][]QueueTicket) (map[string]*BoardWait, error) {
+	var active []string
+	if len(encounters) > 0 {
+		if e := tx.WithContext(ctx).Model(&Encounter{}).Where("facility_id=? AND id IN ? AND administrative_status='registered'", facility, encounters).Pluck("id", &active).Error; e != nil {
+			return nil, e
+		}
+	}
+	times, e := s.readVisitTimes(ctx, tx, facility, active)
+	if e != nil {
+		return nil, e
+	}
+	out := map[string]*BoardWait{}
+	for id, t := range times {
+		out[id] = currentWait(*t, furthestTicket(tickets[id]))
+	}
+	return out, nil
+}

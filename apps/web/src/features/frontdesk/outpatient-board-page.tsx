@@ -13,6 +13,7 @@ import { toneColors, type Tone } from "@/components/platform/status-badge";
 import { apiRequest } from "@/lib/api/client";
 import { useArrive } from "./arrive";
 import { useDeskClock, useDeskRead } from "./desk-read";
+import { clockLabel, minutesLabel } from "./visit-times";
 import { errorMessage, FrontdeskGate, FrontdeskNav, jakartaInput, useIdempotency } from "./shared";
 import {
   ageLabel,
@@ -33,8 +34,11 @@ import {
   tabBookings,
   tabCount,
   visitLabel,
+  waitLabel,
+  waitMinutes,
   type Board,
   type BoardBooking,
+  type BoardWait,
   type BoardParams,
   type BoardDoctor,
   type BoardTab,
@@ -120,6 +124,21 @@ function JourneyTrail({ booking }: { booking: BoardBooking }) {
   );
 }
 
+// I3. Lama tunggu saat ini. Angka saja: batas "terlalu lama" belum ditetapkan RS.
+function WaitLine({ wait }: { wait: BoardWait }) {
+  const now = useDeskClock();
+  return (
+    <Text fontSize="12px" mt="2" data-testid="board-wait" fontVariantNumeric="tabular-nums">
+      <Box as="span" fontWeight="650">
+        {waitLabel(wait)} {minutesLabel(waitMinutes(wait.since, now))}
+      </Box>{" "}
+      <Box as="span" color="fg.muted">
+        sejak {clockLabel(wait.since)}
+      </Box>
+    </Text>
+  );
+}
+
 type CardProps = {
   booking: BoardBooking;
   canCheckIn: boolean;
@@ -176,6 +195,7 @@ function PatientCard({ booking, canCheckIn, from, permissions, call, arrive, tod
           {sep}
         </Text>
       )}
+      {booking.wait && <WaitLine wait={booking.wait} />}
       <JourneyTrail booking={booking} />
     </Box>
   );
