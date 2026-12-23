@@ -74,6 +74,15 @@ Disusun ulang dari hasil [uji G0](UJI-G0-PERJALANAN-IGD.md): sisi klinis IGD sud
 | H3 | Pelunasan banyak piutang sekaligus dan lebih bayar | ✅ 24 Des: umur piutang per penjamin; transfer penjamin memilih invoice dari daftar piutang; kelebihan bayar dicatat sebagai titipan di akun liabilitas yang dipilih, dengan persetujuan petugas kedua ([panduan](PANDUAN-LAPORAN-KEUANGAN.md)) |
 | H4 | Laporan harga pembelian | ✅ 24 Des: tab "Riwayat harga" di Stok & gudang: harga terakhir, terendah, tertinggi, perubahan, dan perbandingan antarpemasok ([panduan](PANDUAN-LAPORAN-KEUANGAN.md)) |
 
+## Sprint 8 · Waktu layanan rawat jalan
+
+| Kode | Fitur | Hasil |
+|---|---|---|
+| I1 | Matriks data wajib | ✅ 24 Des: kolom per jenis kunjungan ditandai ada, sebagian atau belum, dengan urutan kekurangan yang disarankan ditutup ([matriks](MATRIKS-DATA-WAJIB.md)). Masih perlu dicocokkan dengan dokumen resmi dan disahkan RS |
+| I2 | Jam datang dan waktu setiap tahap | ✅ 24 Des: tombol "Pasien datang", garis waktu datang sampai kasir di rincian kunjungan; panggilan ulang tidak menghapus jam panggilan pertama ([panduan](PANDUAN-WAKTU-LAYANAN.md)) |
+| I3 | Lama tunggu di layar kerja | ✅ 24 Des: papan rawat jalan dan papan perawat menampilkan tahap yang ditunggu dan sejak kapan ([panduan](PANDUAN-WAKTU-LAYANAN.md)) |
+| I4 | Laporan harian rawat jalan | ✅ 24 Des: kunjungan per poli, dokter dan penjamin; rata-rata, median dan terlama per tahap; jumlah waktu tidak lengkap; cetak bernomor dan CSV ([panduan](PANDUAN-WAKTU-LAYANAN.md)) |
+
 ## Nanti · Fitur besar
 
 - B5: surat dari template (sakit, rujukan, keterangan). Mesin dan contoh sintetis bisa dibuat; format final menunggu contoh dari RS.
@@ -116,3 +125,7 @@ Dicatat atas permintaan pemilik produk; akan ditanyakan bersama saat aplikasi su
 | 27 | Susunan dan nama baris laporan keuangan sesuai standar akuntansi RS | H1 | Dikelompokkan menurut kategori akun di COA |
 | 28 | Titipan lebih bayar penjamin: dipakai untuk invoice lain atau dikembalikan | H3 | Hanya dicatat sebagai liabilitas; belum bisa dipakai atau dikembalikan |
 | 29 | Penjamin membayar kurang dari tagihan: dihapuskan, ditagih ke pasien, atau tetap ditagih | H3 | Sisanya tetap menjadi piutang penjamin |
+| 30 | Batas waktu tunggu yang dianggap terlalu lama per tahap | I3, I4 | Hanya angka, tanpa warna peringatan |
+| 31 | Kapan pelayanan farmasi dianggap mulai dan selesai | I2, I4 | Mulai saat resep diterima farmasi, selesai saat semua obat diserahkan |
+| 32 | Siapa yang boleh melihat laporan harian rawat jalan | I4 | Admin dan manajemen (`frontdesk.report`) |
+| 33 | Jam yang lupa dicatat boleh diisi belakangan | I2 | Tidak boleh; kunjungan dihitung sebagai tidak lengkap |

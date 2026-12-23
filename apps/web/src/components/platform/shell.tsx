@@ -768,6 +768,8 @@ export function Shell({ session, children }: { session: Session; children: React
   }
   function activeLink(href: string) {
     if (href === "/people") return pathname === href;
+    // Laporan berada di bawah /frontdesk tetapi punya menu sendiri.
+    if (href === "/frontdesk" && pathname === "/frontdesk/laporan") return false;
     if (
       href === "/revenue" &&
       (pathname === "/revenue/accounting" ||

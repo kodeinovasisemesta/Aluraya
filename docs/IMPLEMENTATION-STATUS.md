@@ -2,6 +2,14 @@
 
 Urutan kerja sampai go-live mengikuti [RENCANA-INDUK.md](RENCANA-INDUK.md). Catatan per perubahan di bawah ini diurutkan dari yang terbaru.
 
+**24 Desember 2026 · Sprint 8: waktu layanan rawat jalan (I1–I4).** Migrasi `000135_booking_arrivals` dan `000136_outpatient_report`. Panduan: [PANDUAN-WAKTU-LAYANAN.md](PANDUAN-WAKTU-LAYANAN.md). Keputusan tertunda baru no. 30–33 di [RENCANA-LANJUTAN-ALURAYA.md](RENCANA-LANJUTAN-ALURAYA.md).
+
+- **I1 Matriks data wajib:** [MATRIKS-DATA-WAJIB.md](MATRIKS-DATA-WAJIB.md), draf teknis yang belum disahkan RS.
+- **I2 Jam datang dan garis waktu:** `POST /api/v1/frontdesk/bookings/{id}/arrive` (izin `frontdesk.write`), sekali, pada tanggal layanan dan sebelum check-in; trigger menolak perubahan. `GET .../encounters/{id}/summary` memuat `timeline`. Panggilan pertama dibaca dari `queue_history`.
+- **I3 Lama tunggu:** papan rawat jalan dan papan perawat mengirim `wait` (tahap, keadaan, sejak) untuk hari ini.
+- **I4 Laporan harian:** `GET /api/v1/frontdesk/outpatient-report?from=&to=` dan `POST .../outpatient-report/prints` dengan izin baru `frontdesk.report`; paling lama 31 hari, tanpa identitas pasien, setiap pembacaan diaudit.
+- **Uji browser 24 Des (desktop dan 390px, salinan database dengan data sintetis):** pasien datang → check-in → loket → perawat (dilewati lalu dipanggil lagi) → dokter → farmasi → kasir; jam di rincian, papan, laporan dan CSV cocok. Belum diuji: dialog cetak peramban.
+
 **24 Desember 2026 · Sprint 7: keuangan (H1–H4).** Migrasi `000133` (jenis cetak laporan) dan `000134_payer_overpayments`. Panduan: [PANDUAN-LAPORAN-KEUANGAN.md](PANDUAN-LAPORAN-KEUANGAN.md). Keputusan tertunda baru no. 27–29 di [RENCANA-LANJUTAN-ALURAYA.md](RENCANA-LANJUTAN-ALURAYA.md).
 
 - **H1 Laba rugi dan posisi keuangan:** `GET /api/v1/finance/financial-statements?period_id=` (izin `finance.read`), dengan periode sebelumnya sebagai pembanding. Totalnya sama dengan neraca saldo. Laporan ditahan bila struktur buku besar bermasalah.

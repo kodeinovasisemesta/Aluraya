@@ -86,7 +86,7 @@ Fase inilah yang paling menentukan apakah pekerjaan nanti harus diulang. Isinya 
 - [ ] 1.3 **Validasi alur per unit.** Demokan alur rawat jalan, IGD dan rawat inap di Aluraya kepada PIC, memakai flowchart dan tabel peran yang sudah dibuat. Catat setiap perbedaan dengan alur nyata, lalu sahkan `docs/SOP-ALUR-PELAYANAN-ALURAYA.md`.
 - [ ] 1.4 **Keputusan tertunda.** Putuskan 19 keputusan lama ditambah keputusan baru (lihat bagian Daftar keputusan).
 - [ ] 1.5 **Master data nyata.** Kumpulkan tarif per kelas (dikelompokkan ke kategori tarif E-Klaim), formularium dan harga, daftar tindakan dan BHP, COA dan pusat biaya, data staf beserta STR/SIP dan kewenangan klinis, daftar keluhan, instrumen skrining, serta kop dan logo. Impor memakai template di `docs/import-templates`.
-- [ ] 1.6 **Matriks data wajib.** Untuk setiap jenis kunjungan, daftarkan kolom yang dibutuhkan E-Klaim, SATUSEHAT, laporan RL, Antrean BPJS dan akuntansi, lalu tandai mana yang sudah ada di Aluraya. Ini pencegah kerja ulang yang paling besar.
+- [ ] 1.6 **Matriks data wajib.** Draf teknis tersedia sejak 24 Des 2026 ([matriks](MATRIKS-DATA-WAJIB.md)); sisa: dicocokkan dengan dokumen resmi dan disahkan RS. Untuk setiap jenis kunjungan, daftarkan kolom yang dibutuhkan E-Klaim, SATUSEHAT, laporan RL, Antrean BPJS dan akuntansi, lalu tandai mana yang sudah ada di Aluraya. Ini pencegah kerja ulang yang paling besar.
 - [ ] 1.7 **Kredensial eksternal** (diurus RS dan dimulai di minggu pertama karena prosesnya lama):
   - BPJS: VClaim, Antrean RS dan Aplicares
   - SATUSEHAT: organization ID, client ID dan secret untuk sandbox dan production
@@ -104,7 +104,7 @@ Di akhir fase ini, rawat jalan RS Cantia bisa berjalan di Aluraya dari daftar sa
 
 - [ ] 2.1 **Penyesuaian hasil validasi.** Kerjakan daftar perbedaan alur dari paket 1.3 lebih dulu, supaya fitur baru dibangun di atas alur yang sudah benar.
 - [x] 2.2 **Papan dan antrean kerja** (A3, A4, D1, D2): papan perawat per dokter, keluhan utama saat mendaftar, status bayar di antrean farmasi, dan tab per tahap kerja di farmasi, lab dan radiologi.  Selesai 21 Des 2026 (Sprint 4). Daftar keluhan nyata dan aturan serah obat sebelum bayar masih menunggu keputusan RS no. 6 dan 7.
-- [ ] 2.3 **Waktu setiap tahap.** Catat jam di setiap perpindahan: loket, asesmen perawat, poli, mulai dan selesai di farmasi, sampai kasir. Data ini dipakai Antrean BPJS dan indikator waktu tunggu, jadi kolomnya harus ada sejak sekarang.
+- [x] 2.3 **Waktu setiap tahap.** Selesai 24 Des 2026 (Sprint 8, [panduan](PANDUAN-WAKTU-LAYANAN.md)). Catat jam di setiap perpindahan: loket, asesmen perawat, poli, mulai dan selesai di farmasi, sampai kasir. Data ini dipakai Antrean BPJS dan indikator waktu tunggu, jadi kolomnya harus ada sejak sekarang.
 - [ ] 2.4 **BPJS VClaim rawat jalan.** Cek peserta, rujukan dari FKTP dan antar-RS, SEP (buat, ubah, hapus), rencana kontrol, dan riwayat pelayanan. Sediakan juga jalur darurat kalau koneksi BPJS putus (SEP susulan) dan verifikasi biometrik bila diwajibkan cabang BPJS. Adapter dibangun dengan simulator, lalu diaktifkan setelah kredensial keluar.
 - [ ] 2.5 **Antrean RS (Mobile JKN).** Jadwal dokter disinkronkan dengan BPJS, antrean dari Mobile JKN masuk sebagai booking Aluraya, lalu check-in, pengiriman waktu per tahap, dan pembatalan. Di beberapa cabang, BPJS meminta RS menuntaskan bridging antrean online lalu mengajukan UAT kepada mereka.
 - [ ] 2.6 **SATUSEHAT rawat jalan ke production.** Lengkapi data yang belum terkirim: tanda vital, tindakan, resep dan penyerahan obat, order serta hasil lab/radiologi, alergi, dan resume. Kirim otomatis lewat outbox, sediakan layar "gagal kirim" untuk petugas, lalu uji dengan kredensial asli RS.
@@ -112,7 +112,7 @@ Di akhir fase ini, rawat jalan RS Cantia bisa berjalan di Aluraya dari daftar sa
 - [ ] 2.8 **Surat dari template** (B5): surat sakit, rujukan keluar, rencana kontrol, keterangan sehat, dan resume rawat jalan, mengikuti format RS.
 - [ ] 2.9 **Kasir rawat jalan.** Terapkan diskon dan pembulatan sesuai keputusan (C3, C4). SEP terhubung ke invoice penjamin, sehingga pasien BPJS tercatat sebagai piutang BPJS dan tidak ditagih.
 - [ ] 2.10 **Pasien lama.** Lakukan uji coba impor data pasien dan No. RM lama (hasil 1.9) ke database uji, lalu periksa duplikat.
-- [ ] 2.11 **Laporan harian rawat jalan.** Kunjungan per poli, per penjamin dan per dokter, serta waktu tunggu. Laporan ini dipakai RS sejak hari pertama pilot.
+- [x] 2.11 **Laporan harian rawat jalan.** Selesai 24 Des 2026 (Sprint 8, [panduan](PANDUAN-WAKTU-LAYANAN.md)). Kunjungan per poli, per penjamin dan per dokter, serta waktu tunggu. Laporan ini dipakai RS sejak hari pertama pilot.
 - [ ] 2.12 **Uji end-to-end.** Jalankan skenario pasien umum, BPJS dan asuransi di 3 poli, termasuk saat koneksi BPJS dan SATUSEHAT putus. Skenarionya ditulis sebagai tes browser otomatis.
 
 **Gate 2 (siap pilot):** UAT rawat jalan ditandatangani PIC, bridging BPJS lulus UAT BPJS, SATUSEHAT rawat jalan lulus uji dengan kredensial RS, dan jalur production 7A selesai.
@@ -271,6 +271,10 @@ Ada 29 keputusan yang harus disetujui RS sebelum fase yang membutuhkannya dimula
 | 36 | Dokter rawat bersama/konsulen melihat data asuhan keperawatan | F2, F3, 3.4 | Fase 3 | Belum bisa; hanya RME | |
 | 37 | Titipan lebih bayar penjamin: dipakai untuk invoice lain atau dikembalikan | H3, 4.5 | Fase 4 | Hanya dicatat sebagai liabilitas | |
 | 38 | Penjamin membayar kurang dari tagihan | H3, 4.5 | Fase 4 | Sisanya tetap piutang penjamin | |
+| 39 | Batas waktu tunggu yang dianggap terlalu lama | I3, 2.3 | Fase 2 | Hanya angka, tanpa warna | |
+| 40 | Kapan pelayanan farmasi mulai dan selesai | I2, 2.3 | Fase 2 | Resep diterima sampai semua obat diserahkan | |
+| 41 | Siapa yang melihat laporan harian rawat jalan | I4, 2.11 | Fase 2 | Admin dan manajemen | |
+| 42 | Jam yang lupa dicatat boleh diisi belakangan | I2, 2.3 | Fase 2 | Tidak boleh; dihitung tidak lengkap | |
 
 ## Template kerja per paket dan prompt Claude Code
 
