@@ -26,7 +26,7 @@ func TestPayerRemittanceRules(t *testing.T) {
 	amt := decimal.MustParse
 	result.StatementAmount = amt("9007199254740995")
 	rows := map[string]financeapi.PayerInvoice{"INV-1": {Available: amt("9007199254740993"), ClaimStatus: "none"}}
-	if err = result.compare(numbers, rows); err != nil || result.Matches || result.Difference.String() != "-1.0000" || result.Items[1].Status != "ineligible" {
+	if err = result.compare(numbers, rows, false); err != nil || result.Matches || result.Difference.String() != "-1.0000" || result.Items[1].Status != "ineligible" {
 		t.Fatal("wrong difference or eligibility")
 	}
 	result.StatementAmount = result.Total
@@ -40,9 +40,44 @@ func TestPayerRemittanceRules(t *testing.T) {
 	} {
 		cap := amt(c.remaining)
 		rows["INV-2"] = financeapi.PayerInvoice{Available: amt(c.due), ClaimStatus: c.status, ClaimRemaining: &cap}
-		if err = result.compare(numbers, rows); err != nil || result.Items[1].Status != c.want || result.Matches != (c.want == "within_limit") {
+		if err = result.compare(numbers, rows, false); err != nil || result.Items[1].Status != c.want || result.Matches != (c.want == "within_limit") {
 			t.Fatalf("unexpected verdict for %+v: %+v", c, result)
 		}
+	}
+}
+
+// Money is held only when every chosen invoice already takes all it can.
+func TestPayerOverpaymentRulesH3b(t *testing.T) {
+	amt := decimal.MustParse
+	claimed := amt("40")
+	for _, c := range []struct {
+		name, statement, amount string
+		invoice                 financeapi.PayerInvoice
+		hold, matches           bool
+		status, held            string
+	}{
+		{"excess held", "100", "70", financeapi.PayerInvoice{Available: amt("70"), ClaimStatus: "none"}, true, true, "within_limit", "30.0000"},
+		{"excess after the accepted claim", "100", "40", financeapi.PayerInvoice{Available: amt("60"), ClaimStatus: "accepted", ClaimRemaining: &claimed}, true, true, "within_limit", "60.0000"},
+		{"invoice not settled first", "100", "50", financeapi.PayerInvoice{Available: amt("70"), ClaimStatus: "none"}, true, false, "allocate_first", "50.0000"},
+		{"no excess to hold", "70", "70", financeapi.PayerInvoice{Available: amt("70"), ClaimStatus: "none"}, true, false, "within_limit", "0.0000"},
+		{"short payment never held", "60", "70", financeapi.PayerInvoice{Available: amt("70"), ClaimStatus: "none"}, true, false, "within_limit", "0.0000"},
+		{"excess without an account", "100", "70", financeapi.PayerInvoice{Available: amt("70"), ClaimStatus: "none"}, false, false, "within_limit", "0.0000"},
+	} {
+		result := remittancePreview{StatementAmount: amt(c.statement), Total: amt(c.amount), Items: []previewItem{{Line: 1, Amount: amt(c.amount)}}}
+		if err := result.compare([]string{"INV-1"}, map[string]financeapi.PayerInvoice{"INV-1": c.invoice}, c.hold); err != nil {
+			t.Fatal(err)
+		}
+		if result.Matches != c.matches || result.Items[0].Status != c.status || result.Overpayment.String() != c.held {
+			t.Errorf("%s: %+v", c.name, result)
+		}
+	}
+	single := remittanceInput{Version: 1, GuarantorCode: "TEST", Items: []remittanceItem{{"INV-1", "10"}}}
+	if _, _, err := single.validate(); err == nil {
+		t.Error("one invoice accepted without held money")
+	}
+	single.OverpaymentAccountID = "1A123456-789a-4abc-8123-456789abcdef"
+	if _, _, err := single.validate(); err != nil {
+		t.Error(err)
 	}
 }
 

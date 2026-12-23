@@ -15,9 +15,10 @@ import (
 const cashBankCoverageCTE = `WITH candidates AS (
  SELECT si.id AS settlement_id, si.kind, si.source_id, si.payment_id, si.invoice_id,
         si.amount, si.occurred_at,
-        COALESCE(rb.account_id,tr.account_id,fb.account_id,sd.cash_account_id,pd.cash_account_id) AS binding_account_id,
+        COALESCE(rb.account_id,tr.account_id,ot.account_id,fb.account_id,sd.cash_account_id,pd.cash_account_id) AS binding_account_id,
         p.kind AS payment_kind,
-        CASE WHEN si.kind='payroll_payment' THEN finance.payroll_payment_source_valid(si.facility_id,si.id,pd.cash_account_id)
+        CASE WHEN si.kind='payer_overpayment' THEN finance.payer_overpayment_source_valid(si.facility_id,si.id,ot.account_id)
+             WHEN si.kind='payroll_payment' THEN finance.payroll_payment_source_valid(si.facility_id,si.id,pd.cash_account_id)
              WHEN si.kind='supplier_payment' THEN finance.supplier_payment_source_valid(si.facility_id,si.id,sd.cash_account_id)
              WHEN cb.kind='cash' AND si.kind IN ('cash_receipt','deposit_receipt') THEN finance.cash_bank_receipt_source_valid(si.facility_id,si.id,ca.code)
              WHEN cb.kind='cash' AND si.kind IN ('refund','deposit_refund') THEN finance.cash_bank_refund_source_valid(si.facility_id,si.id,ca.code)
@@ -32,6 +33,7 @@ const cashBankCoverageCTE = `WITH candidates AS (
  JOIN finance.settlement_intents si ON si.facility_id=cb.facility_id AND (
     (si.kind IN ('supplier_payment','payroll_payment') AND si.mapping_snapshot->>'credit_account_id'=ca.id::text
        AND si.mapping_snapshot->>'credit_dimension'=cb.kind)
+    OR (cb.kind='bank' AND si.kind='payer_overpayment' AND si.mapping_snapshot->>'bank_coa_id'=ca.id::text)
     OR (cb.kind='cash' AND si.method='cash' AND si.mapping_snapshot->'cash'->>'cash_account'=ca.code)
     OR (cb.kind='bank' AND si.method IN ('digital','bank_transfer') AND si.mapping_snapshot->'cash'->>'bank_account'=ca.code)
  )
@@ -41,6 +43,7 @@ const cashBankCoverageCTE = `WITH candidates AS (
     AND sd.facility_id=si.facility_id AND sd.id=si.source_id
  LEFT JOIN revenue.billing_payments p ON p.id=si.payment_id AND p.facility_id=si.facility_id
  LEFT JOIN finance.payer_remittances tr ON si.kind='bank_receipt' AND tr.id=p.bank_transfer_id AND tr.facility_id=si.facility_id AND tr.status='confirmed'
+ LEFT JOIN finance.payer_remittances ot ON si.kind='payer_overpayment' AND ot.id=si.source_id AND ot.facility_id=si.facility_id AND ot.status='confirmed'
  LEFT JOIN finance.cash_bank_receipt_bindings rb ON rb.facility_id=si.facility_id AND rb.settlement_id=si.id AND rb.status='active' AND si.kind IN ('cash_receipt','digital_receipt','deposit_receipt')
  LEFT JOIN finance.cash_bank_refund_bindings fb ON fb.facility_id=si.facility_id AND fb.settlement_id=si.id AND fb.status='active' AND si.kind IN ('refund','deposit_refund')
  LEFT JOIN finance.cash_bank_cutoffs co ON co.facility_id=cb.facility_id AND co.account_id=cb.id AND co.status='approved'
@@ -50,7 +53,7 @@ const cashBankCoverageCTE = `WITH candidates AS (
  WHERE cb.id=? AND cb.facility_id=?
 ), classified AS (
  SELECT *,
- CASE WHEN kind NOT IN ('bank_receipt','cash_receipt','digital_receipt','deposit_receipt','refund','deposit_refund','supplier_payment','payroll_payment') THEN 'unsupported'
+ CASE WHEN kind NOT IN ('bank_receipt','cash_receipt','digital_receipt','deposit_receipt','refund','deposit_refund','supplier_payment','payroll_payment','payer_overpayment') THEN 'unsupported'
       WHEN source_valid IS NOT TRUE THEN 'source_inconsistent'
       WHEN binding_account_id IS NULL THEN 'unlinked'
       WHEN binding_account_id=?::uuid THEN 'linked_this'
@@ -68,7 +71,7 @@ const linkedPositionSQL = `, attributed AS (
  SELECT count(*) FILTER (WHERE journal_status='posted') AS posted,
   count(*) FILTER (WHERE journal_status='reversed') AS reversed,
   count(*) FILTER (WHERE journal_status IS NULL OR journal_status NOT IN ('posted','reversed')) AS waiting,
-  coalesce(sum(amount) FILTER (WHERE journal_status='posted' AND kind IN ('bank_receipt','digital_receipt','cash_receipt','deposit_receipt')),0) AS receipts,
+  coalesce(sum(amount) FILTER (WHERE journal_status='posted' AND kind IN ('bank_receipt','payer_overpayment','digital_receipt','cash_receipt','deposit_receipt')),0) AS receipts,
   coalesce(sum(amount) FILTER (WHERE journal_status='posted' AND kind IN ('refund','deposit_refund')),0) AS refunds,
   coalesce(sum(amount) FILTER (WHERE kind='payroll_payment'),0.0000) AS approved_payroll_payments,
   coalesce(sum(amount) FILTER (WHERE kind='payroll_payment' AND journal_status='posted'),0.0000) AS applied_payroll_payments,

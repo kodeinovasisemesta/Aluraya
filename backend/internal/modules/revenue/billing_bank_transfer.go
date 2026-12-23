@@ -22,7 +22,7 @@ func (s *BillingService) ReceivePayerTransfer(ctx context.Context, tx *gorm.DB, 
 		return nil, financeapi.ErrTransferIneligible
 	}
 	if !revUUID.MatchString(in.TransferID) || !revCode.MatchString(in.GuarantorCode) || !textOK(in.EvidenceRef, 10, 200) ||
-		in.ReceivedAt.IsZero() || in.ReceivedAt.After(s.now()) || len(in.Items) < 2 || len(in.Items) > 50 {
+		in.ReceivedAt.IsZero() || in.ReceivedAt.After(s.now()) || len(in.Items) < 1 || len(in.Items) > 50 {
 		return nil, financeapi.ErrTransferIneligible
 	}
 	if s.ports.MPIReferences == nil || s.ports.MPIIdentitySnapshots == nil {

@@ -7,6 +7,8 @@ import { Notice, useSession } from "@/components/platform/shell";
 import { apiRequest } from "@/lib/api/client";
 import { formatIDR, isWholeIDR } from "./decimal";
 import { Confirmation, timeLabel, useList, utcInput } from "../billing/shared";
+import { AccountPicker } from "./finance-account-picker";
+import type { Account } from "./inventory-valuation";
 import { allocationGap, toggleChoice } from "./receivable-choices";
 import { PayerSelect, ReceivablePicker } from "./receivable-picker";
 import { settlementInvoiceHref, settlementReceiptHref, settlementSourceHref } from "./finance-links";
@@ -15,6 +17,7 @@ import {
   batchLabels,
   canReviewTransfer,
   isTransferStatement,
+  heldAmount,
   matchesPreview,
   validBatch,
   type Allocation,
@@ -37,7 +40,8 @@ const reasons: Record<string, string> = {
   ineligible: "Periksa nomor, status terbit dan penjamin invoice.",
   check_claim: "Periksa klaim sebelum melanjutkan.",
   exceeds_due: "Alokasi melampaui sisa tagihan.",
-  exceeds_claim: "Alokasi melampaui sisa klaim yang disetujui."
+  exceeds_claim: "Alokasi melampaui sisa klaim yang disetujui.",
+  allocate_first: "Isi alokasi sampai penuh sebelum sisanya dicatat sebagai titipan."
 };
 const claims: Record<string, string> = {
   none: "Belum ada klaim",
@@ -103,6 +107,7 @@ function RemittanceForm({
     [evidence, setEvidence] = useState("");
   const [checking, setChecking] = useState(false),
     [error, setError] = useState("");
+  const [held, setHeld] = useState<Account | null>(null);
   const result = checked?.preview;
   const pageKey = [accountID, page, revision].join("-");
   useEffect(() => {
@@ -119,7 +124,9 @@ function RemittanceForm({
   const current = loaded?.key === pageKey ? loaded : null;
   const lines = current?.items.filter(isTransferStatement) ?? [];
   const source = lines.find(row => row.id === statement);
-  const gap = source ? allocationGap(source.amount, items) : null;
+  const gap = source ? allocationGap(source.amount, items) : null,
+    excess = !!gap && items.length > 0 && !gap.gap.startsWith("-") && gap.gap !== "0",
+    hold = excess ? held : null;
   function clear() {
     setChecked(null);
     setError("");
@@ -167,7 +174,12 @@ function RemittanceForm({
     onBusy(true);
     setChecking(true);
     try {
-      const payload = { version: source.version, guarantor_code: payer.trim(), items: rows };
+      const payload = {
+        version: source.version,
+        guarantor_code: payer.trim(),
+        items: rows,
+        ...(hold?.id && { overpayment_account_id: hold.id })
+      };
       const preview = await apiRequest<Preview>(
         base + "/" + source.id + "/payer-remittance-preview",
         {
@@ -315,9 +327,13 @@ function RemittanceForm({
                   Total alokasi <Money value={gap.total} /> dari mutasi <Money value={source.amount} />.{" "}
                   {gap.gap === "0" ? (
                     "Sudah cocok."
+                  ) : excess ? (
+                    <>
+                      Mutasi lebih <Money value={gap.gap} />.
+                    </>
                   ) : (
                     <>
-                      Selisih <Money value={gap.gap} />.
+                      Alokasi lebih <Money value={gap.gap.slice(1)} />, kurangi alokasinya.
                     </>
                   )}
                 </>
@@ -326,12 +342,43 @@ function RemittanceForm({
               )}
             </Text>
           )}
+          {excess && gap && (
+            <Box my="4">
+              <Text fontSize="sm" mb="3">
+                Centang invoice lain bila masih ada yang dibayar penjamin. Bila tidak, <Money value={gap.gap} /> dapat
+                dicatat sebagai titipan lebih bayar.
+              </Text>
+              <AccountPicker
+                rule={{ label: "Akun titipan lebih bayar", category: "liability", normal: "credit" }}
+                label="akun titipan"
+                value={hold ?? { code: "" }}
+                choose={account => {
+                  clear();
+                  setHeld(account);
+                }}
+              />
+              {hold && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  mt="2"
+                  onClick={() => {
+                    clear();
+                    setHeld(null);
+                  }}
+                >
+                  Jangan catat titipan
+                </Button>
+              )}
+            </Box>
+          )}
           <HStack my="3" flexWrap="wrap">
             <Button
               size="sm"
               colorPalette="brand"
               type="submit"
-              disabled={!source || busy || items.length < 2}
+              disabled={!source || busy || items.length < (hold ? 1 : 2)}
               loading={checking}
             >
               Periksa alokasi
@@ -341,12 +388,20 @@ function RemittanceForm({
             <Box role="status" fontSize="sm">
               <Text fontWeight="600">
                 {result.matches
-                  ? "Nominal cocok dan semua alokasi dalam batas."
+                  ? heldAmount(result) === "0"
+                    ? "Nominal cocok dan semua alokasi dalam batas."
+                    : "Semua alokasi penuh dan sisanya dicatat sebagai titipan."
                   : "Periksa kembali alokasi atau selisih."}
               </Text>
               <Text>
                 Mutasi <Money value={result.statement_amount} /> · Total alokasi <Money value={result.total} /> · Mutasi
                 dikurangi alokasi <Money value={result.difference} />
+                {heldAmount(result) !== "0" && (
+                  <>
+                    {" "}
+                    · Titipan <Money value={result.overpayment} /> ke akun {hold?.code}
+                  </>
+                )}
               </Text>
               <Text mt="1">
                 Hasil ini hanya berlaku saat pemeriksaan. Konfirmasi penerimaan dan rekonsiliasi klaim dilakukan
@@ -384,8 +439,14 @@ function RemittanceForm({
               </Field.Root>
             </Grid>
             <Confirmation key={received + "|" + evidence}>
-              Saya sudah memeriksa bukti dan alokasi {items.length} invoice senilai <Money value={source.amount} />.
-              Pengajuan ini memerlukan persetujuan petugas lain.
+              Saya sudah memeriksa bukti dan alokasi {items.length} invoice senilai <Money value={result.total} />
+              {heldAmount(result) !== "0" && (
+                <>
+                  {" "}
+                  serta titipan lebih bayar <Money value={result.overpayment} />
+                </>
+              )}
+              . Pengajuan ini memerlukan persetujuan petugas lain.
             </Confirmation>
             <Button size="sm" colorPalette="brand" type="submit" loading={busy}>
               Ajukan transfer
@@ -519,6 +580,12 @@ function BatchDetails({ batch, busy, save, onDirty }: FormProps & { batch: Batch
         <Datum label="Waktu penerimaan" value={timeLabel(batch.received_at)} />
         <Datum label="Penjamin" value={batch.guarantor_code} />
         <Datum label="Referensi bukti transfer" value={batch.evidence_ref} />
+        {heldAmount(batch) !== "0" && (
+          <Datum
+            label="Titipan lebih bayar"
+            value={`${formatIDR(batch.overpayment)} · ${batch.overpayment_account_code} ${batch.overpayment_account_name}`}
+          />
+        )}
         <Datum label="Pengaju" value={batch.created_by + " · " + timeLabel(batch.created_at)} />
         {batch.reviewed_by && (
           <>
@@ -536,6 +603,13 @@ function BatchDetails({ batch, busy, save, onDirty }: FormProps & { batch: Batch
           <AllocationDetails key={item.invoice_number} item={item} confirmed={batch.status === "confirmed"} />
         ))}
       </Box>
+      {batch.status === "confirmed" && settlementSourceHref(batch.overpayment_settlement_id, permissions) && (
+        <Button asChild size="xs" variant="outline" mb="4">
+          <Link href={settlementSourceHref(batch.overpayment_settlement_id, permissions) ?? ""}>
+            Buka sumber jurnal titipan
+          </Link>
+        </Button>
+      )}
       {batch.status === "submitted" && author && <Notice>Transfer Anda menunggu pemeriksaan oleh petugas lain.</Notice>}
       {batch.status === "confirmed" && (
         <Notice>
@@ -578,7 +652,7 @@ function BatchDetails({ batch, busy, save, onDirty }: FormProps & { batch: Batch
               </Field.Root>
               <Confirmation key={reference}>
                 {approve
-                  ? "Saya sudah memeriksa mutasi, waktu penerimaan, penjamin dan seluruh alokasi. Persetujuan mencatat penerimaan dan membuat kuitansi per invoice."
+                  ? `Saya sudah memeriksa mutasi, waktu penerimaan, penjamin dan seluruh alokasi. Persetujuan mencatat penerimaan dan membuat kuitansi per invoice${heldAmount(batch) === "0" ? "" : `, serta mencatat titipan lebih bayar ${formatIDR(batch.overpayment)}`}.`
                   : "Saya menolak seluruh alokasi ini. Penerimaan tidak akan dicatat."}
               </Confirmation>
               <HStack flexWrap="wrap">
@@ -699,9 +773,10 @@ export function PayerRemittance({
     <Panel title="Transfer penjamin">
       {local_demo_password_only && <DemoVerificationNotice />}
       <Text fontSize="sm" mb="3">
-        Cocokkan satu mutasi masuk dengan 2–50 invoice terbit dari penjamin yang sama. Sisa tersedia memperhitungkan
-        pembayaran tertunda. Pemeriksaan alokasi belum mencatat penerimaan. Persetujuan mencatat dana yang sudah
-        diterima tanpa mengirim dana atau melunasi klaim.
+        Cocokkan satu mutasi masuk dengan 2–50 invoice terbit dari penjamin yang sama. Bila mutasi melebihi tagihannya,
+        sisanya dapat dicatat sebagai titipan. Sisa tersedia memperhitungkan pembayaran tertunda. Pemeriksaan alokasi
+        belum mencatat penerimaan. Persetujuan mencatat dana yang sudah diterima tanpa mengirim dana atau melunasi
+        klaim.
       </Text>
       <HStack flexWrap="wrap" mb="3">
         <Button

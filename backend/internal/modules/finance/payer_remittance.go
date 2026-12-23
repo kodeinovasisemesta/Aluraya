@@ -21,6 +21,8 @@ type remittanceInput struct {
 	Version       int64            `json:"version"`
 	GuarantorCode string           `json:"guarantor_code"`
 	Items         []remittanceItem `json:"items"`
+	// The liability account that holds what the guarantor paid beyond the invoices.
+	OverpaymentAccountID string `json:"overpayment_account_id,omitempty"`
 }
 type previewItem struct {
 	Line           int              `json:"line"`
@@ -36,6 +38,7 @@ type remittancePreview struct {
 	StatementAmount decimal.Decimal `json:"statement_amount"`
 	Total           decimal.Decimal `json:"total"`
 	Difference      decimal.Decimal `json:"difference"`
+	Overpayment     decimal.Decimal `json:"overpayment"`
 	Matches         bool            `json:"matches"`
 }
 
@@ -44,7 +47,16 @@ var remittanceCode = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$`)
 func (in *remittanceInput) validate() (remittancePreview, []string, error) {
 	var result remittancePreview
 	in.GuarantorCode = strings.TrimSpace(in.GuarantorCode)
-	if in.Version < 1 || !remittanceCode.MatchString(in.GuarantorCode) || len(in.Items) < 2 || len(in.Items) > 50 {
+	in.OverpaymentAccountID = strings.ToLower(in.OverpaymentAccountID)
+	if in.OverpaymentAccountID != "" && !finUUID.MatchString(in.OverpaymentAccountID) {
+		return result, nil, invalid("Pilih akun titipan lebih bayar.")
+	}
+	// A single invoice is only matched here when part of the money is held.
+	fewest := 2
+	if in.OverpaymentAccountID != "" {
+		fewest = 1
+	}
+	if in.Version < 1 || !remittanceCode.MatchString(in.GuarantorCode) || len(in.Items) < fewest || len(in.Items) > 50 {
 		return result, nil, invalid("Pilih mutasi, kode penjamin dan 2–50 invoice.")
 	}
 	numbers := make([]string, len(in.Items))
@@ -68,13 +80,17 @@ func (in *remittanceInput) validate() (remittancePreview, []string, error) {
 	return result, numbers, nil
 }
 
-func (result *remittancePreview) compare(numbers []string, rows map[string]financeapi.PayerInvoice) error {
+// Money may only be held once every chosen invoice takes all it can.
+func (result *remittancePreview) compare(numbers []string, rows map[string]financeapi.PayerInvoice, hold bool) error {
 	diff, err := result.StatementAmount.Sub(result.Total)
 	if err != nil {
 		return err
 	}
 	result.Difference = diff
-	result.Matches = diff.IsZero()
+	result.Matches = diff.IsZero() && !hold
+	if hold && diff.Sign() > 0 {
+		result.Matches, result.Overpayment = true, diff
+	}
 	for i, n := range numbers {
 		item := &result.Items[i]
 		row, found := rows[n]
@@ -91,6 +107,8 @@ func (result *remittancePreview) compare(numbers []string, rows map[string]finan
 			item.Status = "exceeds_due"
 		case row.ClaimRemaining != nil && item.Amount.Cmp(*row.ClaimRemaining) > 0:
 			item.Status = "exceeds_claim"
+		case hold && item.Amount.Cmp(row.Available) != 0 && (row.ClaimRemaining == nil || item.Amount.Cmp(*row.ClaimRemaining) != 0):
+			item.Status = "allocate_first"
 		default:
 			item.Status = "within_limit"
 		}
@@ -134,9 +152,24 @@ func (s *Service) previewPayerRemittance(ctx context.Context, facility, account,
 		if e != nil {
 			return e
 		}
-		return result.compare(numbers, rows)
+		if in.OverpaymentAccountID != "" {
+			if _, e = overpaymentAccount(tx, facility, in.OverpaymentAccountID); e != nil {
+				return e
+			}
+		}
+		return result.compare(numbers, rows, in.OverpaymentAccountID != "")
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	return result, err
+}
+
+func overpaymentAccount(tx *gorm.DB, facility, id string) (Account, error) {
+	var row Account
+	q := tx.Where(`facility_id=? AND id=? AND status='active' AND finance.coa_matches_dimension('payer_overpayment',category,normal_balance)
+ AND NOT EXISTS (SELECT FROM finance.cash_mappings m WHERE m.facility_id=accounts.facility_id AND m.status='active' AND lower(m.deposit_liability_account)=lower(accounts.code))`, facility, id).Limit(1).Find(&row)
+	if q.Error == nil && q.RowsAffected == 0 {
+		return row, conflict("Akun titipan harus akun liabilitas aktif bersaldo normal kredit dan bukan akun deposit pasien.")
+	}
+	return row, q.Error
 }
 
 type remittanceBilling interface {

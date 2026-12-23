@@ -141,7 +141,7 @@ func accountDimensionIssue(dimension, category, normal string) string {
 		if category != "equity" || normal != "credit" {
 			return "Gunakan akun ekuitas dengan saldo normal kredit."
 		}
-	case "deposit_liability", "purchase_clearing", "supplier_payable", "payroll_payable", "payroll_deduction":
+	case "deposit_liability", "purchase_clearing", "supplier_payable", "payroll_payable", "payroll_deduction", "payer_overpayment":
 		if category != "liability" || normal != "credit" {
 			return "Gunakan akun liabilitas dengan saldo normal kredit."
 		}

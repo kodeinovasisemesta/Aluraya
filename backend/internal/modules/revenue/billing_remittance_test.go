@@ -19,6 +19,7 @@ import (
 	revenueapi "aluraya/backend/internal/modules/revenue/api"
 	"aluraya/backend/internal/platform/audit"
 	"aluraya/backend/internal/platform/decimal"
+	"aluraya/backend/internal/testutil"
 	"gorm.io/gorm"
 )
 
@@ -401,6 +402,12 @@ func testPayerRemittance(t *testing.T, db *gorm.DB, billing *BillingService, fin
 	if err := insertGroup(confirmed["statement_id"].(string)); !errors.As(err, &state) || state.SQLState() != "23505" {
 		t.Fatalf("confirmed statement reused: %v", err)
 	}
+	testutil.Chart{Deposit: "SYN_HELD"}.Activate(t, db, facility, maker, reviewer)
+	testPayerOverpayment(t, db, facility, account, first.Number, input["guarantor_code"].(string), newStatement("SYN-OVERPAID"), newStatement("SYN-OVERPAID-REJECT"), receivedAt,
+		func(who string, path string, body object, want int) object {
+			t.Helper()
+			return call(map[string]session{"maker": operator, "reviewer": supervisor, "viewer": viewer}[who], base+path, body, want)
+		})
 	credit()
 	if api(viewer, input, 200)["items"].([]any)[1].(object)["claim_status"] != "stale" {
 		t.Fatal("invoice changes ignored")
@@ -412,6 +419,102 @@ func testPayerRemittance(t *testing.T, db *gorm.DB, billing *BillingService, fin
 	exec("UPDATE finance.bank_statement_lines SET status='voided',voided_by=?,voided_at=now(),decision_reason='Synthetic statement void',version=4 WHERE id=?", independent, line)
 	input["version"] = 4
 	api(viewer, input, 409)
+}
+
+// H3b: the guarantor sent 100 for an invoice that can still take 10.
+func testPayerOverpayment(t *testing.T, db *gorm.DB, facility, account, invoice, payer, statement, refused string, receivedAt time.Time, call func(string, string, map[string]any, int) map[string]any) {
+	t.Helper()
+	type object = map[string]any
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := func() string { v, err := audit.NewID(); must(err); return v }
+	coa := func(code string) string {
+		var v string
+		must(db.Raw("SELECT id FROM finance.accounts WHERE facility_id=? AND code=?", facility, code).Scan(&v).Error)
+		if v == "" {
+			t.Fatalf("missing account %s", code)
+		}
+		return v
+	}
+	held := coa("SYN_HELD")
+	submit := func(line, amount, target string) object {
+		return object{"version": 3, "statement_id": line, "request_key": id(), "guarantor_code": payer, "items": []object{{"invoice_number": invoice, "amount": amount}},
+			"received_at": receivedAt, "evidence_ref": "Synthetic bank evidence", "overpayment_account_id": target}
+	}
+	const transfers = "/payer-remittances"
+	preview := call("viewer", "/statement-lines/"+statement+"/payer-remittance-preview",
+		object{"version": 3, "guarantor_code": payer, "items": []object{{"invoice_number": invoice, "amount": "10"}}, "overpayment_account_id": held}, 200)
+	if preview["matches"] != true || preview["overpayment"] != "90.0000" {
+		t.Fatalf("overpayment preview: %v", preview)
+	}
+	call("maker", transfers, submit(statement, "9", held), 409)
+	for _, wrong := range []string{coa("SYN_BANK"), coa("SYN_DEPOSIT"), id()} {
+		call("maker", transfers, submit(statement, "10", wrong), 409)
+	}
+	call("maker", transfers, submit(statement, "10", ""), 422)
+	intents := func() int64 {
+		var n int64
+		must(db.Table("finance.settlement_intents").Where("facility_id=? AND kind='payer_overpayment'", facility).Count(&n).Error)
+		return n
+	}
+	review := func(row object, action string, want int) object {
+		t.Helper()
+		return call("reviewer", transfers+"/"+row["id"].(string)+"/"+action, object{"version": 1, "request_key": id(), "review_ref": "Synthetic bank review"}, want)
+	}
+	first := call("maker", transfers, submit(refused, "10", held), 201)["item"].(object)
+	review(first, "reject", 200)
+	row := call("maker", transfers, submit(statement, "10", held), 201)["item"].(object)
+	if row["overpayment"] != "90.0000" || row["overpayment_account_code"] != "SYN_HELD" || intents() != 0 {
+		t.Fatalf("held before review: %v", row)
+	}
+	done := review(row, "approve", 200)["item"].(object)
+	sid, _ := done["overpayment_settlement_id"].(string)
+	if done["status"] != "confirmed" || sid == "" || intents() != 1 {
+		t.Fatalf("missing overpayment source: %v", done)
+	}
+	var lines string
+	must(db.Raw(`SELECT string_agg((l->>'account_code')||':'||(l->>'dr')||':'||(l->>'cr'),' ' ORDER BY l->>'account_code')
+ FROM finance.settlement_intents s, jsonb_array_elements(s.lines) l WHERE s.id=? AND s.source_id=? AND s.occurred_at=?`, sid, row["id"], receivedAt).Scan(&lines).Error)
+	if lines != "SYN_BANK:90.0000:0.0000 SYN_HELD:0.0000:90.0000" {
+		t.Fatalf("overpayment journal source: %s", lines)
+	}
+	var paid string
+	must(db.Raw("SELECT sum(amount)::text FROM revenue.billing_payments WHERE bank_transfer_id=?", row["id"]).Scan(&paid).Error)
+	if paid != "10.0000" {
+		t.Fatalf("invoice receipt %s includes the held money", paid)
+	}
+	// Bank coverage, activity and the reconciliation worklist see the whole transfer.
+	for path, key := range map[string]string{"/coverage?limit=100": "settlement_id", "/activity?limit=100": "settlement_id", "/reconciliation-worklist?limit=100": "statement_id"} {
+		want, found := sid, false
+		if key == "statement_id" {
+			want = statement
+		}
+		for _, raw := range call("viewer", path, nil, 200)["items"].([]any) {
+			item := raw.(object)
+			if item[key] != want {
+				continue
+			}
+			found = true
+			if status, ok := item["status"]; ok && status != "linked_this" && status != "transfer_confirmed" {
+				t.Fatalf("%s: %v", path, item)
+			}
+			if valid, ok := item["source_valid"]; ok && valid != true {
+				t.Fatalf("%s: %v", path, item)
+			}
+		}
+		if !found {
+			t.Fatalf("%s misses the overpaid transfer", path)
+		}
+	}
+	// The source exists only through an approved transfer.
+	if err := db.Exec(`INSERT INTO finance.settlement_intents SELECT (jsonb_populate_record(s,jsonb_build_object('id',gen_random_uuid(),'source_id',?::uuid,'source_key','bank:payer_overpayment:'||?))).*
+ FROM finance.settlement_intents s WHERE s.id=?`, first["id"], first["id"], sid).Error; err == nil || !strings.Contains(err.Error(), "supplier source requires approval") {
+		t.Fatalf("runtime wrote an overpayment source: %v", err)
+	}
 }
 
 func verifyPayerReceipts(t *testing.T, db *gorm.DB, billing *BillingService, first, second BillingInvoice, claim string, confirmed map[string]any, receivedAt time.Time) {

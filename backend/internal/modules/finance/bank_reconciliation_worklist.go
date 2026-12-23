@@ -24,7 +24,9 @@ const bankReconciliationWorklistCTE = `WITH statement_items AS (
      WHEN pd.status='approved' THEN finance.payroll_payment_source_valid(l.facility_id,ps.id,l.account_id)
      WHEN sd.status='approved' THEN finance.supplier_payment_source_valid(l.facility_id,sp.id,l.account_id)
      WHEN t.status='confirmed' THEN (SELECT count(*)=jsonb_array_length(t.items)
-       AND bool_and(finance.bank_transfer_source_valid(t.facility_id,ts.id,ca.code)) AND sum(ts.amount)=t.amount
+       AND bool_and(finance.bank_transfer_source_valid(t.facility_id,ts.id,ca.code)) AND sum(ts.amount)=t.amount-t.overpayment
+       AND (t.overpayment=0 OR EXISTS (SELECT FROM finance.settlement_intents os WHERE os.facility_id=t.facility_id AND os.source_id=t.id
+         AND os.kind='payer_overpayment' AND finance.payer_overpayment_source_valid(t.facility_id,os.id,l.account_id)))
        FROM revenue.billing_payments tp JOIN finance.settlement_intents ts
         ON ts.payment_id=tp.id AND ts.facility_id=tp.facility_id AND ts.kind='bank_receipt'
        WHERE tp.facility_id=t.facility_id AND tp.bank_transfer_id=t.id)

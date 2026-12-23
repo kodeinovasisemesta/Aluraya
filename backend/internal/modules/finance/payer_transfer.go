@@ -9,6 +9,7 @@ import (
 	financeapi "aluraya/backend/internal/modules/finance/api"
 	identityapi "aluraya/backend/internal/modules/identity/api"
 	"aluraya/backend/internal/platform/audit"
+	"aluraya/backend/internal/platform/decimal"
 	"aluraya/backend/internal/platform/httpserver"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -35,26 +36,32 @@ type transferLine struct {
 	InvoiceID     string `json:"invoice_id,omitempty"`
 }
 type payerRemittance struct {
-	ID                 string         `json:"id"`
-	FacilityID         string         `json:"-"`
-	AccountID          string         `json:"-"`
-	StatementID        string         `json:"statement_id"`
-	StatementVersion   int64          `json:"-"`
-	StatementReference string         `json:"statement_reference"`
-	BookedDate         string         `json:"booked_date"`
-	GuarantorCode      string         `json:"guarantor_code"`
-	CashMappingID      string         `json:"-"`
-	Amount             string         `json:"amount"`
-	ReceivedAt         time.Time      `json:"received_at"`
-	EvidenceRef        string         `json:"evidence_ref"`
-	Items              []transferLine `json:"items" gorm:"serializer:json;type:jsonb"`
-	Status             string         `json:"status"`
-	Version            int64          `json:"version"`
-	CreatedBy          string         `json:"created_by"`
-	CreatedAt          time.Time      `json:"created_at"`
-	ReviewedBy         *string        `json:"reviewed_by,omitempty"`
-	ReviewedAt         *time.Time     `json:"reviewed_at,omitempty"`
-	ReviewRef          string         `json:"review_ref,omitempty"`
+	ID                 string `json:"id"`
+	FacilityID         string `json:"-"`
+	AccountID          string `json:"-"`
+	StatementID        string `json:"statement_id"`
+	StatementVersion   int64  `json:"-"`
+	StatementReference string `json:"statement_reference"`
+	BookedDate         string `json:"booked_date"`
+	GuarantorCode      string `json:"guarantor_code"`
+	CashMappingID      string `json:"-"`
+	Amount             string `json:"amount"`
+	// Overpayment is the part of Amount held as a liability to the guarantor.
+	Overpayment             string         `json:"overpayment"`
+	OverpaymentAccountID    *string        `json:"-"`
+	OverpaymentAccountCode  string         `json:"overpayment_account_code,omitempty"`
+	OverpaymentAccountName  string         `json:"overpayment_account_name,omitempty"`
+	OverpaymentSettlementID string         `json:"overpayment_settlement_id,omitempty" gorm:"-"`
+	ReceivedAt              time.Time      `json:"received_at"`
+	EvidenceRef             string         `json:"evidence_ref"`
+	Items                   []transferLine `json:"items" gorm:"serializer:json;type:jsonb"`
+	Status                  string         `json:"status"`
+	Version                 int64          `json:"version"`
+	CreatedBy               string         `json:"created_by"`
+	CreatedAt               time.Time      `json:"created_at"`
+	ReviewedBy              *string        `json:"reviewed_by,omitempty"`
+	ReviewedAt              *time.Time     `json:"reviewed_at,omitempty"`
+	ReviewRef               string         `json:"review_ref,omitempty"`
 }
 
 func (payerRemittance) TableName() string { return "finance.payer_remittances" }
@@ -101,6 +108,17 @@ func transferReceipts(tx *gorm.DB, actor identityapi.Principal, rows []payerRemi
 			line.ReceiptID, line.InvoiceID = v.ReceiptID, v.InvoiceID
 		}
 		delete(byBatch[v.BatchID], v.Number)
+	}
+	var held []struct{ BatchID, SettlementID string }
+	if err := tx.Raw("SELECT source_id AS batch_id,id AS settlement_id FROM finance.settlement_intents WHERE facility_id=? AND kind='payer_overpayment' AND source_id IN ?", actor.FacilityID, ids).Scan(&held).Error; err != nil {
+		return err
+	}
+	for _, v := range held {
+		for i := range rows {
+			if rows[i].ID == v.BatchID {
+				rows[i].OverpaymentSettlementID = v.SettlementID
+			}
+		}
 	}
 	for _, m := range byBatch {
 		if len(m) > 0 {
@@ -175,8 +193,8 @@ func (s *Service) submitTransfer(r *http.Request, tx *gorm.DB, p identityapi.Pri
 	if err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("facility_id=? AND account_id=? AND id=?", p.FacilityID, account, in.StatementID).Take(&src).Error; err != nil {
 		return err
 	}
-	if src.Version != in.Version || src.Direction != "in" || src.Status != "approved" || src.BindingKind != "none" || src.Amount != result.Total.String() {
-		return conflict("Pilih mutasi masuk yang disetujui, belum dipakai dan sesuai total alokasi.")
+	if src.Version != in.Version || src.Direction != "in" || src.Status != "approved" || src.BindingKind != "none" {
+		return conflict("Pilih mutasi masuk yang disetujui dan belum dipakai.")
 	}
 	if in.ReceivedAt.In(time.FixedZone("WIB", 7*3600)).Format("2006-01-02") != src.BookedDate {
 		return invalid("Tanggal penerimaan dalam WIB harus sama dengan tanggal mutasi.")
@@ -192,15 +210,21 @@ func (s *Service) submitTransfer(r *http.Request, tx *gorm.DB, p identityapi.Pri
 	if err != nil {
 		return err
 	}
-	result.StatementAmount = result.Total
+	if result.StatementAmount, err = decimal.Parse(src.Amount); err != nil || !result.StatementAmount.IsInteger() {
+		return conflict("Transfer memerlukan mutasi dalam rupiah bulat.")
+	}
+	hold := in.OverpaymentAccountID != ""
 	rows, err := billing.LookupPayerInvoices(r.Context(), tx, p.FacilityID, in.GuarantorCode, numbers)
 	if err != nil {
 		return err
 	}
-	if err = result.compare(numbers, rows); err != nil {
+	if err = result.compare(numbers, rows, hold); err != nil {
 		return err
 	}
 	if !result.Matches {
+		if hold != (result.Difference.Sign() > 0) {
+			return conflict("Total alokasi belum sesuai dengan mutasi. Periksa selisih dan akun titipannya.")
+		}
 		return conflict("Periksa kembali sisa tagihan, reservasi dan status klaim tiap invoice.")
 	}
 	id, err := audit.NewID()
@@ -209,7 +233,14 @@ func (s *Service) submitTransfer(r *http.Request, tx *gorm.DB, p identityapi.Pri
 	}
 	*v = payerRemittance{ID: id, FacilityID: p.FacilityID, AccountID: account, StatementID: src.ID, StatementReference: src.Reference, StatementVersion: src.Version,
 		BookedDate: src.BookedDate, GuarantorCode: in.GuarantorCode, CashMappingID: mapping, Amount: src.Amount, ReceivedAt: in.ReceivedAt.UTC().Truncate(time.Microsecond),
-		EvidenceRef: strings.TrimSpace(in.EvidenceRef), Status: "submitted", Version: 1, CreatedBy: p.ID, CreatedAt: s.now()}
+		EvidenceRef: strings.TrimSpace(in.EvidenceRef), Status: "submitted", Version: 1, CreatedBy: p.ID, CreatedAt: s.now(), Overpayment: result.Overpayment.String()}
+	if hold {
+		held, err := overpaymentAccount(tx, p.FacilityID, in.OverpaymentAccountID)
+		if err != nil {
+			return err
+		}
+		v.OverpaymentAccountID, v.OverpaymentAccountCode, v.OverpaymentAccountName = &held.ID, held.Code, held.Name
+	}
 	for i, n := range numbers {
 		v.Items = append(v.Items, transferLine{Number: n, Amount: result.Items[i].Amount.String()})
 	}
@@ -359,6 +390,7 @@ func (s *Service) registerPayerTransfers(mux *http.ServeMux, a identityapi.Acces
 				if e := transferReceipts(tx, p, rows); e != nil {
 					return e
 				}
+				result = rows[0]
 				event := action
 				if replayed {
 					event += "_replay"

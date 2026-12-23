@@ -78,6 +78,11 @@ func (s *Service) listCashBankActivity(w http.ResponseWriter, r *http.Request) {
             JOIN finance.settlement_intents si ON si.facility_id=t.facility_id AND si.payment_id=p.id AND si.kind='bank_receipt'
             WHERE t.account_id=? AND t.facility_id=? AND t.status='confirmed'
           UNION ALL
+          SELECT t.id,si.id,t.reviewed_at,'payer_overpayment'::text
+            FROM finance.payer_remittances t
+            JOIN finance.settlement_intents si ON si.facility_id=t.facility_id AND si.source_id=t.id AND si.kind='payer_overpayment'
+            WHERE t.account_id=? AND t.facility_id=? AND t.status='confirmed'
+          UNION ALL
           SELECT d.id,si.id,d.reviewed_at,'payroll_payment'::text
             FROM finance.payroll_documents d
             JOIN finance.settlement_intents si ON si.facility_id=d.facility_id AND si.source_id=d.id AND si.kind=d.kind
@@ -90,6 +95,7 @@ func (s *Service) listCashBankActivity(w http.ResponseWriter, r *http.Request) {
         )
         SELECT l.binding_id,si.kind,si.id AS settlement_id,si.payment_id,si.source_id,si.invoice_id,p.kind AS payment_kind,si.amount::text AS amount,si.occurred_at,l.bound_at,j.id AS journal_id,CASE WHEN rev.id IS NOT NULL THEN 'reversed' WHEN ent.id IS NOT NULL THEN 'posted' ELSE j.status END AS journal_status,
           CASE WHEN l.binding_kind='payroll_payment' THEN finance.payroll_payment_source_valid(si.facility_id,si.id,cb.id)
+               WHEN l.binding_kind='payer_overpayment' THEN finance.payer_overpayment_source_valid(si.facility_id,si.id,cb.id)
                WHEN l.binding_kind='supplier_payment' THEN finance.supplier_payment_source_valid(si.facility_id,si.id,cb.id)
                WHEN l.binding_kind='bank_transfer' THEN finance.bank_transfer_source_valid(si.facility_id,si.id,ca.code) WHEN cb.kind='cash' AND l.binding_kind='receipt' THEN finance.cash_bank_receipt_source_valid(si.facility_id,si.id,ca.code) WHEN cb.kind='cash' THEN finance.cash_bank_refund_source_valid(si.facility_id,si.id,ca.code) WHEN l.binding_kind='receipt' THEN finance.bank_receipt_source_valid(si.facility_id,si.id,ca.code) ELSE finance.bank_refund_source_valid(si.facility_id,si.id,ca.code) END AS source_valid
         FROM links l JOIN finance.settlement_intents si ON si.id=l.settlement_id AND si.facility_id=?
@@ -99,7 +105,7 @@ func (s *Service) listCashBankActivity(w http.ResponseWriter, r *http.Request) {
         LEFT JOIN finance.journals j ON j.facility_id=si.facility_id AND j.source_kind='settlement' AND j.source_id=si.id AND j.status NOT IN ('cancelled','withdrawn')
  LEFT JOIN finance.native_ledger_entries ent ON ent.facility_id=si.facility_id AND ent.journal_id=j.id AND ent.source_kind='settlement' AND ent.source_id=si.id
  LEFT JOIN finance.native_ledger_reversals rev ON rev.facility_id=ent.facility_id AND rev.original_entry_id=ent.id
-        ORDER BY si.occurred_at DESC,l.binding_id DESC LIMIT ? OFFSET ?`, id, p.FacilityID, id, p.FacilityID, id, p.FacilityID, id, p.FacilityID, id, p.FacilityID, p.FacilityID, id, limit, offset).Scan(&rows).Error; e != nil {
+        ORDER BY si.occurred_at DESC,l.binding_id DESC LIMIT ? OFFSET ?`, id, p.FacilityID, id, p.FacilityID, id, p.FacilityID, id, p.FacilityID, id, p.FacilityID, id, p.FacilityID, p.FacilityID, id, limit, offset).Scan(&rows).Error; e != nil {
 			return e
 		}
 		for i := range rows {

@@ -15,7 +15,7 @@ func (s *BillingService) LookupPayerInvoices(ctx context.Context, tx *gorm.DB, f
 	if err := requireChargeTx(tx); err != nil {
 		return nil, err
 	}
-	if !revUUID.MatchString(facility) || !revCode.MatchString(payerCode) || len(numbers) < 2 || len(numbers) > 50 {
+	if !revUUID.MatchString(facility) || !revCode.MatchString(payerCode) || len(numbers) < 1 || len(numbers) > 50 {
 		return nil, gorm.ErrInvalidData
 	}
 	rows, payerKind, err := s.remittanceInvoices(ctx, tx, facility, payerCode, numbers, false)

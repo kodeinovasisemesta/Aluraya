@@ -55,7 +55,7 @@ const cashFlowRollup = `,
     SELECT d.*,
        CASE WHEN source_kind='settlement' AND source_type='supplier_payment' THEN coalesce(purchase_activity,'unclassified')
          WHEN source_kind='settlement' AND source_type IN
-         ('cash_receipt','digital_receipt','bank_receipt','deposit_receipt','refund','deposit_refund','provider_fee','payroll_payment')
+         ('cash_receipt','digital_receipt','bank_receipt','deposit_receipt','refund','deposit_refund','provider_fee','payroll_payment','payer_overpayment')
          THEN 'operating' ELSE 'unclassified' END AS activity
     FROM cash_documents d CROSS JOIN target t
     WHERE accounting_date BETWEEN t.start_date AND t.end_date

@@ -48,7 +48,8 @@ const sources: Record<string, string> = {
   asset_opening: "Saldo awal aset tetap",
   asset_depreciation: "Penyusutan aset tetap",
   payroll_accrual: "Beban gaji",
-  payroll_payment: "Pembayaran gaji"
+  payroll_payment: "Pembayaran gaji",
+  payer_overpayment: "Titipan lebih bayar penjamin"
 };
 
 /** Uraian baris buku besar: sumber transaksi, dengan tanda bila pembalikan. */
