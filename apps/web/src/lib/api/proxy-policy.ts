@@ -147,9 +147,20 @@ export function permittedPath(segments: string[]): boolean {
     }
     if (
       segments.length === 2 &&
-      ["trial-balance", "receivable-aging", "cash-flow", "supplier-aging", "procurement"].includes(segments[1])
+      [
+        "trial-balance",
+        "financial-statements",
+        "receivable-aging",
+        "cash-flow",
+        "supplier-aging",
+        "procurement"
+      ].includes(segments[1])
     )
       return true;
+    if (segments[1] === "reports")
+      return /^finance\/reports\/(?:income-statement|balance-sheet|account-ledger|journal-report)\/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\/prints$/.test(
+        segments.join("/")
+      );
     if (
       segments.length === 4 &&
       ((segments[1] === "journals" && segments[3] === "post") ||

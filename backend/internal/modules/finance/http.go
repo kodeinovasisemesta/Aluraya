@@ -26,6 +26,8 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, a identityapi.Access) {
 		mux.Handle(m+" /api/v1/finance/"+path, a.Require(perm)(h))
 	}
 	add("GET", "cash-flow", "finance.read", s.cashFlow)
+	add("GET", "financial-statements", "finance.read", s.financialStatements)
+	add("POST", "reports/{kind}/{id}/prints", "finance.read", s.printReport)
 	add("GET", "payroll", "finance.read", s.listPayroll)
 	add("GET", "payroll/{id}/funds", "finance.read", s.listPayroll)
 	for action, permission := range map[string]string{"accrue": "finance.write", "pay": "finance.write", "approve": "finance.review", "return": "finance.review"} {

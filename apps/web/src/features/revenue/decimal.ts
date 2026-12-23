@@ -12,3 +12,10 @@ export function formatIDR(value: string | null | undefined): string {
 export const decimalPattern = "[0-9]+([.][0-9]{1,4})?";
 export const isDecimal = (value: string) => /^[0-9]+(?:\.[0-9]{1,4})?$/.test(value);
 export const isWholeIDR = (value: string) => /^[0-9]+(?:\.0{1,4})?$/.test(value);
+
+/** Angka negatif di laporan keuangan ditulis dalam kurung, bukan tanda minus. */
+export function reportAmount(value: string | null | undefined) {
+  const text = formatIDR(value);
+  if (/^-?Rp 0$/.test(text)) return "Rp 0";
+  return text.startsWith("-") ? `(${text.slice(1)})` : text;
+}
