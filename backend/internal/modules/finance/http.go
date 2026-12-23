@@ -27,6 +27,8 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, a identityapi.Access) {
 	}
 	add("GET", "cash-flow", "finance.read", s.cashFlow)
 	add("GET", "financial-statements", "finance.read", s.financialStatements)
+	add("GET", "account-ledger", "finance.read", s.accountLedger)
+	add("GET", "journal-report", "finance.read", s.journalReport)
 	add("POST", "reports/{kind}/{id}/prints", "finance.read", s.printReport)
 	add("GET", "payroll", "finance.read", s.listPayroll)
 	add("GET", "payroll/{id}/funds", "finance.read", s.listPayroll)

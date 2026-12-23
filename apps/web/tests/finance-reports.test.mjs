@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { reportAmount } from "../src/features/revenue/decimal.ts";
-import { incomeLabel, reportSpan } from "../src/features/revenue/report-rules.ts";
+import { incomeLabel, reportPart, reportSpan, sourceLabel } from "../src/features/revenue/report-rules.ts";
 import { permittedPath } from "../src/lib/api/proxy-policy.ts";
 
 const id = "1a123456-789a-4abc-8123-456789abcdef";
@@ -35,4 +35,27 @@ test("H1: proxy hanya meneruskan laporan dan cetak yang dikenal", () => {
     `reports/income-statement/${id}`
   ])
     assert.equal(permittedPath(["finance", ...path.split("/")]), false, path);
+});
+
+test("H2: uraian memakai nama sumber dan menandai pembalikan", () => {
+  assert.equal(sourceLabel({ kind: "entry", source_type: "supplier_payment" }), "Pembayaran pemasok");
+  assert.equal(sourceLabel({ kind: "reversal", source_type: "payroll_accrual" }), "Pembalikan: Beban gaji");
+  assert.equal(sourceLabel({ kind: "entry", source_type: "jenis_baru" }), "jenis baru");
+});
+
+test("H2: laporan yang terpotong selalu menyebut bagiannya", () => {
+  assert.equal(reportPart(0, 40, 40), null);
+  assert.equal(reportPart(0, 1000, 1200), "Baris 1–1000 dari 1200");
+  assert.equal(reportPart(1000, 200, 1200), "Baris 1001–1200 dari 1200");
+});
+
+test("H2: proxy meneruskan buku besar dan laporan jurnal", () => {
+  for (const path of [
+    "account-ledger",
+    "journal-report",
+    `reports/account-ledger/${id}/prints`,
+    `reports/journal-report/${id}/prints`
+  ])
+    assert.equal(permittedPath(["finance", ...path.split("/")]), true, path);
+  assert.equal(permittedPath(["finance", "account-ledger", id]), false);
 });

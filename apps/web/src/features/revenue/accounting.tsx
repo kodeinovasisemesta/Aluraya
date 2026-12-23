@@ -20,6 +20,7 @@ import { CashFlow, SupplierAging } from "./cash-flow";
 import { FixedAssets } from "./fixed-assets";
 import { TrialBalance } from "./trial-balance";
 import { FinancialStatements } from "./financial-statements";
+import { AccountLedger, JournalReport } from "./ledger-reports";
 import { ReceivableAging } from "./receivable-aging";
 import { FloorStock } from "./floor-stock";
 import { Procurement } from "./procurement";
@@ -751,6 +752,8 @@ const accountingGroups = [
       ["native-ledger-movements", "Mutasi akun"],
       ["trial-balance", "Neraca saldo"],
       ["financial-statements", "Laba rugi & posisi keuangan"],
+      ["account-ledger", "Buku besar per akun"],
+      ["journal-report", "Laporan jurnal"],
       ["cash-flow", "Arus kas"],
       ["receivable-aging", "Umur piutang"],
       ["supplier-aging", "Umur utang"]
@@ -968,6 +971,8 @@ function Accounting({
       )}
       {tab === "trial-balance" && <TrialBalance />}
       {tab === "financial-statements" && <FinancialStatements />}
+      {tab === "account-ledger" && <AccountLedger />}
+      {tab === "journal-report" && <JournalReport />}
       {tab === "receivable-aging" && <ReceivableAging />}
       {tab === "floor-stock" && <FloorStock onBusy={setAccountBusy} onDirty={setAccountDirty} />}
       {tab === "procurement" && (

@@ -150,6 +150,8 @@ export function permittedPath(segments: string[]): boolean {
       [
         "trial-balance",
         "financial-statements",
+        "account-ledger",
+        "journal-report",
         "receivable-aging",
         "cash-flow",
         "supplier-aging",
