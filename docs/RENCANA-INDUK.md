@@ -146,10 +146,10 @@ Di akhir fase ini, klaim BPJS satu bulan bisa dikirim dari Aluraya tanpa diketik
 - [ ] 4.2 **Bridging E-Klaim.** Kirim data klaim (SEP, tanggal, kelas, cara pulang, diagnosis, prosedur, rincian tarif), lalu jalankan grouping, finalisasi dan pengiriman. Sediakan jalur koreksi dan pengiriman ulang. Versi grouper (termasuk transisi iDRG) disimpan bersama klaim.
 - [ ] 4.3 **Berkas dan verifikasi klaim.** Paket digital berisi resume, hasil penunjang, SEP dan rincian biaya. Tambahkan verifikasi internal sebelum kirim, serta daftar klaim pending, dispute dan umpan balik BPJS.
 - [ ] 4.4 **Penjamin lain.** Klaim non-INA-CBG (obat kronis, alkes tertentu), Jasa Raharja, dan asuransi swasta.
-- [ ] 4.5 **Piutang** (H3): pelunasan banyak piutang sekaligus dan lebih bayar, umur piutang per penjamin, dan pencocokan pembayaran BPJS dengan klaim.
-- [ ] 4.6 **Laporan keuangan** (H1, H2): laba rugi, posisi keuangan, arus kas, buku besar dan laporan jurnal, dengan format sesuai standar akuntansi yang dipakai RS.
+- [ ] 4.5 **Piutang** (H3): pelunasan banyak piutang sekaligus dan lebih bayar, umur piutang per penjamin, dan pencocokan pembayaran BPJS dengan klaim. Pelunasan banyak piutang, titipan lebih bayar dan umur piutang per penjamin selesai 24 Des 2026 (Sprint 7, [panduan](PANDUAN-LAPORAN-KEUANGAN.md)). Sisa: pencocokan pembayaran BPJS dengan klaim, dan pemakaian titipan (keputusan no. 37).
+- [ ] 4.6 **Laporan keuangan** (H1, H2): laba rugi, posisi keuangan, arus kas, buku besar dan laporan jurnal, dengan format sesuai standar akuntansi yang dipakai RS. Semua laporan tersedia sejak 24 Des 2026 (Sprint 7, [panduan](PANDUAN-LAPORAN-KEUANGAN.md)). Sisa: format sesuai standar RS (keputusan no. 27).
 - [ ] 4.7 **Pajak** (H5): PPN dan PPh untuk pembelian dan obat, serta PPh 21 di payroll, sesuai keputusan RS dan konsultan pajaknya.
-- [ ] 4.8 **Laporan pembelian** (H4): riwayat harga per barang dan pemasok, HPP obat, dan margin.
+- [ ] 4.8 **Laporan pembelian** (H4): riwayat harga per barang dan pemasok, HPP obat, dan margin. Riwayat harga selesai 24 Des 2026 (Sprint 7, [panduan](PANDUAN-LAPORAN-KEUANGAN.md)). Sisa: HPP obat dan margin.
 - [ ] 4.9 **Jasa pelayanan dokter.** Jasa medis dihitung dari tindakan dan visite, lalu masuk payroll sesuai aturan pembagian RS.
 - [ ] 4.10 **Uji siklus satu bulan.** Jalankan transaksi sebulan, tutup buku, buat laporan, buka kembali, lalu cocokkan subledger dengan buku besar.
 
@@ -269,6 +269,8 @@ Ada 29 keputusan yang harus disetujui RS sebelum fase yang membutuhkannya dimula
 | 34 | Siapa mencetak rencana pulang | F4, 3.4 | Fase 3 | Dokter yang membuka RME | |
 | 35 | Biaya dari kunjungan lain menggugurkan tanda periksa tagihan | F5, 3.4 | Fase 3 | Ya, periksa ulang | |
 | 36 | Dokter rawat bersama/konsulen melihat data asuhan keperawatan | F2, F3, 3.4 | Fase 3 | Belum bisa; hanya RME | |
+| 37 | Titipan lebih bayar penjamin: dipakai untuk invoice lain atau dikembalikan | H3, 4.5 | Fase 4 | Hanya dicatat sebagai liabilitas | |
+| 38 | Penjamin membayar kurang dari tagihan | H3, 4.5 | Fase 4 | Sisanya tetap piutang penjamin | |
 
 ## Template kerja per paket dan prompt Claude Code
 

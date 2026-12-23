@@ -2,6 +2,14 @@
 
 Urutan kerja sampai go-live mengikuti [RENCANA-INDUK.md](RENCANA-INDUK.md). Catatan per perubahan di bawah ini diurutkan dari yang terbaru.
 
+**24 Desember 2026 · Sprint 7: keuangan (H1–H4).** Migrasi `000133` (jenis cetak laporan) dan `000134_payer_overpayments`. Panduan: [PANDUAN-LAPORAN-KEUANGAN.md](PANDUAN-LAPORAN-KEUANGAN.md). Keputusan tertunda baru no. 27–29 di [RENCANA-LANJUTAN-ALURAYA.md](RENCANA-LANJUTAN-ALURAYA.md).
+
+- **H1 Laba rugi dan posisi keuangan:** `GET /api/v1/finance/financial-statements?period_id=` (izin `finance.read`), dengan periode sebelumnya sebagai pembanding. Totalnya sama dengan neraca saldo. Laporan ditahan bila struktur buku besar bermasalah.
+- **H2 Buku besar dan laporan jurnal:** `GET /api/v1/finance/account-ledger?period_id=&account_id=` dan `GET /api/v1/finance/journal-report?period_id=`; `all=true` membaca sampai 1.000 baris per bagian untuk dicetak. Cetak bernomor semua laporan: `POST /api/v1/finance/reports/{jenis}/{id}/prints`.
+- **H3 Piutang penjamin:** `GET /api/v1/finance/payer-receivables?guarantor_code=` dan `guarantors` di `receivable-aging`. Transfer penjamin menerima `overpayment_account_id`: kelebihan mutasi menjadi settlement `payer_overpayment` (debit bank, kredit akun liabilitas yang dipilih). Semua invoice terpilih harus lunas dahulu, akun deposit pasien ditolak, dan petugas kedua tetap wajib.
+- **H4 Riwayat harga:** `GET /api/v1/supply/purchase-prices`, `/{id}/orders`, `/{id}/suppliers` (izin `supply.read` dan `supply.procurement.read`), dari pesanan yang disetujui.
+- **Uji browser 24 Des (desktop dan 390px, salinan database dengan data sintetis):** transfer Rp2.000.000 untuk dua invoice Rp1.850.000 → titipan Rp150.000 → disetujui petugas kedua. Setelah tiga jurnalnya dibukukan lewat API, posisi keuangan seimbang, laporan jurnal Rp8.000.000 di kedua sisi, dan arus kas naik Rp2.000.000. Yang diperbaiki: lembar laporan membuang terlalu banyak lebar di layar 390px. Belum diuji di browser: dialog cetak dan laporan lebih dari 1.000 baris.
+
 **22 Desember 2026 · Sprint 6: rawat inap harian (F1–F5).** Migrasi `000128_emr_doctor_visits` sampai `000132_billing_episode_reviews`. Panduan: [PANDUAN-RAWAT-INAP-HARIAN.md](PANDUAN-RAWAT-INAP-HARIAN.md). Keputusan tertunda baru no. 20–25 di [RENCANA-LANJUTAN-ALURAYA.md](RENCANA-LANJUTAN-ALURAYA.md).
 
 - **F1 Visite dokter:** dokumen RME `visit` untuk rawat inap; finalisasi mencatat visite dan biaya dari tarif `VISITE*` atau `RI-VISITE*` yang berlaku (satu tarif otomatis, lebih dari satu dipilih, tanpa tarif menunggu billing). `POST /api/v1/emr/visits/{id}/cancel` (alasan wajib, menarik biaya yang belum di-invoice; bila sudah, 409 dengan arahan ke kasir), `POST /api/v1/emr/visits/{id}/charge` (izin `billing.procedure.charge`), `GET /api/v1/emr/visits/pending?encounter_id=` (visite tanpa biaya beserta tarif pilihan).

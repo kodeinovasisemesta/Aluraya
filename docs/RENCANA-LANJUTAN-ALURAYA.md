@@ -67,14 +67,12 @@ Disusun ulang dari hasil [uji G0](UJI-G0-PERJALANAN-IGD.md): sisi klinis IGD sud
 
 ## Sprint 7 · Keuangan
 
-Sebagian laporan mungkin sudah ada (misalnya buku besar native), jadi diperiksa dulu.
-
 | Kode | Fitur | Hasil |
 |---|---|---|
-| H1 | Laba rugi dan posisi keuangan | Dari jurnal yang sudah dibukukan, per periode |
-| H2 | Buku besar dan laporan jurnal | Bila belum ada di layar |
-| H3 | Pelunasan banyak piutang sekaligus dan lebih bayar | Pilih beberapa piutang, satu penerimaan, selisih ke akun yang dipilih |
-| H4 | Laporan harga pembelian | Riwayat harga per barang dan pemasok |
+| H1 | Laba rugi dan posisi keuangan | ✅ 24 Des: dari jurnal yang sudah dibukukan, per periode dengan pembanding periode sebelumnya; totalnya sama dengan neraca saldo; cetak bernomor ([panduan](PANDUAN-LAPORAN-KEUANGAN.md)) |
+| H2 | Buku besar dan laporan jurnal | ✅ 24 Des: buku besar per akun dengan saldo berjalan, dan laporan jurnal per periode; cetak bernomor ([panduan](PANDUAN-LAPORAN-KEUANGAN.md)) |
+| H3 | Pelunasan banyak piutang sekaligus dan lebih bayar | ✅ 24 Des: umur piutang per penjamin; transfer penjamin memilih invoice dari daftar piutang; kelebihan bayar dicatat sebagai titipan di akun liabilitas yang dipilih, dengan persetujuan petugas kedua ([panduan](PANDUAN-LAPORAN-KEUANGAN.md)) |
+| H4 | Laporan harga pembelian | ✅ 24 Des: tab "Riwayat harga" di Stok & gudang: harga terakhir, terendah, tertinggi, perubahan, dan perbandingan antarpemasok ([panduan](PANDUAN-LAPORAN-KEUANGAN.md)) |
 
 ## Nanti · Fitur besar
 
@@ -115,3 +113,6 @@ Dicatat atas permintaan pemilik produk; akan ditanyakan bersama saat aplikasi su
 | 24 | Siapa mencetak rencana pulang (dokter saja, atau perawat juga) | F4 | Dokter yang dapat membuka RME pasien |
 | 25 | Biaya baru dari kunjungan lain pasien yang sama ikut menggugurkan tanda periksa tagihan | F5 | Ya, setiap biaya baru untuk pasien itu setelah diperiksa (aman: periksa ulang) |
 | 26 | Dokter rawat bersama dan konsulen boleh melihat data asuhan keperawatan (termasuk cairan) | F2, F3 | Belum bisa; hanya RME. DPJP tetap bisa melihat |
+| 27 | Susunan dan nama baris laporan keuangan sesuai standar akuntansi RS | H1 | Dikelompokkan menurut kategori akun di COA |
+| 28 | Titipan lebih bayar penjamin: dipakai untuk invoice lain atau dikembalikan | H3 | Hanya dicatat sebagai liabilitas; belum bisa dipakai atau dikembalikan |
+| 29 | Penjamin membayar kurang dari tagihan: dihapuskan, ditagih ke pasien, atau tetap ditagih | H3 | Sisanya tetap menjadi piutang penjamin |

@@ -26,7 +26,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [as_of, buckets, total]
+                required: [as_of, buckets, total, guarantors]
                 properties:
                   as_of: { type: string, format: date }
                   buckets:
@@ -35,6 +35,10 @@ paths:
                     maxItems: 5
                     items: { $ref: '#/components/schemas/AgingBucket' }
                   total: { $ref: '#/components/schemas/AgingBucket' }
+                  guarantors:
+                    type: array
+                    description: Payer share per guarantor, using the same age bands.
+                    items: { $ref: '#/components/schemas/GuarantorAging' }
         '401': { description: No authenticated session }
         '403': { description: Missing finance.read permission }
         '422': { description: Unsupported query parameters }
@@ -136,6 +140,20 @@ components:
         patient_due: { type: string }
         payer_due: { type: string }
         total_due: { type: string }
+    GuarantorAging:
+      type: object
+      required: [code, name, kind, invoices, current, '1_30', '31_60', '61_90', over_90, total]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        invoices: { type: integer, minimum: 0 }
+        current: { type: string }
+        '1_30': { type: string }
+        '31_60': { type: string }
+        '61_90': { type: string }
+        over_90: { type: string }
+        total: { type: string }
     Review:
       type: object
       required: [mapping, accounts]

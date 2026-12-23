@@ -35,7 +35,8 @@ paths:
       summary: Ajukan pembagian mutasi masuk dengan finance.write
       description: >-
         Memerlukan mutasi approved tanpa kaitan atau grup aktif. Total harus sama persis
-        dengan nilai mutasi. Pengajuan mengunci penggunaan mutasi dan belum mengurangi piutang.
+        dengan nilai mutasi, kecuali overpayment_account_id diisi: seluruh invoice dialokasikan
+        penuh dan kelebihannya dicatat sebagai titipan; satu invoice sudah cukup. Pengajuan mengunci penggunaan mutasi dan belum mengurangi piutang.
       requestBody:
         required: true
         content:
@@ -51,9 +52,10 @@ paths:
                 guarantor_code: {type: string, maxLength: 64}
                 received_at: {type: string, format: date-time, description: Waktu penerimaan aktual pada tanggal mutasi dalam WIB}
                 evidence_ref: {type: string, minLength: 10, maxLength: 200}
+                overpayment_account_id: {type: string, format: uuid, description: Akun liabilitas aktif untuk kelebihan mutasi; bukan akun deposit pasien}
                 items:
                   type: array
-                  minItems: 2
+                  minItems: 1
                   maxItems: 50
                   items:
                     type: object
@@ -132,9 +134,13 @@ components:
         reviewed_by: {type: string, format: uuid}
         reviewed_at: {type: string, format: date-time}
         review_ref: {type: string}
+        overpayment: {type: string, description: Kelebihan mutasi yang dicatat sebagai titipan; 0 bila tidak ada}
+        overpayment_account_code: {type: string}
+        overpayment_account_name: {type: string}
+        overpayment_settlement_id: {type: string, format: uuid, description: Sumber jurnal titipan setelah konfirmasi}
         items:
           type: array
-          minItems: 2
+          minItems: 1
           maxItems: 50
           items:
             type: object

@@ -44,6 +44,8 @@ Dari [Penggajian](http://localhost:3100/revenue/accounting?tab=payroll), buka su
 
 ## Neraca saldo
 
+Untuk laba rugi, posisi keuangan, buku besar per akun dan laporan jurnal, ikuti [panduan laporan keuangan](PANDUAN-LAPORAN-KEUANGAN.md).
+
 Pilih periode terbuka. Saldo awal merupakan nilai neto entri dan pembalikan periode terdahulu per akun. Mutasi mengikuti tanggal akuntansi dalam periode pilihan. Total mencakup semua halaman. Saldo awal administratif pada Kas & Bank tidak membuat entri buku besar.
 
 Cocokkan kedua sisi neraca, periksa jurnal yang belum dibukukan dan telusuri sumber yang belum memiliki jurnal melalui **Rekonsiliasi fasilitas**. Periode tertutup tetap dapat dibaca. Hasil kumulatif belum dipindahkan ke ekuitas oleh [penutupan periode](PANDUAN-PERIODE-AKUNTANSI.md). Bandingkan dengan **Umur piutang** pada tanggal yang sesuai karena laporan tersebut memakai saldo Billing terkini.

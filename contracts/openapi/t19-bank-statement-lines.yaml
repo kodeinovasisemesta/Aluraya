@@ -84,9 +84,10 @@ paths:
               properties:
                 version: {type: integer, minimum: 1}
                 guarantor_code: {type: string, maxLength: 64}
+                overpayment_account_id: {type: string, format: uuid, description: Akun liabilitas aktif untuk kelebihan mutasi; bukan akun deposit pasien}
                 items:
                   type: array
-                  minItems: 2
+                  minItems: 1
                   maxItems: 50
                   items:
                     type: object
@@ -106,6 +107,7 @@ paths:
                   statement_amount: {type: string}
                   total: {type: string}
                   difference: {type: string}
+                  overpayment: {type: string}
                   matches: {type: boolean}
                   items:
                     type: array
